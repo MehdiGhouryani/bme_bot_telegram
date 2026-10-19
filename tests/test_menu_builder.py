@@ -108,6 +108,6 @@ def test_device_detail_markup_hides_full_row_on_definition():
 def test_device_detail_callback_data_format():
     markup = menu_builder.get_device_detail_markup("xray", "imaging_devices")
     all_callbacks = [btn.callback_data for row in markup.inline_keyboard for btn in row]
-    assert "xray:definition:imaging_devices" in all_callbacks
-    assert "xray:types:imaging_devices" in all_callbacks
+    assert "xray:definition" in all_callbacks
+    assert "xray:types" in all_callbacks
     assert "imaging_devices" in all_callbacks  # دکمه‌ی بازگشت

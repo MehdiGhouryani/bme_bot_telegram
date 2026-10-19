@@ -14,8 +14,9 @@ from ..keyboards import menu_builder
 from ..utils import messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
+from ..utils.legacy_markdown import LEGACY_LIMIT, rich_to_legacy, split_legacy
 from ..utils.retry import async_retry
-from ..utils.rich_message import edit_rich_message
+from ..utils.rich_message import edit_rich_message, send_rich_message
 from . import maintenance_callbacks
 
 logger = logging.getLogger(__name__)
@@ -78,14 +79,14 @@ async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 def with_admin_edit_button(
-    reply_markup: InlineKeyboardMarkup, device: str, action: str, line: str, user_id: int,
+    reply_markup: InlineKeyboardMarkup, device: str, action: str, user_id: int,
 ) -> InlineKeyboardMarkup:
     if not is_admin(user_id):
         return reply_markup
     edit_row = [
         styled_button(
             "✏️ ویرایش این متن", PRIMARY,
-            callback_data=f"admin_edit_field:{device}:{action}:{line}",
+            callback_data=f"admin_edit_field:{device}:{action}",
         )
     ]
     return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [edit_row])
@@ -119,6 +120,40 @@ async def _send_definition_photo(
         return False
 
 
+async def _send_new_text_message(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    device_info: str,
+    reply_markup: InlineKeyboardMarkup,
+    device: str,
+    action: str,
+) -> bool:
+    """پیام متنی تازه می‌فرستد: اول Rich (تیتر/جدول واقعی)، و اگر نشد Markdown
+    قدیمی با retry. True = موفق. خودش پیام قبلی را حذف نمی‌کند — حذف با
+    فراخواننده است و فقط بعد از موفقیت این تابع انجام می‌شود."""
+    if await send_rich_message(context.bot, chat_id, device_info, reply_markup=reply_markup):
+        return True
+    # fallback: متن Rich خام با Markdown قدیمی خراب نشان داده می‌شود (##، جدول، **)
+    # و بالای ۴۰۹۶ کاراکتر رد می‌شود → تبدیل + تکه‌تکه؛ کیبورد فقط روی آخرین تکه.
+    parts = split_legacy(rich_to_legacy(device_info))
+    try:
+        for i, part in enumerate(parts):
+            markup = reply_markup if i == len(parts) - 1 else None
+            await async_retry(
+                lambda part=part, markup=markup: context.bot.send_message(
+                    chat_id=chat_id,
+                    text=part,
+                    parse_mode=ParseMode.MARKDOWN,
+                    reply_markup=markup,
+                ),
+                label=f"send_text:{device}:{action}:{i}",
+            )
+        return True
+    except Exception as e:
+        logger.warning("send_message failed device=%s action=%s: %s", device, action, e)
+        return False
+
+
 async def _show_text_action(
     query,
     context: ContextTypes.DEFAULT_TYPE,
@@ -134,16 +169,19 @@ async def _show_text_action(
     ۲) اگه لایه‌ی اول شکست خورد (مثلاً سرور قدیمی/فرمت رد شد)، همون
        edit_message_text قدیمی با parse_mode=Markdown (بدون تیتر بزرگ، ولی
        حداقل بولد/ایتالیک ساده کار می‌کنه).
-    ۳) اگه اون هم شکست خورد → حذف + ارسال پیام جدید (هر دو با retry)."""
+    ۳) اگه اون هم شکست خورد → اول ارسال پیام جدید، بعد حذف پیام قبلی (هر دو با retry؛ حذف فقط بعد از موفقیت ارسال)."""
     if await edit_rich_message(
         context.bot, chat_id, query.message.message_id, device_info, reply_markup=reply_markup,
     ):
         return
 
+    legacy = rich_to_legacy(device_info)
     try:
+        if len(legacy) > LEGACY_LIMIT:
+            raise ValueError("legacy text too long for a single edit")
         await async_retry(
             lambda: query.edit_message_text(
-                text=device_info,
+                text=legacy,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=reply_markup,
             ),
@@ -153,24 +191,17 @@ async def _show_text_action(
     except Exception as e:
         logger.debug("edit_message_text fallback device=%s action=%s: %s", device, action, e)
 
+    # پیام فعلی عکس است (یا ویرایش شکست خورد). ترتیب مهم است: اول پیام جدید را
+    # بفرست، فقط بعد از موفقیت پیام قبلی را حذف کن. قبلاً برعکس بود: پیام حذف
+    # می‌شد و اگر ارسال بعدی شکست می‌خورد، کاربر هیچ صفحه‌ای نداشت.
+    if not await _send_new_text_message(context, chat_id, device_info, reply_markup, device, action):
+        await _safe_answer(query, messages.GENERIC_UNAVAILABLE, alert=True)
+        return
+
     try:
         await async_retry(lambda: query.delete_message(), retries=1, label=f"delete:{device}")
     except Exception as e:
         logger.debug("delete_message skipped device=%s: %s", device, e)
-
-    try:
-        await async_retry(
-            lambda: context.bot.send_message(
-                chat_id=chat_id,
-                text=device_info,
-                parse_mode=ParseMode.MARKDOWN,
-                reply_markup=reply_markup,
-            ),
-            label=f"send_text:{device}:{action}",
-        )
-    except Exception as e:
-        logger.warning("send_message failed device=%s action=%s: %s", device, action, e)
-        await _safe_answer(query, messages.GENERIC_UNAVAILABLE, alert=True)
 
 
 async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str):
@@ -200,7 +231,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             if is_admin(update.effective_user.id):
                 reply_markup = with_admin_edit_button(
                     menu_builder.get_device_detail_markup(device, line, hide_definition_row=True),
-                    device, action, line, update.effective_user.id,
+                    device, action, update.effective_user.id,
                 )
                 await _safe_answer(query)
                 await context.bot.send_message(
@@ -217,10 +248,18 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             device, line, hide_definition_row=True,
         )
         reply_markup = with_admin_edit_button(
-            reply_markup, device, action, line, update.effective_user.id,
+            reply_markup, device, action, update.effective_user.id,
         )
 
         await _safe_answer(query)
+
+        if device_photo is None:
+            # C-05: ردیف معرفی متن دارد ولی عکس ندارد. قبلاً با photo=None
+            # send_photo می‌زد و کاربر «سرویس موقتاً در دسترس نیست» می‌دید.
+            await _show_text_action(
+                query, context, chat_id, device_info, reply_markup, device, action,
+            )
+            return
 
         ok = await _send_definition_photo(
             context, chat_id, device_info, device_photo, reply_markup, device,
@@ -249,7 +288,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
         if is_admin(update.effective_user.id):
             reply_markup = with_admin_edit_button(
                 menu_builder.get_device_detail_markup(device, line),
-                device, action, line, update.effective_user.id,
+                device, action, update.effective_user.id,
             )
             await _safe_answer(query)
             await context.bot.send_message(
@@ -263,7 +302,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
 
     reply_markup = menu_builder.get_device_detail_markup(device, line)
     reply_markup = with_admin_edit_button(
-        reply_markup, device, action, line, update.effective_user.id,
+        reply_markup, device, action, update.effective_user.id,
     )
 
     await _safe_answer(query)

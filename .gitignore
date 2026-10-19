@@ -130,3 +130,11 @@ config.local.json
 .docker/
 docker-compose.override.yml
 *.pid
+# داده‌ی زمان اجرا (دیتابیس، آرشیو کوییز) — هرگز commit نشود
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+quiz_archive.jsonl

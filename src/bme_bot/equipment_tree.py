@@ -17,7 +17,7 @@
 #   جداگانه در equipment_repository.py هاردکد نیست (قبلاً می‌توانست out-of-sync
 #   شود اگر کسی فقط JSON را ویرایش می‌کرد).
 # - encode_device_action()/decode_device_action(): قالب callback_data سطح ۳
-#   ("device:action:line") فقط در یک نقطه تعریف شده؛ ساخت و parse هر دو از
+#   ("device:action") فقط در یک نقطه تعریف شده؛ ساخت و parse هر دو از
 #   همین دو تابع عبور می‌کنند.
 # - _validate_tree(): هنگام بارگذاری، مطمئن می‌شویم هیچ شناسه‌ای شامل جداکننده
 #   نیست — وگرنه encode/decode بی‌صدا نتیجه‌ی غلط می‌دهند. اگر نقض شود، بلافاصله
@@ -29,8 +29,15 @@ from . import config
 
 _TREE = None
 
-# جداکننده‌ی فرمت callback_data سطح ۳: "device{SEP}action{SEP}line"
+# جداکننده‌ی فرمت callback_data سطح ۳: "device{SEP}action"
 DEVICE_ACTION_SEPARATOR = ":"
+
+# پیشوند callback دکمه‌ی ✏️ ادمین: "admin_edit_field:device:action"
+ADMIN_EDIT_FIELD_PREFIX = "admin_edit_field"
+
+# سقف طول callback_data تلگرام (بایت UTF-8). بیشتر از این، تلگرام دکمه را رد
+# می‌کند و کاربر Button_data_invalid می‌بیند.
+CALLBACK_MAX_BYTES = 64
 
 
 def _validate_tree(tree: dict) -> None:
@@ -53,6 +60,31 @@ def _validate_tree(tree: dict) -> None:
         )
 
 
+def _validate_callback_lengths(tree: dict) -> None:
+    """بدترین callback هر ترکیب (دستگاه × اکشن) باید زیر سقف تلگرام بماند.
+
+    دو فرمت بررسی می‌شود: دکمه‌ی جزئیات (device:action) و دکمه‌ی ✏️ ادمین
+    (admin_edit_field:device:action). شکست این چک یعنی بات بالا نمی‌آید
+    (fail-fast) — بهتر از این‌که کاربر در runtime با Button_data_invalid روبه‌رو شود.
+    """
+    actions = {item["action"] for row in tree.get("device_detail_template", []) for item in row}
+    worst_len, worst = 0, ""
+    for device in tree.get("device_line", {}):
+        for action in actions:
+            for candidate in (
+                f"{device}{DEVICE_ACTION_SEPARATOR}{action}",
+                f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}{device}{DEVICE_ACTION_SEPARATOR}{action}",
+            ):
+                size = len(candidate.encode("utf-8"))
+                if size > worst_len:
+                    worst_len, worst = size, candidate
+    if worst_len > CALLBACK_MAX_BYTES:
+        raise ValueError(
+            f"equipment_menu.json نامعتبر است: callback_data {worst!r} "
+            f"{worst_len} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت تلگرام بیشتر است."
+        )
+
+
 def _load_tree() -> dict:
     global _TREE
     if _TREE is None:
@@ -60,6 +92,7 @@ def _load_tree() -> dict:
         with open(path, encoding="utf-8") as f:
             tree = json.load(f)
         _validate_tree(tree)
+        _validate_callback_lengths(tree)
         _TREE = tree
     return _TREE
 
@@ -101,16 +134,48 @@ def get_allowed_actions() -> frozenset:
     return frozenset(item["action"] for row in tree["device_detail_template"] for item in row)
 
 
-def encode_device_action(device: str, action: str, line: str) -> str:
+def encode_device_action(device: str, action: str) -> str:
     """قالب callback_data سطح ۳ را در یک نقطه‌ی واحد می‌سازد — طرف مقابل
     decode_device_action است."""
-    return f"{device}{DEVICE_ACTION_SEPARATOR}{action}{DEVICE_ACTION_SEPARATOR}{line}"
+    return f"{device}{DEVICE_ACTION_SEPARATOR}{action}"
 
 
 def decode_device_action(data: str):
     """معکوس encode_device_action. در صورت فرمت نامعتبر None برمی‌گرداند،
     وگرنه tuple (device, action, line)."""
     parts = data.split(DEVICE_ACTION_SEPARATOR, 2)
-    if len(parts) != 3:
+    if len(parts) == 2:
+        device, action = parts
+        legacy_line = None
+    elif len(parts) == 3:
+        # فرمت قدیمی device:action:line — هنوز روی دکمه‌های چت‌های قبلی هست.
+        device, action, legacy_line = parts
+    else:
         return None
-    return tuple(parts)
+
+    # اعتبارسنجی سخت، نه فقط تعداد تکه‌ها: route() همه‌ی callbackها را از این
+    # تابع رد می‌کند. بدون این چک، callbackهای دیگری که یک ':' دارند (مثل
+    # admin_edit_field:... یا maint_*) به‌اشتباه به مسیر دستگاه می‌افتادند.
+    if not is_device(device) or action not in get_allowed_actions():
+        return None
+    line = get_device_line(device)
+    if legacy_line is not None and legacy_line != line:
+        return None
+    return device, action, line
+
+
+def decode_admin_edit_field(data: str):
+    """callback دکمه‌ی ✏️ ادمین را parse می‌کند و (device, action) یا None برمی‌گرداند.
+
+    فرمت جدید: admin_edit_field:device:action
+    فرمت قدیمی (روی دکمه‌های چت‌های قبلی): admin_edit_field:device:action:line
+    که line در خروجی لازم نیست؛ مرجع آن همیشه device_line است.
+    """
+    prefix = f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}"
+    if not data.startswith(prefix):
+        return None
+    decoded = decode_device_action(data[len(prefix):])
+    if decoded is None:
+        return None
+    device, action, _line = decoded
+    return device, action

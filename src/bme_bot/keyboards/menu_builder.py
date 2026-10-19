@@ -40,6 +40,7 @@ is_device = equipment_tree.is_device
 get_device_line = equipment_tree.get_device_line
 encode_device_action = equipment_tree.encode_device_action
 decode_device_action = equipment_tree.decode_device_action
+decode_admin_edit_field = equipment_tree.decode_admin_edit_field
 
 
 def _rows_from_spec(rows_spec):
@@ -81,7 +82,7 @@ def get_device_detail_markup(device: str, line: str, hide_definition_row: bool =
             continue
         row = [
             InlineKeyboardButton(
-                item["label"], callback_data=equipment_tree.encode_device_action(device, item["action"], line)
+                item["label"], callback_data=equipment_tree.encode_device_action(device, item["action"])
             )
             for item in row_spec
         ]

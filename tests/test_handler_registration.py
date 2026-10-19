@@ -69,7 +69,7 @@ def _first_matching_handler_name(built_app, update, group=0):
         # باید equipment_field_edit را بگیرد، نه CallbackQueryHandler
         # عمومی (که یعنی equipment_callbacks.route/decode_device_action
         # اشتباهاً آن را به‌عنوان یک کلیک روی device:action:line می‌گرفت).
-        ("admin_edit_field:xray:structure:imaging_devices", "equipment_field_edit"),
+        ("admin_edit_field:xray:structure", "equipment_field_edit"),
         # یک کلیک عادی روی دستگاه باید همچنان به دیسپچر عمومی برسد.
         ("xray:structure:imaging_devices", "CallbackQueryHandler"),
         # ورودی دو ConversationHandler موجود admin.py.

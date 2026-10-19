@@ -16,7 +16,7 @@
 # عمومی ثبت شود — دقیقاً همان الزامی که admin.py برای دو ConversationHandler
 # خودش رعایت می‌کند: callback_handler عمومی از طریق equipment_callbacks.route
 # ابتدا menu_builder.decode_device_action(data) را چک می‌کند، که یک split با
-# دو جداکننده‌ی ':' است — یعنی برای "admin_edit_field:device:action:line" هم
+# دو جداکننده‌ی ':' است — یعنی برای "admin_edit_field:device:action" هم
 # بدون خطا (اشتباهاً) یک tuple سه‌تایی برمی‌گرداند. اگر این ConversationHandler
 # دیرتر ثبت شود، callback_handler زودتر آن را (نادرست) به‌عنوان یک کلیک روی
 # دستگاه/اکشن جزئیات پردازش می‌کند و دکمه‌ی ✏️ عملاً کار نمی‌کند.
@@ -75,11 +75,12 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
         return ConversationHandler.END
 
-    parts = query.data.split(":", 3)
-    if len(parts) != 4:
+    decoded = menu_builder.decode_admin_edit_field(query.data)
+    if decoded is None:
         await query.answer("فرمت درخواست نامعتبر است.", show_alert=True)
         return ConversationHandler.END
-    _, device, action, line = parts
+    device, action = decoded
+    line = menu_builder.get_device_line(device)
 
     # اعتبارسنجی: device باید واقعاً در درخت باشد، action باید در همان
     # allow-list ای باشد که equipment_repository برای SELECT/UPDATE استفاده
@@ -258,7 +259,7 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     try:
         reply_markup = equipment_callbacks.with_admin_edit_button(
             menu_builder.get_device_detail_markup(device, line, hide_definition_row=(action == "definition")),
-            device, action, line, update.effective_user.id,
+            device, action, update.effective_user.id,
         )
         if action == "definition":
             # editMessageCaption پارامتر rich_message نگرفته (فقط

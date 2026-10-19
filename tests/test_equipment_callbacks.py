@@ -116,6 +116,118 @@ class FakeBot:
         self.sent_messages.append((chat_id, text))
 
 
+class _PhotoQuery(FakeQuery):
+    """پیام فعلی عکس است: ادیت متنی شکست می‌خورد و ترتیب رویدادها ثبت می‌شود."""
+
+    def __init__(self, data, events):
+        super().__init__(data)
+        self.events = events
+
+    async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
+        self.events.append("edit_failed")
+        raise RuntimeError("Bad Request: There is no text in the message to edit")
+
+    async def delete_message(self):
+        self.events.append("delete")
+        self.deleted = True
+
+
+class _OrderedBot(FakeBot):
+    def __init__(self, events, send_fails=False):
+        super().__init__()
+        self.events = events
+        self.send_fails = send_fails
+
+    async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+        self.events.append("send")
+        if self.send_fails:
+            raise RuntimeError("simulated send failure")
+        await super().send_message(chat_id, text, parse_mode=parse_mode, reply_markup=reply_markup)
+
+
+class _RichSendBot(FakeBot):
+    """ویرایش Rich و متنی روی عکس شکست می‌خورد؛ sendRichMessage موفق است."""
+
+    def __init__(self, events):
+        super().__init__()
+        self.events = events
+
+        async def _api(method, payload):
+            if method == "sendRichMessage":
+                self.events.append("rich_send")
+                return {"ok": True}
+            raise RuntimeError("Bad Request: There is no text in the message to edit")
+
+        self.do_api_request = AsyncMock(side_effect=_api)
+
+
+def _significant(events):
+    """async_retry ممکن است یک خطای ادیت را چند بار تکرار کند؛ برای ترتیب فقط
+    رویدادهای مهم (ارسال/حذف) را مقایسه می‌کنیم."""
+    return [e for e in events if e != "edit_failed"]
+
+
+@pytest.mark.asyncio
+async def test_photo_message_new_text_is_sent_before_old_photo_is_deleted(temp_equipment_db):
+    events = []
+    query = _PhotoQuery("xray:structure:imaging_devices", events)
+    bot = _OrderedBot(events)
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert _significant(events) == ["send", "delete"]
+    assert bot.sent_messages and bot.sent_messages[0][1] == "ساختار"
+    assert not any(alert for _, alert in query.answers)
+
+
+@pytest.mark.asyncio
+async def test_photo_message_keeps_old_message_when_new_send_fails(temp_equipment_db):
+    events = []
+    query = _PhotoQuery("xray:structure:imaging_devices", events)
+    bot = _OrderedBot(events, send_fails=True)
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert "delete" not in events
+    assert query.deleted is False
+    assert any(text == messages.GENERIC_UNAVAILABLE and alert for text, alert in query.answers)
+
+
+@pytest.mark.asyncio
+async def test_photo_message_uses_rich_send_when_rich_edit_fails(temp_equipment_db):
+    events = []
+    query = _PhotoQuery("xray:structure:imaging_devices", events)
+    bot = _RichSendBot(events)
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert _significant(events) == ["rich_send", "delete"]
+    assert bot.sent_messages == []
+
+
+@pytest.mark.asyncio
+async def test_definition_row_without_photo_is_shown_as_text_not_photo(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET photo = NULL WHERE name = 'xray'")
+    conn.commit()
+    conn.close()
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.sent_photos == []
+    assert query.edited_text == "تعریف اشعه ایکس"
+
+
 def make_update(query, bot):
     return SimpleNamespace(
         callback_query=query,
@@ -178,7 +290,7 @@ async def test_fabricated_line_is_rejected_even_with_real_device_and_action(temp
     await equipment_callbacks.handle_device_action(update, context, query.data)
 
     assert query.edited_text is None
-    assert query.answers and "یافت نشد" in query.answers[0][0]
+    assert query.answers and "نامعتبر" in query.answers[0][0]
 
 
 @pytest.mark.asyncio
@@ -191,7 +303,7 @@ async def test_fabricated_device_is_rejected_even_with_real_line_and_action(temp
     await equipment_callbacks.handle_device_action(update, context, query.data)
 
     assert query.edited_text is None
-    assert query.answers and "یافت نشد" in query.answers[0][0]
+    assert query.answers and "نامعتبر" in query.answers[0][0]
 
 
 @pytest.mark.asyncio
@@ -288,7 +400,7 @@ async def test_admin_sees_edit_button_on_text_action(temp_equipment_db, monkeypa
     await equipment_callbacks.handle_device_action(update, context, query.data)
 
     assert "✏️ ویرایش این متن" in _button_texts(query.edited_reply_markup)
-    assert _find_button(query.edited_reply_markup, "admin_edit_field:xray:structure:imaging_devices")
+    assert _find_button(query.edited_reply_markup, "admin_edit_field:xray:structure")
 
 
 @pytest.mark.asyncio
@@ -318,7 +430,7 @@ async def test_admin_sees_edit_button_on_definition_photo_view(temp_equipment_db
 
     assert bot.sent_photos
     _, _, _, reply_markup = bot.sent_photos[0]
-    assert _find_button(reply_markup, "admin_edit_field:xray:definition:imaging_devices")
+    assert _find_button(reply_markup, "admin_edit_field:xray:definition")
 
 
 # --- محتوای خالی: ادمین باید بتونه پر کنه، کاربر عادی همون پیام قبلی ---
@@ -372,7 +484,7 @@ async def test_admin_empty_field_message_includes_edit_button(temp_equipment_db,
 
     await equipment_callbacks.handle_device_action(update, context, query.data)
 
-    assert _find_button(bot.last_reply_markup, "admin_edit_field:xray:structure:imaging_devices")
+    assert _find_button(bot.last_reply_markup, "admin_edit_field:xray:structure")
 
 
 @pytest.mark.asyncio

@@ -1,1 +1,105 @@
-meoww
+# بات تلگرامی تجهیزات پزشکی (BME)
+
+بات تلگرامی برای دانشجویان مهندسی پزشکی: معرفی و آموزش تجهیزات پزشکی، پرسش از هوش مصنوعی، تشخیص متن از عکس (OCR)، تبدیل ویس به متن، ساخت کوییز از جزوه، و پنل مدیریت برای ادمین‌ها.
+
+## ساختار پروژه
+
+```
+bme_bot_telegram/
+├── src/bme_bot/        کد برنامه (handlers، services، db، utils، keyboards)
+├── tests/              تست‌ها (pytest)
+├── data/               محتوای JSON: منوهای تجهیزات، پرامپت‌ها، FAQ
+├── content/rewrites/   متن منبع ۷۸ دستگاه (ورودی ابزارهای tools/)
+├── tools/              ابزارهای دیتابیس تجهیزات
+├── assets/             تصاویر
+├── .env.example        نمونه‌ی تنظیمات (به .env کپی شود)
+└── requirements.txt
+```
+
+## نصب
+
+1. Python 3.13 (روی این نسخه تست شده است).
+2. ساخت محیط مجازی و نصب وابستگی‌ها:
+   ```
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+3. ساخت فایل تنظیمات و پرکردن آن:
+   ```
+   cp .env.example .env
+   ```
+   `Token` (از @BotFather) و `ADMIN_CHAT_ID` الزامی‌اند. برای هوش مصنوعی `GEMINI_API_KEY` لازم است؛ فعلاً بدون آن، لایه‌های پشتیبان (Groq و OpenRouter) هم استفاده نمی‌شوند. کلیدهای OCR و STT اختیاری‌اند و لایه‌ای که کلید نداشته باشد رد می‌شود.
+4. برای تبدیل ویس به متن روی سرور لینوکسی: `sudo apt install ffmpeg`
+5. دیتابیس تجهیزات: فایل `medical_device.db` را در ریشه‌ی پروژه (کنار `src/`) قرار دهید، یا مسیرش را با `EQUIPMENT_DB_PATH` در `.env` مشخص کنید. فایل `users.db` خودکار ساخته می‌شود.
+
+## اجرا
+
+```
+PYTHONPATH=src python -m bme_bot.app
+```
+
+## تست
+
+```
+PYTHONPATH=src python -m pytest -q tests
+```
+
+**هشدار:** تست‌ها فایل‌های `users.db`، `medical_device.db`، پوشه‌ی `logs/` و `quiz_archive.jsonl` را در ریشه‌ی پروژه می‌سازند یا باز می‌کنند. روی سروری که داده‌ی واقعی دارد، تست را در ریشه‌ی پروژه اجرا نکنید؛ از یک کپی جدا استفاده کنید.
+
+## دیتابیس تجهیزات (`medical_device.db`)
+
+جدول `information`: هر دستگاه یک ردیف دارد. ستون‌های متنی شامل معرفی، انواع، ساختار، عملکرد، مزایا و معایب، ایمنی و تکنولوژی‌های مشابه هستند. ستون `photo` عکس دستگاه (BLOB) است.
+
+ابزارها (از ریشه‌ی پروژه اجرا شوند):
+
+- بررسی تطابق دیتابیس با قرارداد کد. کد خروج ۱ یعنی خطا وجود دارد:
+  ```
+  PYTHONPATH=src python tools/check_equipment_db.py medical_device.db
+  ```
+- اعمال متن‌های `content/rewrites/` روی یک کپی:
+  ```
+  python tools/apply_rewrites.py medical_device.db medical_device_new.db content/rewrites
+  ```
+- افزودن ردیف‌های جدید (فقط برای نام‌هایی که در دیتابیس نیستند):
+  ```
+  python tools/add_rows.py medical_device.db medical_device_new.db <پوشه‌ی فایل‌های rewrite>
+  ```
+- `tools/send_rich_samples.py`: ابزار دستی برای مقایسه‌ی نمایش راست‌چین در تلگرام. این ابزار پیام واقعی به چت ادمین اول می‌فرستد.
+
+**نکته:** ادمین‌ها می‌توانند متن‌ها را از داخل بات ویرایش کنند (دکمه‌ی ✏️). این تغییرات مستقیم در `medical_device.db` روی سرور ذخیره می‌شوند. برای همین این فایل عمداً در `.gitignore` است و از گیت نگهداری نمی‌شود.
+
+## استقرار روی VPS
+
+1. کد را از GitHub بگیرید:
+   ```
+   git clone <آدرس-مخزن> /root/bme_bot_telegram
+   ```
+2. محیط مجازی و `pip install -r requirements.txt` (مرحله‌ی نصب).
+3. فایل `.env` را روی سرور بسازید و پر کنید. این فایل هرگز نباید وارد گیت شود.
+4. فایل `medical_device.db` را (جدا از گیت، مثلاً با scp) در `/root/bme_bot_telegram/medical_device.db` بگذارید.
+5. اجرا. نمونه‌ی یک سرویس systemd (تست‌نشده؛ بسته به سرور تنظیم کنید):
+   ```
+   [Unit]
+   Description=BME Telegram bot
+   After=network-online.target
+
+   [Service]
+   WorkingDirectory=/root/bme_bot_telegram
+   Environment=PYTHONPATH=src
+   ExecStart=/root/bme_bot_telegram/.venv/bin/python -m bme_bot.app
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+## بکاپ
+
+- `users.db`: بکاپ هفتگی خودکار (تنظیم با `BACKUP_*` در `.env`). فایل بکاپ به چت ادمین‌ها ارسال می‌شود.
+- `medical_device.db`: بکاپ خودکار ندارد. قبل از هر تغییر دستی یا به‌روزرسانی محتوا، خودتان یک کپی نگه دارید.
+
+## امنیت
+
+- `.env`، `*.db`، `logs/`، `backups/` و `quiz_archive.jsonl` در `.gitignore` هستند. هرگز آن‌ها را commit نکنید.
+- توکن بات را در هیچ فایل، پیام یا گیت قرار ندهید. اگر منتشر شد، فوراً از @BotFather عوضش کنید.

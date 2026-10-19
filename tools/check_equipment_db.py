@@ -209,6 +209,36 @@ def _webp_to_jpeg(data: bytes) -> bytes:
     return out.getvalue()
 
 
+_BOLD_ONLY_LINE = re.compile(r"^\*\*(?P<t>[^*\n]{1,80}?)\*\*\s*[:：]?\s*$")
+RICH_COLUMNS = ("types", "structure", "operation", "advantages_disadvantages", "safety", "related_technologies")
+
+
+def promote_headings(text: str) -> str:
+    """خطی که فقط یک عبارت بولد است (مثل **✅ مزایا**) در Rich Markdown درشت
+    نمی‌شود؛ فقط `## ` تیتر واقعی می‌سازد. این خط‌ها به `## ` تبدیل می‌شوند و
+    اطراف هر تیتر یک خط خالی تضمین می‌شود."""
+    lines = []
+    for ln in text.split("\n"):
+        m = None if ln.startswith((" ", "\t")) else _BOLD_ONLY_LINE.match(ln.strip())
+        if m:
+            title = m.group("t").strip().rstrip(":：").strip()
+            if lines and lines[-1].strip():
+                lines.append("")
+            lines.append(f"## {title}")
+            lines.append("\x00")  # نشانه‌ی «خط خالی بعد از تیتر»؛ در پایان درست می‌شود
+        else:
+            lines.append(ln)
+    out = []
+    for i, ln in enumerate(lines):
+        if ln == "\x00":
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            if nxt.strip():
+                out.append("")
+            continue
+        out.append(ln)
+    return "\n".join(out).strip()
+
+
 def fix_database(src_path: str, dest_path: str) -> dict:
     """یک *کپی* از src می‌سازد و فقط (۱) ستون definition را از سینتکس Rich به
     legacy تبدیل می‌کند (** → *) و (۲) عکس‌های WebP را به JPEG. هیچ
@@ -224,13 +254,23 @@ def fix_database(src_path: str, dest_path: str) -> dict:
         src.close()
 
     conn = sqlite3.connect(dest_path)
-    changed = {"definitions": 0, "photos": 0}
+    changed = {"definitions": 0, "photos": 0, "headings": 0, "fields": 0}
     try:
         for row_id, text, photo in conn.execute("SELECT id, definition, photo FROM information").fetchall():
             if text and "**" in text:
                 conn.execute("UPDATE information SET definition = ? WHERE id = ?",
                              (text.replace("**", "*"), row_id))
                 changed["definitions"] += 1
+            for col in RICH_COLUMNS:
+                (val,) = conn.execute(f"SELECT {col} FROM information WHERE id = ?", (row_id,)).fetchone()
+                if not val:
+                    continue
+                fixed = promote_headings(val)
+                if fixed != val:
+                    changed["headings"] += sum(1 for ln in fixed.split("\n") if ln.startswith("## ")) - sum(
+                        1 for ln in val.split("\n") if ln.startswith("## "))
+                    changed["fields"] += 1
+                    conn.execute(f"UPDATE information SET {col} = ? WHERE id = ?", (fixed, row_id))
             if photo and _is_webp(bytes(photo[:12])):
                 conn.execute("UPDATE information SET photo = ? WHERE id = ?",
                              (_webp_to_jpeg(bytes(photo)), row_id))
@@ -253,7 +293,8 @@ def main(argv: list[str]) -> int:
         out = argv[argv.index("--fix") + 1]
         changed = fix_database(db_path, out)
         print(f"✂️  {changed['definitions']} متن «معرفی» → سینتکس legacy، "
-              f"{changed['photos']} عکس WebP → JPEG  ⇒  {out}")
+              f"{changed['photos']} عکس WebP → JPEG، {changed['headings']} تیتر → ## در "
+              f"{changed['fields']} فیلد  ⇒  {out}")
         db_path = out
 
     result = check_database(db_path, equipment_tree._load_tree(), set(equipment_tree.get_allowed_actions()))

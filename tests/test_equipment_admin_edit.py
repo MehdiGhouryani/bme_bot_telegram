@@ -134,7 +134,7 @@ async def test_non_admin_cannot_start_edit(temp_equipment_db, monkeypatch):
 @pytest.mark.asyncio
 async def test_malformed_callback_data_is_rejected(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
-    query = FakeQuery("admin_edit_field:xray:structure")  # فقط ۳ تکه، نه ۴
+    query = FakeQuery("admin_edit_field:xray")  # فقط ۲ تکه؛ فرمت جدید ۳ تکه است
     update = _make_callback_update(query)
     context = _make_context()
 
@@ -154,7 +154,8 @@ async def test_fabricated_device_is_rejected(temp_equipment_db, monkeypatch):
     result = await equipment_admin_edit.start_edit(update, context)
 
     assert result == ConversationHandler.END
-    assert query.answers and "یافت نشد" in query.answers[0][0]
+    assert "equipment_edit" not in context.user_data
+    assert query.answers and "نامعتبر" in query.answers[0][0]
 
 
 @pytest.mark.asyncio
@@ -169,7 +170,23 @@ async def test_unlisted_action_is_rejected(temp_equipment_db, monkeypatch):
     result = await equipment_admin_edit.start_edit(update, context)
 
     assert result == ConversationHandler.END
-    assert query.answers and "یافت نشد" in query.answers[0][0]
+    assert "equipment_edit" not in context.user_data
+    assert query.answers and "نامعتبر" in query.answers[0][0]
+
+
+@pytest.mark.asyncio
+async def test_new_format_callback_reads_line_from_tree(temp_equipment_db, monkeypatch):
+    """فرمت جدید (بدون line) باید کار کند و line را از device_line بخواند."""
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    query = FakeQuery("admin_edit_field:xray:structure", chat_id=111, message_id=555)
+    update = _make_callback_update(query)
+    context = _make_context(bot=FakeBot())
+
+    result = await equipment_admin_edit.start_edit(update, context)
+
+    assert result == equipment_admin_edit.AWAITING_NEW_TEXT
+    state = context.user_data["equipment_edit"]
+    assert (state["device"], state["action"], state["line"]) == ("xray", "structure", "imaging_devices")
 
 
 @pytest.mark.asyncio

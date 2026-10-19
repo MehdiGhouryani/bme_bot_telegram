@@ -1,8 +1,9 @@
 # tests/test_equipment_tree.py
 #
 # تست‌های ماژول equipment_tree.py — منطق خالص درخت تجهیزات (بدون telegram):
-# اعتبارسنجی fail-fast، codec مشترک encode/decode_device_action، و اینکه
-# get_allowed_actions() واقعاً تنها منبع حقیقت است (نه یک لیست هاردکد جدا).
+# اعتبارسنجی fail-fast، codec مشترک encode/decode (با پشتیبانی از فرمت قدیمی)،
+# سقف طول callback_data، و اینکه get_allowed_actions() واقعاً تنها منبع حقیقت است
+# (نه یک لیست هاردکد جدا).
 
 import sys
 from pathlib import Path
@@ -25,8 +26,8 @@ def _reset_tree_cache():
 # --- codec ---
 
 def test_encode_decode_roundtrip():
-    encoded = equipment_tree.encode_device_action("xray", "definition", "imaging_devices")
-    assert encoded == "xray:definition:imaging_devices"
+    encoded = equipment_tree.encode_device_action("xray", "definition")
+    assert encoded == "xray:definition"
     assert equipment_tree.decode_device_action(encoded) == ("xray", "definition", "imaging_devices")
 
 
@@ -35,12 +36,36 @@ def test_decode_invalid_format_returns_none():
     assert equipment_tree.decode_device_action("only:one_colon") is None
 
 
-def test_decode_preserves_extra_colons_in_third_field():
-    # maxsplit=2 یعنی فقط دو جداکننده‌ی اول معنا دارند؛ اگر line به هر دلیلی
-    # کاراکتر ':' داشته باشد (که با _validate_tree نباید داشته باشد)، حداقل
-    # قسمت‌های اول/دوم درست جدا می‌شوند.
-    decoded = equipment_tree.decode_device_action("xray:definition:weird:line")
-    assert decoded == ("xray", "definition", "weird:line")
+def test_decode_rejects_unknown_device_or_action():
+    # route() همه‌ی callbackها را از decode رد می‌کند؛ این‌ها نباید دزدیده شوند.
+    assert equipment_tree.decode_device_action("not_a_device:definition") is None
+    assert equipment_tree.decode_device_action("xray:not_an_action") is None
+    assert equipment_tree.decode_device_action("maint_view_item:xray:5") is None
+    assert equipment_tree.decode_device_action("admin_edit_field:xray:structure") is None
+
+
+def test_decode_accepts_legacy_three_part_format():
+    # دکمه‌های قدیمی هنوز در چت‌ها هستند؛ باید کار کنند.
+    assert equipment_tree.decode_device_action("xray:definition:imaging_devices") == (
+        "xray", "definition", "imaging_devices",
+    )
+
+
+def test_decode_rejects_legacy_line_that_disagrees_with_tree():
+    # line در callback قدیمی با device_line درخت نمی‌خواند → نامعتبر.
+    assert equipment_tree.decode_device_action("xray:definition:weird:line") is None
+    assert equipment_tree.decode_device_action("xray:definition:laboratory_devices") is None
+
+
+def test_decode_admin_edit_field_new_and_legacy_formats():
+    assert equipment_tree.decode_admin_edit_field("admin_edit_field:xray:structure") == ("xray", "structure")
+    assert equipment_tree.decode_admin_edit_field(
+        "admin_edit_field:xray:structure:imaging_devices",
+    ) == ("xray", "structure")
+    assert equipment_tree.decode_admin_edit_field("admin_edit_field:xray:structure:wrong_line") is None
+    assert equipment_tree.decode_admin_edit_field("admin_edit_field:xray") is None
+    assert equipment_tree.decode_admin_edit_field("xray:structure") is None
+    assert equipment_tree.decode_admin_edit_field("admin_edit_field:fake:structure") is None
 
 
 # --- get_allowed_actions: تنها منبع حقیقت ---
@@ -110,5 +135,27 @@ def test_validate_tree_rejects_colon_in_action_name():
 
 
 def test_validate_tree_accepts_the_real_data_file():
-    # اگر data/equipment_menu.json واقعی خودش نامعتبر بود، این تست شکست می‌خورد
+    # اگر data/equipment_menu.json واقعی خودش نامعتبر بود، این تست شکست می‌خورد.
     equipment_tree._load_tree()  # نباید هیچ استثنایی بیندازد
+
+
+# --- سقف ۶۴ بایتی callback_data تلگرام ---
+
+def _tree_with_device(device_name: str) -> dict:
+    return {
+        "main_menu": [],
+        "menus": {},
+        "device_line": {device_name: "some_menu"},
+        "device_detail_template": [[{"label": "x", "action": "definition"}]],
+    }
+
+
+def test_callback_length_accepts_short_device_names():
+    # 30 + ":definition" = 41 بایت؛ admin_edit_field:... = 58 بایت — هر دو زیر سقف.
+    equipment_tree._validate_callback_lengths(_tree_with_device("d" * 30))
+
+
+def test_callback_length_rejects_admin_edit_overflow():
+    # 40 + ":definition" زیر سقف است، ولی admin_edit_field:... = 68 بایت می‌شود.
+    with pytest.raises(ValueError, match="بایت"):
+        equipment_tree._validate_callback_lengths(_tree_with_device("d" * 40))
