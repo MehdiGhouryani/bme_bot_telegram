@@ -112,3 +112,33 @@ async def test_post_init_skips_weekly_backup_when_disabled(monkeypatch):
     await app._post_init(fake_application)
 
     assert app.db_backup.run_weekly_backup not in [c.args[0] for c in run_daily_mock.call_args_list]
+
+
+
+def test_application_builder_configures_get_updates_timeouts(monkeypatch):
+    """getUpdates has a separate request object and must not keep PTB's 5s default."""
+    calls = {}
+    built_application = object()
+
+    class FakeBuilder:
+        def __getattr__(self, method_name):
+            if method_name == "build":
+                return lambda: built_application
+
+            def setter(value):
+                calls[method_name] = value
+                return self
+
+            return setter
+
+    fake_builder = FakeBuilder()
+    monkeypatch.setattr(app, "Application", SimpleNamespace(builder=lambda: fake_builder))
+    monkeypatch.setattr(app.config, "TELEGRAM_BOT_TOKEN", "123456:unit-test-token")
+
+    assert app._build_application() is built_application
+    assert calls["read_timeout"] == app._READ_TIMEOUT
+    assert calls["get_updates_read_timeout"] == app._GET_UPDATES_READ_TIMEOUT
+    assert calls["get_updates_connect_timeout"] == app._CONNECT_TIMEOUT
+    assert calls["get_updates_write_timeout"] == app._WRITE_TIMEOUT
+    assert calls["get_updates_pool_timeout"] == app._POOL_TIMEOUT
+    assert app._GET_UPDATES_READ_TIMEOUT > app._POLLING_TIMEOUT_SECONDS

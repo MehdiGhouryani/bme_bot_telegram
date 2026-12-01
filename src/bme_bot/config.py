@@ -110,6 +110,17 @@ GOOGLE_VISION_API_KEY = os.getenv("GOOGLE_VISION_API_KEY")
 AZURE_VISION_KEY = os.getenv("AZURE_VISION_KEY")
 AZURE_VISION_ENDPOINT = os.getenv("AZURE_VISION_ENDPOINT")
 
+# سقف هر درخواست به providerهای OCR (Google/Azure و LiteLLM/Groq/Gemini).
+# این timeout برای درخواست‌های خارجی است، نه زمان کل زنجیره.
+OCR_REQUEST_TIMEOUT_SECONDS = max(1, int(os.getenv("OCR_REQUEST_TIMEOUT_SECONDS", "30")))
+
+# سقف کل زمان یک درخواست OCR، شامل retry و عبور از providerهای مختلف.
+# حداقل به‌اندازه‌ی timeout یک provider نگه داشته می‌شود.
+OCR_CHAIN_TIMEOUT_SECONDS = max(
+    OCR_REQUEST_TIMEOUT_SECONDS,
+    int(os.getenv("OCR_CHAIN_TIMEOUT_SECONDS", "120")),
+)
+
 # ترتیب لایه‌های زنجیره‌ی OCR. نام‌ها باید دقیقاً یکی از کلیدهای شناخته‌شده‌ی
 # ocr_service._PROVIDER_FUNCS باشند (google, azure, groq_vision, gemini). قابل
 # بازنویسی/تغییر ترتیب از .env بدون لمس کد.

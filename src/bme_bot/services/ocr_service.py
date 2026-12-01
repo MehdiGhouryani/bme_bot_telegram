@@ -16,7 +16,10 @@ from .. import config
 
 logger = logging.getLogger(__name__)
 
-_HTTP_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
+_HTTP_TIMEOUT = httpx.Timeout(
+    config.OCR_REQUEST_TIMEOUT_SECONDS,
+    connect=min(10.0, float(config.OCR_REQUEST_TIMEOUT_SECONDS)),
+)
 _MAX_RETRIES = 2
 _RETRY_BASE_DELAY = 0.8  # ثانیه؛ exponential backoff
 
@@ -192,6 +195,7 @@ async def _try_groq_vision(image_bytes: bytes) -> str:
     async def _call():
         response = await litellm.acompletion(
             model=config.OCR_VISION_MODEL,
+            timeout=config.OCR_REQUEST_TIMEOUT_SECONDS,
             messages=[{
                 "role": "user",
                 "content": [
@@ -218,6 +222,7 @@ async def _try_gemini_vision(image_bytes: bytes) -> str:
     async def _call():
         response = await litellm.acompletion(
             model=config.OCR_GEMINI_MODEL,
+            timeout=config.OCR_REQUEST_TIMEOUT_SECONDS,
             messages=[{
                 "role": "user",
                 "content": [
@@ -240,7 +245,7 @@ _PROVIDER_FUNCS = {
 }
 
 
-async def extract_text(image_bytes: bytes) -> OcrResult:
+async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
     """اولین متن غیرخالی از زنجیره را برمی‌گرداند.
 
     - متن خالی بدون خطا → لایه بعدی امتحان می‌شود.
@@ -286,6 +291,22 @@ async def extract_text(image_bytes: bytes) -> OcrResult:
         ) from last_error
 
     return OcrResult(text="", provider=None)
+
+
+async def extract_text(image_bytes: bytes) -> OcrResult:
+    """Run the OCR fallback chain under one deadline, including retries and backoff."""
+    try:
+        async with asyncio.timeout(config.OCR_CHAIN_TIMEOUT_SECONDS):
+            return await _extract_text_from_providers(image_bytes)
+    except TimeoutError as exc:
+        logger.warning(
+            "OCR provider chain exceeded total timeout of %ss",
+            config.OCR_CHAIN_TIMEOUT_SECONDS,
+        )
+        raise OcrProviderError(
+            f"مهلت زمانی {config.OCR_CHAIN_TIMEOUT_SECONDS} ثانیه‌ای زنجیره OCR تمام شد."
+        ) from exc
+
 
 # یه PNG سفید ۳۲×۳۲ مینیمال و معتبر — فقط برای تست اتصال/اعتبار کلید هر
 # provider (test_all_providers)، نه استخراج متن واقعی. عمداً بزرگ‌تر از

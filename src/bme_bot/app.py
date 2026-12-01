@@ -49,6 +49,11 @@ _READ_TIMEOUT = 40.0
 _WRITE_TIMEOUT = 40.0
 _POOL_TIMEOUT = 10.0
 
+# PTB uses a separate HTTPXRequest for getUpdates. Its default read timeout
+# (5s in python-telegram-bot 21.4) is shorter than the 10s long-poll window.
+_GET_UPDATES_READ_TIMEOUT = 40.0
+_POLLING_TIMEOUT_SECONDS = 10
+
 
 async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
     for key in (
@@ -200,6 +205,24 @@ async def _post_init(application: Application):
         )
 
 
+
+def _build_application() -> Application:
+    """Build the bot with separate timeouts for normal Bot API calls and getUpdates."""
+    return (
+        Application.builder()
+        .token(config.TELEGRAM_BOT_TOKEN)
+        .connect_timeout(_CONNECT_TIMEOUT)
+        .read_timeout(_READ_TIMEOUT)
+        .write_timeout(_WRITE_TIMEOUT)
+        .pool_timeout(_POOL_TIMEOUT)
+        .get_updates_connect_timeout(_CONNECT_TIMEOUT)
+        .get_updates_read_timeout(_GET_UPDATES_READ_TIMEOUT)
+        .get_updates_write_timeout(_WRITE_TIMEOUT)
+        .get_updates_pool_timeout(_POOL_TIMEOUT)
+        .post_init(_post_init)
+        .build()
+    )
+
 def main():
     logging_setup.configure_logging()
 
@@ -212,16 +235,7 @@ def main():
             "ADMIN_CHAT_ID خالی است — گزارش ادمین و دستورات /admin کار نخواهند کرد."
         )
 
-    app = (
-        Application.builder()
-        .token(config.TELEGRAM_BOT_TOKEN)
-        .connect_timeout(_CONNECT_TIMEOUT)
-        .read_timeout(_READ_TIMEOUT)
-        .write_timeout(_WRITE_TIMEOUT)
-        .pool_timeout(_POOL_TIMEOUT)
-        .post_init(_post_init)
-        .build()
-    )
+    app = _build_application()
 
     # TelegramAdminErrorHandler به یک Bot instance نیاز دارد (نه context)،
     # پس بلافاصله بعد از ساخته‌شدن Application ست می‌شود.
@@ -293,7 +307,7 @@ def main():
     # اجرا روی 3.14 هم درست کار کند (روی 3.13 بی‌اثر و بی‌ضرر است).
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    app.run_polling()
+    app.run_polling(timeout=_POLLING_TIMEOUT_SECONDS)
 
 
 if __name__ == "__main__":

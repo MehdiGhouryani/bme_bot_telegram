@@ -7,6 +7,7 @@
 # تست‌های OcrProviderError (تمایز خطای واقعی provider از «واقعاً متنی
 # نبود») و is_configured() در انتهای فایل هستند.
 
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -241,6 +242,7 @@ async def test_groq_vision_uses_configured_model(monkeypatch):
     assert result.text == "متن تشخیص‌داده‌شده"
     _, kwargs = mock_completion.call_args
     assert kwargs["model"] == "groq/qwen/qwen3.6-27b"
+    assert kwargs["timeout"] == config.OCR_REQUEST_TIMEOUT_SECONDS
     # اولین آیتم content باید پرامپت متنی و دومی تصویر base64 باشد
     content = kwargs["messages"][0]["content"]
     assert content[0]["type"] == "text"
@@ -264,6 +266,7 @@ async def test_gemini_vision_uses_configured_model(monkeypatch):
     assert result.provider == "gemini"
     _, kwargs = mock_completion.call_args
     assert kwargs["model"] == "gemini/gemini-2.5-flash"
+    assert kwargs["timeout"] == config.OCR_REQUEST_TIMEOUT_SECONDS
     content = kwargs["messages"][0]["content"]
     assert content[0]["type"] == "text"
     assert content[1]["type"] == "image_url"
@@ -285,6 +288,24 @@ async def test_gemini_vision_not_configured_is_skipped_silently(monkeypatch):
 
     assert result.provider == "groq_vision"
     mock_completion.assert_awaited_once()  # فقط یه بار — لایه‌ی gemini اصلاً API صدا نزد
+
+
+
+@pytest.mark.asyncio
+async def test_extract_text_enforces_total_chain_deadline(monkeypatch):
+    monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["slow_provider"])
+    monkeypatch.setattr(config, "OCR_CHAIN_TIMEOUT_SECONDS", 0.01)
+
+    async def slow_provider(_image_bytes):
+        await asyncio.sleep(1)
+        return "متن هرگز نباید برگردد"
+
+    monkeypatch.setitem(ocr_service._PROVIDER_FUNCS, "slow_provider", slow_provider)
+
+    with pytest.raises(ocr_service.OcrProviderError, match="مهلت زمانی") as exc_info:
+        await ocr_service.extract_text(b"fake-image-bytes")
+
+    assert isinstance(exc_info.value.__cause__, TimeoutError)
 
 
 # --- تمایز خطای واقعی provider از «واقعاً متنی نبود» ---
