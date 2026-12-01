@@ -22,6 +22,8 @@ from .. import maintenance_catalog
 from ..db import maintenance_repository
 from ..keyboards import menu_builder
 from ..utils.admin import is_admin
+from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
+from ..utils.text_chunking import split_into_chunks, utf16_len
 
 logger = logging.getLogger(__name__)
 
@@ -81,14 +83,78 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
 
 
-async def _send_item(context: ContextTypes.DEFAULT_TYPE, chat_id: int, item: tuple) -> None:
+async def _send_text_item(
+    context: ContextTypes.DEFAULT_TYPE, chat_id: int, text_content: str,
+    *, label: str,
+) -> DeliveryResult:
+    chunks = split_into_chunks(text_content)
+    if not chunks:
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyText")
+    for index, chunk in enumerate(chunks):
+        result = await call_telegram_once(
+            lambda chunk=chunk: context.bot.send_message(chat_id=chat_id, text=chunk),
+            label=f"{label}:text:{index}",
+        )
+        if result.status is not DeliveryStatus.SENT:
+            return result
+    return DeliveryResult(DeliveryStatus.SENT)
+
+
+async def _send_item(
+    context: ContextTypes.DEFAULT_TYPE, chat_id: int, item: tuple, *, index: int = 0,
+) -> DeliveryResult:
+    """Send one stored item once; rejected media may degrade to its caption text."""
     content_type, text_content, file_id = item
+    caption = str(text_content) if text_content is not None else ""
+
     if content_type == "text":
-        await context.bot.send_message(chat_id=chat_id, text=text_content or "")
-    elif content_type == "photo":
-        await context.bot.send_photo(chat_id=chat_id, photo=file_id, caption=text_content or None)
-    elif content_type == "video":
-        await context.bot.send_video(chat_id=chat_id, video=file_id, caption=text_content or None)
+        return await _send_text_item(
+            context, chat_id, caption, label=f"maintenance_item:{index}",
+        )
+
+    if content_type not in {"photo", "video"}:
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="UnsupportedContentType")
+    if not file_id:
+        if caption.strip():
+            return await _send_text_item(
+                context, chat_id, caption, label=f"maintenance_item:{index}:missing_media",
+            )
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="MissingFileId")
+
+    # Telegram media captions are limited to 1024 UTF-16 code units. For a
+    # longer caption, send the media without a caption and then send its text.
+    caption_too_long = utf16_len(caption) > 1024
+    media_caption = None if caption_too_long else (caption or None)
+
+    if content_type == "photo":
+        result = await call_telegram_once(
+            lambda: context.bot.send_photo(
+                chat_id=chat_id, photo=file_id, caption=media_caption,
+            ),
+            label=f"maintenance_item:{index}:photo",
+        )
+    else:
+        result = await call_telegram_once(
+            lambda: context.bot.send_video(
+                chat_id=chat_id, video=file_id, caption=media_caption,
+            ),
+            label=f"maintenance_item:{index}:video",
+        )
+
+    if result.status is DeliveryStatus.REJECTED and caption.strip():
+        # A definite media rejection (e.g. stale file_id) still permits the
+        # useful caption/instructions to reach the user as ordinary text.
+        return await _send_text_item(
+            context, chat_id, caption, label=f"maintenance_item:{index}:caption_fallback",
+        )
+    if result.status is not DeliveryStatus.SENT:
+        return result
+
+    if caption_too_long and caption.strip():
+        return await _send_text_item(
+            context, chat_id, caption, label=f"maintenance_item:{index}:long_caption",
+        )
+    return DeliveryResult(DeliveryStatus.SENT)
 
 
 async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str, item_key: str) -> None:
@@ -100,19 +166,51 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
 
     await query.answer()
     chat_id = query.message.chat_id
-    for item in items:
-        try:
-            await _send_item(context, chat_id, item)
-        except Exception as e:
-            logger.warning("Failed to send maintenance item device=%s item_key=%s: %s", device, item_key, e)
+    delivered = 0
+    failed = 0
 
-    await context.bot.send_message(
-        chat_id=chat_id,
-        text="⬅️ برای بازگشت بزنید:",
-        reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)
-        ]]),
+    for index, item in enumerate(items, start=1):
+        try:
+            result = await _send_item(context, chat_id, item, index=index)
+        except Exception as e:
+            logger.exception(
+                "maintenance item failed device=%s item_key=%s item=%d",
+                device, item_key, index,
+            )
+            result = DeliveryResult(DeliveryStatus.UNKNOWN, error_type=type(e).__name__)
+
+        if result.status is DeliveryStatus.SENT:
+            delivered += 1
+        else:
+            failed += 1
+            logger.warning(
+                "maintenance item not fully delivered device=%s item_key=%s item=%d status=%s error_type=%s",
+                device, item_key, index, result.status.value, result.error_type,
+            )
+
+    if failed:
+        summary = (
+            f"⚠️ {delivered} مورد از {len(items)} مورد نمایش داده شد؛ "
+            f"{failed} مورد به‌دلیل مشکل موقت یا محتوای نامعتبر نمایش داده نشد."
+        )
+    else:
+        summary = f"✅ همه‌ی {delivered} مورد نمایش داده شد."
+
+    back_markup = InlineKeyboardMarkup([[
+        InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)
+    ]])
+    notice = await call_telegram_once(
+        lambda: context.bot.send_message(
+            chat_id=chat_id, text=summary + "\n\n⬅️ برای بازگشت بزنید:",
+            reply_markup=back_markup,
+        ),
+        label=f"maintenance_summary:{device}:{item_key}",
     )
+    if notice.status is not DeliveryStatus.SENT:
+        logger.warning(
+            "maintenance summary delivery failed device=%s item_key=%s status=%s",
+            device, item_key, notice.status.value,
+        )
 
 
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
