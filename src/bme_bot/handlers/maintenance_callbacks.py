@@ -70,17 +70,31 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     rows.append([InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)])
 
     await query.answer()
-    try:
-        await query.edit_message_text(
-            text=f"🛠 تعمیرات و نگهداری — {device}\n\nیه زیربخش رو انتخاب کنید:",
-            reply_markup=InlineKeyboardMarkup(rows),
+    menu_text = f"🛠 تعمیرات و نگهداری — {device}\n\nیه زیربخش رو انتخاب کنید:"
+    markup = InlineKeyboardMarkup(rows)
+    edit_result = await call_telegram_once(
+        lambda: query.edit_message_text(text=menu_text, reply_markup=markup),
+        label=f"maintenance_menu_edit:{device}",
+    )
+    if edit_result.status is DeliveryStatus.REJECTED:
+        # Only a definite edit rejection permits replacing the old message.
+        # A network timeout may mean the edit already happened, so sending a
+        # second menu would create a duplicate screen.
+        send_result = await call_telegram_once(
+            lambda: context.bot.send_message(
+                chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
+            ),
+            label=f"maintenance_menu_fallback:{device}",
         )
-    except Exception as e:
-        logger.debug("maint_view_open edit failed device=%s: %s", device, e)
-        await context.bot.send_message(
-            chat_id=query.message.chat_id,
-            text=f"🛠 تعمیرات و نگهداری — {device}\n\nیه زیربخش رو انتخاب کنید:",
-            reply_markup=InlineKeyboardMarkup(rows),
+        if send_result.status is not DeliveryStatus.SENT:
+            logger.warning(
+                "maintenance menu fallback failed device=%s status=%s",
+                device, send_result.status.value,
+            )
+    elif edit_result.status is not DeliveryStatus.SENT:
+        logger.warning(
+            "maintenance menu edit outcome not confirmed device=%s status=%s",
+            device, edit_result.status.value,
         )
 
 
