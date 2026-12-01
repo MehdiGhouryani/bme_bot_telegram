@@ -600,7 +600,8 @@ async def test_ambiguous_rich_send_does_not_fall_back_to_duplicate_plain_message
 
     # editRich's outcome is unknown: neither another content send nor an old
     # message delete is safe.
-    assert bot.sent_messages == []
+    assert not any("ساختار" in message[1] for message in bot.sent_messages)
+    assert bot.sent_messages  # a non-content status notice is allowed
     assert query.deleted is False
     assert query.answers == [(None, False)]
 
