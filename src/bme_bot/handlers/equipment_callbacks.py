@@ -148,11 +148,12 @@ async def _send_new_text_message(
 
     legacy_text = rich_to_legacy(device_info) if use_rich else device_info
     parts = split_legacy(legacy_text)
+    sent_message_ids: list[int] = []
     try:
         for i, part in enumerate(parts):
             markup = reply_markup if i == len(parts) - 1 else None
             try:
-                await async_retry(
+                sent_message = await async_retry(
                     lambda part=part, markup=markup: context.bot.send_message(
                         chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
                         reply_markup=markup,
@@ -165,14 +166,34 @@ async def _send_new_text_message(
                     device, action, i, type(markdown_error).__name__,
                 )
                 plain_part = legacy_to_plain(part)
-                await async_retry(
+                sent_message = await async_retry(
                     lambda plain_part=plain_part, markup=markup: context.bot.send_message(
                         chat_id=chat_id, text=plain_part, reply_markup=markup,
                     ),
                     label=f"send_text_plain:{device}:{action}:{i}",
                 )
+
+            message_id = getattr(sent_message, "message_id", None)
+            if message_id is not None:
+                sent_message_ids.append(message_id)
         return True
     except Exception as e:
+        # Do not leave a partial device description in the chat. The caller
+        # keeps the original message because it only deletes it after True.
+        for message_id in reversed(sent_message_ids):
+            try:
+                await async_retry(
+                    lambda message_id=message_id: context.bot.delete_message(
+                        chat_id=chat_id, message_id=message_id,
+                    ),
+                    retries=1,
+                    label=f"cleanup_partial_text:{device}:{action}",
+                )
+            except Exception as cleanup_error:
+                logger.warning(
+                    "partial_text_cleanup_failed device=%s action=%s error_type=%s",
+                    device, action, type(cleanup_error).__name__,
+                )
         logger.warning(
             "send_message failed device=%s action=%s error_type=%s",
             device, action, type(e).__name__,
