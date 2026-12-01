@@ -613,3 +613,28 @@ async def test_partial_chunk_send_failure_cleans_up_previously_sent_chunks():
     assert result is False
     assert bot.send_count == 2
     assert bot.deleted_message_ids == [501]
+
+
+
+@pytest.mark.asyncio
+async def test_definition_without_photo_supports_rich_markdown(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute(
+        "UPDATE information SET definition = ?, photo = NULL WHERE name = 'xray'",
+        ("## معرفی دستگاه\n\n**ویژگی‌ها**\n\n| نوع | توضیح |\n|---|---|\n| دیجیتال | متن |",),
+    )
+    conn.commit()
+    conn.close()
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot(supports_rich=True)
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.rich_calls
+    method, payload = bot.rich_calls[0]
+    assert method == "editMessageText"
+    assert payload["rich_message"]["markdown"].startswith("## معرفی دستگاه")
+    assert query.edited_text is None
