@@ -22,7 +22,7 @@
 
 import logging
 
-from . import equipment_connection
+from . import equipment_connection, equipment_operation_ledger
 from .. import equipment_tree
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,10 @@ async def get_action_text(device: str, action: str):
             return _normalize_text(row[0], device=device, action=action) if row else None
 
 
-async def update_action_text(device: str, action: str, new_text: str) -> None:
+async def update_action_text(
+    device: str, action: str, new_text: str, *,
+    operation_id: str | None = None, admin_id: int | None = None,
+) -> bool:
     """متن یک ستون/اکشن مشخص را برای یک دستگاه جایگزین می‌کند (دکمه‌ی
     ویرایش ادمین) — همیشه جایگزینی کامل، نه الحاق.
 
@@ -146,6 +149,23 @@ async def update_action_text(device: str, action: str, new_text: str) -> None:
         # allows two concurrent admins to create duplicate device rows.
         await conn.execute("BEGIN IMMEDIATE")
         try:
+            if operation_id is not None:
+                if admin_id is None:
+                    raise ValueError("admin_id is required when operation_id is provided")
+                is_new_operation = await equipment_operation_ledger.register_operation(
+                    conn,
+                    operation_id=operation_id,
+                    operation_type="update_equipment_text",
+                    target=f"{device}:{action}",
+                    payload={"device": device, "action": action, "new_text": new_text},
+                    admin_id=admin_id,
+                    audit_action="edit_equipment_field",
+                    audit_target=f"{device}:{action}",
+                )
+                if not is_new_operation:
+                    await conn.commit()
+                    return False
+
             async with conn.execute(
                 "SELECT 1 FROM information WHERE name = ? LIMIT 2", (device,)
             ) as cursor:
@@ -160,6 +180,7 @@ async def update_action_text(device: str, action: str, new_text: str) -> None:
                     f"INSERT INTO information (name, {action}) VALUES (?, ?)", (device, new_text)
                 )
             await conn.commit()
+            return True
         except Exception:
             await conn.rollback()
             raise
