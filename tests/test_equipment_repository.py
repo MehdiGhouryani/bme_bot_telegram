@@ -5,6 +5,7 @@
 # تزریق نام ستون دلخواه را می‌گیرد — نه فقط در تئوری، بلکه با یک دیتابیس
 # واقعی موقت.
 
+import asyncio
 import sqlite3
 import sys
 from pathlib import Path
@@ -256,3 +257,67 @@ async def test_blob_definition_is_decoded_and_photo_is_preserved(temp_equipment_
     conn.close()
 
     assert await equipment_repository.get_definition_with_photo("xray") == ("معرفی", "photo_file_id")
+
+
+
+def _create_unconstrained_equipment_db(path, rows=()):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """CREATE TABLE information (
+            name TEXT, definition TEXT, photo TEXT, types TEXT, structure TEXT,
+            operation TEXT, related_technologies TEXT, advantages_disadvantages TEXT, safety TEXT
+        )"""
+    )
+    for row in rows:
+        conn.execute(
+            "INSERT INTO information (name, definition, photo, types, structure) VALUES (?, ?, ?, ?, ?)",
+            row,
+        )
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_device_rows_are_rejected_for_reads_and_updates(tmp_path, monkeypatch):
+    from bme_bot.db.equipment_repository import DuplicateEquipmentRowsError
+
+    db_path = tmp_path / "duplicate_equipment.db"
+    _create_unconstrained_equipment_db(db_path, [
+        ("xray", "تعریف اول", "photo-1", "انواع اول", "ساختار اول"),
+        ("xray", "تعریف دوم", "photo-2", "انواع دوم", "ساختار دوم"),
+    ])
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
+
+    with pytest.raises(DuplicateEquipmentRowsError):
+        await equipment_repository.get_action_text("xray", "structure")
+    with pytest.raises(DuplicateEquipmentRowsError):
+        await equipment_repository.get_definition_with_photo("xray")
+    with pytest.raises(DuplicateEquipmentRowsError):
+        await equipment_repository.update_action_text("xray", "structure", "مقدار جدید")
+
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute(
+        "SELECT structure FROM information WHERE name = 'xray' ORDER BY rowid"
+    ).fetchall()
+    conn.close()
+    assert rows == [("ساختار اول",), ("ساختار دوم",)]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_first_writes_do_not_create_duplicate_device_rows(tmp_path, monkeypatch):
+    db_path = tmp_path / "concurrent_equipment.db"
+    _create_unconstrained_equipment_db(db_path)
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
+
+    await asyncio.gather(
+        equipment_repository.update_action_text("new_device", "types", "مقدار اول"),
+        equipment_repository.update_action_text("new_device", "types", "مقدار دوم"),
+    )
+
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute(
+        "SELECT types FROM information WHERE name = 'new_device'"
+    ).fetchall()
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0][0] in {"مقدار اول", "مقدار دوم"}
