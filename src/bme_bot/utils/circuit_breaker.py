@@ -66,7 +66,12 @@ def get_breaker(name: str, **kw) -> CircuitBreaker:
     return _registry[name]
 
 
-async def call_with_breaker(breaker: CircuitBreaker, fn):
+async def call_with_breaker(
+    breaker: CircuitBreaker,
+    fn,
+    *,
+    excluded_exceptions: tuple[type[BaseException], ...] = (),
+):
     """fn: coroutine-factory. اگر breaker باز باشد RuntimeError می‌دهد تا
     زنجیره‌ی fallback بدون انتظار به provider بعدی برود."""
     if not breaker.allow():
@@ -76,8 +81,9 @@ async def call_with_breaker(breaker: CircuitBreaker, fn):
     except asyncio.CancelledError:
         breaker.release_probe()
         raise
-    except Exception:
-        breaker.record_failure()
+    except Exception as exc:
+        if not isinstance(exc, excluded_exceptions):
+            breaker.record_failure()
         raise
     breaker.record_success()
     return result

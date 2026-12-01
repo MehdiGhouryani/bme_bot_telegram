@@ -83,3 +83,26 @@ def test_cancelled_half_open_probe_releases_probe_slot():
 
     assert b.state == "half-open"
     assert b.allow() is True
+
+
+
+def test_excluded_provider_configuration_error_does_not_count_as_failure():
+    b, _ = make(threshold=1)
+
+    class NotConfigured(Exception):
+        pass
+
+    async def skip_provider():
+        raise NotConfigured("missing API key")
+
+    with pytest.raises(NotConfigured):
+        asyncio.run(
+            call_with_breaker(
+                b,
+                skip_provider,
+                excluded_exceptions=(NotConfigured,),
+            )
+        )
+
+    assert b.state == "closed"
+    assert b.allow() is True

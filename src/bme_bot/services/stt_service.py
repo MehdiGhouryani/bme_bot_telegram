@@ -477,6 +477,7 @@ async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.
             text = await call_with_breaker(
                 breaker,
                 lambda: func(audio_bytes, filename),
+                excluded_exceptions=(SttProviderNotConfigured,),
             )
         except SttProviderNotConfigured:
             logger.debug("STT [%s] not configured — skip", name)

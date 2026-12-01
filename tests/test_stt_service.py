@@ -171,6 +171,18 @@ async def test_transcribe_enforces_total_chain_deadline(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_unconfigured_stt_provider_does_not_open_its_circuit(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", None)
+    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["groq"])
+
+    for _ in range(4):
+        with pytest.raises(stt_service.SttServiceUnavailable):
+            await stt_service.transcribe(b"fake-audio")
+
+    assert circuit_breaker.get_breaker("stt:groq").state == "closed"
+
+
+@pytest.mark.asyncio
 async def test_transcribe_returns_elevenlabs_result_when_configured(monkeypatch):
     monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "fake-key")
     monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["elevenlabs"])

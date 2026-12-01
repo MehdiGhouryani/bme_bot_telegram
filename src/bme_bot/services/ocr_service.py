@@ -269,7 +269,11 @@ async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
                 failure_threshold=3,
                 cooldown_seconds=60.0,
             )
-            text = await call_with_breaker(breaker, lambda: func(image_bytes))
+            text = await call_with_breaker(
+                breaker,
+                lambda: func(image_bytes),
+                excluded_exceptions=(OcrProviderNotConfigured,),
+            )
         except OcrProviderNotConfigured:
             logger.debug("OCR [%s] not configured — skip", name)
             continue

@@ -198,6 +198,18 @@ async def test_ocr_circuit_breaker_skips_provider_after_repeated_failures(monkey
 
 
 @pytest.mark.asyncio
+async def test_unconfigured_ocr_provider_does_not_open_its_circuit(monkeypatch):
+    monkeypatch.setattr(config, "GOOGLE_VISION_API_KEY", None)
+    monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["google"])
+
+    for _ in range(4):
+        with pytest.raises(ocr_service.OcrServiceUnavailable):
+            await ocr_service.extract_text(b"fake-image")
+
+    assert circuit_breaker.get_breaker("ocr:google").state == "closed"
+
+
+@pytest.mark.asyncio
 async def test_extract_text_returns_empty_result_when_all_configured_providers_find_nothing(monkeypatch):
     monkeypatch.setattr(config, "GOOGLE_VISION_API_KEY", "fake-google-key")
     monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["google"])
