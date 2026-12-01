@@ -22,6 +22,7 @@ from .. import maintenance_catalog
 from ..db import maintenance_repository
 from ..keyboards import menu_builder
 from ..utils.admin import is_admin
+from ..utils import error_reporting
 from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
 from ..utils.text_chunking import split_into_chunks, utf16_len
 
@@ -189,6 +190,18 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
             )
 
     if failed:
+        try:
+            await error_reporting.report_service_issue(
+                context, f"partial_delivery:{delivered}/{len(items)}",
+                context_label="maintenance.items",
+                failure_feature="equipment",
+                user_id=update.effective_user.id if update.effective_user else None,
+            )
+        except Exception as report_error:
+            logger.warning(
+                "maintenance partial-delivery report failed type=%s",
+                type(report_error).__name__,
+            )
         summary = (
             f"⚠️ {delivered} مورد از {len(items)} مورد نمایش داده شد؛ "
             f"{failed} مورد به‌دلیل مشکل موقت یا محتوای نامعتبر نمایش داده نشد."
