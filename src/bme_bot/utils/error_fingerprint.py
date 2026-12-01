@@ -9,6 +9,7 @@
 # دقیقاً همین اثرانگشت رو بدن تا لایه‌ی dedup بتونه تشخیصش بده.
 
 import os
+import re
 import traceback
 
 # نشونه‌ی مسیر برای جدا کردن فریم‌های «کد خودمون» از کتابخونه‌های
@@ -16,6 +17,7 @@ import traceback
 # (/root/bme_bot_telegram/src/bme_bot/...، رجوع به README) چون هردو زیر
 # src/bme_bot/ سازمان‌دهی شدن.
 _APP_PATH_MARKER = f"src{os.sep}bme_bot{os.sep}"
+_SAFE_CONTEXT_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,120}$")
 
 
 def _deepest_app_frame(tb) -> tuple[str, int] | None:
@@ -32,12 +34,14 @@ def _deepest_app_frame(tb) -> tuple[str, int] | None:
     return app_frame.filename.replace(os.sep, "/"), app_frame.lineno
 
 
-def location_for(error: BaseException) -> str:
+def location_for(error: BaseException, context_label: str | None = None) -> str:
     """رشته‌ی خوانا و کوتاهِ محل خطا، نسبی از src/bme_bot/ (مستقل از این‌که
     مسیر واقعی دیپلوی چیه) — مثلاً "handlers/ocr.py:214". اگه هیچ فریمی از
     کد ما پیدا نشد (نادر)، یه fallback قابل‌فهم (نه یه استثنای دیگه) برمی‌گردونه."""
     frame = _deepest_app_frame(error.__traceback__)
     if frame is None:
+        if context_label and _SAFE_CONTEXT_RE.fullmatch(context_label):
+            return context_label
         return "unknown"
     filename, lineno = frame
     marker = _APP_PATH_MARKER.replace(os.sep, "/")
@@ -50,9 +54,10 @@ def location_for(error: BaseException) -> str:
     return f"{rel}:{lineno}"
 
 
-def fingerprint_for(error: BaseException) -> str:
-    """اثرانگشت کامل و پایدار: "نوع_خطا@محل". دو رخداد از دقیقاً همون
-    باگ همیشه همین رشته رو تولید می‌کنن، بدون توجه به این‌که پیام خطا یا
-    مقادیر داخلش چی بوده — عمداً؛ خودِ پیام (که می‌تونه شامل داده‌ی کاربر
-    باشه) وارد این اثرانگشت نمی‌شه."""
-    return f"{type(error).__name__}@{location_for(error)}"
+def fingerprint_for(error: BaseException, context_label: str | None = None) -> str:
+    """Stable error signature; safe operation context distinguishes library/network failures."""
+    signature = type(error).__name__
+    cause = error.__cause__ or error.__context__
+    if cause is not None and context_label and context_label.startswith("telegram_network:"):
+        signature = f"{signature}[{type(cause).__name__}]"
+    return f"{signature}@{location_for(error, context_label)}"

@@ -105,6 +105,19 @@ async def test_voice_downloads_file_by_id(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_voice_rejects_declared_oversized_file_before_download():
+    update, message = _make_update_with_voice()
+    update.message.voice.file_size = stt._MAX_AUDIO_BYTES + 1
+    context = _make_context(user_data={"awaiting_stt_voice": True})
+
+    await stt.handle_voice_message(update, context)
+
+    context.bot.get_file.assert_not_called()
+    message.reply_text.assert_awaited_once()
+    assert "بیش‌ازحد بزرگ" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_voice_successful_stt_sends_normalized_text(monkeypatch):
     update, message = _make_update_with_voice()
     context = _make_context(user_data={"awaiting_stt_voice": True})

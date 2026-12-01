@@ -53,7 +53,7 @@ async def _log_persistent_failure(failure_feature: str | None, user_id: int | No
         logger.debug("persistent failure log skipped: %s", e)
 
 
-async def _record_error_log(error: Exception, traceback_text: str) -> int:
+async def _record_error_log(error: Exception, traceback_text: str, fingerprint: str, context_label: str) -> int:
     """رجوع به db/error_log_repository.py برای طراحی کامل — یک ردیف
     به‌ازای هر باگِ یکتا، نه هر رخداد. خروجی ۱ یعنی این اولین بار بود
     (روی هر خطا در ثبتِ خودِ این لاگ — که نباید کل مسیر گزارش خطا رو با
@@ -61,9 +61,9 @@ async def _record_error_log(error: Exception, traceback_text: str) -> int:
     گزارش کامل، بدون فرض ددوپ)."""
     try:
         return await error_log_repository.record_error(
-            fingerprint=error_fingerprint.fingerprint_for(error),
+            fingerprint=fingerprint,
             exception_type=type(error).__name__,
-            location=error_fingerprint.location_for(error),
+            location=error_fingerprint.location_for(error, context_label),
             traceback_text=traceback_text[:4000],
         )
     except Exception as e:
@@ -91,8 +91,8 @@ async def report_error(
     await _log_persistent_failure(failure_feature, user_id, type(error).__name__)
 
     tb = "".join(traceback.format_exception(type(error), error, error.__traceback__))
-    fingerprint = error_fingerprint.fingerprint_for(error)
-    occurrence_count = await _record_error_log(error, tb)
+    fingerprint = error_fingerprint.fingerprint_for(error, context_label)
+    occurrence_count = await _record_error_log(error, tb, fingerprint, context_label)
 
     if occurrence_count <= 1:
         # اولین بار — traceback کامل توی فایل لاگ هم لازمه، چون این خودِ

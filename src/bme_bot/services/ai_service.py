@@ -1,15 +1,16 @@
 # src/bme_bot/services/ai_service.py
-# فراخوانی زنجیره AI از طریق LiteLLM (Gemini → fallbackها).
+# فراخوانی ترتیبی مدل‌های AI با fallback مستقل از provider اصلی.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import litellm
 
 from .. import config
 from ..utils import messages
-from ..utils.retry import async_retry
+from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +19,11 @@ FALLBACK_MODELS = config.AI_FALLBACK_MODELS
 
 NO_API_KEY_MESSAGE = messages.AI_UNAVAILABLE
 
-if not config.GEMINI_API_KEY:
-    logger.error("GEMINI_API_KEY missing — AI primary layer unavailable")
+_PROVIDER_KEYS = {
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+}
 
 
 class AIResponseEmpty(Exception):
@@ -33,53 +37,125 @@ class AIServiceUnavailable(Exception):
         super().__init__(message)
 
 
+def _provider_for_model(model: str) -> str:
+    return model.partition("/")[0].strip().lower()
+
+
+def _model_is_configured(model: str) -> bool:
+    """Known providers require their own key; unknown providers use LiteLLM env config."""
+    provider = _provider_for_model(model)
+    key_name = _PROVIDER_KEYS.get(provider)
+    if key_name is None:
+        return True
+    return bool(getattr(config, key_name, None))
+
+
+def _configured_models() -> list[str]:
+    """Return deduplicated, configured models in primary-then-fallback order."""
+    models = []
+    seen = set()
+    for model in [PRIMARY_MODEL, *FALLBACK_MODELS]:
+        model = model.strip()
+        if not model or model in seen:
+            continue
+        seen.add(model)
+        if _model_is_configured(model):
+            models.append(model)
+        else:
+            logger.debug(
+                "AI model [%s] skipped: provider API key is not configured",
+                model,
+            )
+    return models
+
+
+def is_configured() -> bool:
+    """Whether at least one model in the configured chain can be attempted."""
+    return bool(_configured_models())
+
+
 async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
-    """(متن پاسخ، نام مدل موفق). خطاهای شبکه بعد از کل زنجیره با retry بیرونی."""
-    if not config.GEMINI_API_KEY:
+    """Return (response text, successful model); try configured providers in order."""
+    models = _configured_models()
+    if not models:
         raise AIServiceUnavailable()
 
-    async def _call():
-        return await litellm.acompletion(
-            model=PRIMARY_MODEL,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_question},
-            ],
-            fallbacks=FALLBACK_MODELS,
-            timeout=config.AI_REQUEST_TIMEOUT_SECONDS,
-        )
+    request_messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_question},
+    ]
+    last_error: Exception | None = None
+
+    async def _run_chain() -> tuple[str, str]:
+        nonlocal last_error
+        for model in models:
+            breaker = get_breaker(
+                f"ai:{model}",
+                failure_threshold=3,
+                cooldown_seconds=60.0,
+            )
+
+            async def _call_model():
+                return await litellm.acompletion(
+                    model=model,
+                    messages=request_messages,
+                    timeout=config.AI_REQUEST_TIMEOUT_SECONDS,
+                )
+
+            try:
+                # A failed provider yields to the next provider instead of
+                # restarting the whole fallback chain.
+                response = await call_with_breaker(breaker, _call_model)
+            except Exception as exc:
+                last_error = exc
+                logger.warning("AI model [%s] failed; trying next provider: %s", model, exc)
+                continue
+
+            choice = response.choices[0]
+            response_text = choice.message.content
+            if not response_text:
+                blocked = getattr(choice, "finish_reason", None) == "content_filter"
+                raise AIResponseEmpty(blocked=blocked)
+
+            successful_model = getattr(response, "model", None) or model
+            logger.info(
+                "AI ok via model=%s (%d chars)",
+                successful_model,
+                len(response_text),
+            )
+            return response_text, successful_model
+
+        if last_error is not None:
+            raise last_error
+        raise AIServiceUnavailable()
 
     try:
-        response = await async_retry(_call, retries=1, base_delay=1.2, label="ai.ask")
-    except Exception as e:
-        logger.warning("AI chain failed after retries: %s", e)
-        raise
+        async with asyncio.timeout(config.AI_CHAIN_TIMEOUT_SECONDS):
+            return await _run_chain()
+    except TimeoutError as exc:
+        logger.warning(
+            "AI provider chain exceeded total timeout of %ss",
+            config.AI_CHAIN_TIMEOUT_SECONDS,
+        )
+        raise AIServiceUnavailable(
+            f"مهلت زمانی {config.AI_CHAIN_TIMEOUT_SECONDS} ثانیه‌ای زنجیره AI تمام شد."
+        ) from exc
 
-    choice = response.choices[0]
-    text = choice.message.content
 
-    if not text:
-        blocked = getattr(choice, "finish_reason", None) == "content_filter"
-        raise AIResponseEmpty(blocked=blocked)
-
-    logger.info("AI ok via model=%s (%d chars)", response.model, len(text))
-    return text, response.model
-
-async def test_all_models() -> list[tuple[str, bool, str]]:
-    """هر مدل (اصلی + همه‌ی fallback ها) رو *مستقل و جدا از هم* با یه سوال
-    مینیمال تست می‌کنه — برخلاف ask() که با اولین موفقیت متوقف می‌شه (و با
-    fallbacks=... به litellm خودش زنجیره رو مدیریت می‌کنه، نه یه حلقه‌ی
-    دستی)، اینجا هر مدل با یه فراخوانی litellm.acompletion جدا (بدون
-    fallbacks) صدا زده می‌شه تا سهم واقعی هرکدوم معلوم بشه.
-
-    این دقیقاً همون چیزیه که اگه از قبل بود، خرابی مدل gemini-2.5-flash رو
-    (۴۰۴ روی *هر* درخواست) با یه تست دستی همون لحظه لو می‌داد، نه فقط از
-    راه خوندن دستی لاگ production چند روز بعد.
-
-    (نام مدل, موفق بود یا نه, پیام کوتاه). هیچ‌کدوم raise نمی‌کنه —
-    شکست یه مدل نباید جلوی تست بقیه رو بگیره."""
+async def test_all_models() -> list[tuple[str, bool | None, str]]:
+    """Check all models independently; None means the provider key is absent."""
     results = []
+    seen = set()
     for model in [PRIMARY_MODEL, *FALLBACK_MODELS]:
+        model = model.strip()
+        if not model or model in seen:
+            continue
+        seen.add(model)
+
+        if not _model_is_configured(model):
+            results.append((model, None, "کلید API این provider تنظیم نشده است"))
+            continue
+
         try:
             await litellm.acompletion(
                 model=model,
@@ -88,6 +164,6 @@ async def test_all_models() -> list[tuple[str, bool, str]]:
                 timeout=config.AI_HEALTH_CHECK_TIMEOUT_SECONDS,
             )
             results.append((model, True, "OK"))
-        except Exception as e:
-            results.append((model, False, str(e)[:150]))
+        except Exception as exc:
+            results.append((model, False, str(exc)[:150]))
     return results

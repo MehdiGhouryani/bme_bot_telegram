@@ -34,6 +34,12 @@ async def handle_stt_tool_selected(update: Update, context: ContextTypes.DEFAULT
     await update.message.reply_text(_PROMPT_FOR_VOICE_MESSAGE)
 
 
+def _declared_file_exceeds_limit(file_obj, max_bytes: int) -> bool:
+    """Reject from Telegram metadata before downloading the file into memory."""
+    size = getattr(file_obj, "file_size", None)
+    return isinstance(size, int) and size > max_bytes
+
+
 async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """فقط وقتی awaiting_stt_voice فعال است عمل می‌کند."""
     if not context.user_data.get("awaiting_stt_voice"):
@@ -64,7 +70,18 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
 
+    if _declared_file_exceeds_limit(voice, _MAX_AUDIO_BYTES):
+        await update.message.reply_text(
+            "حجم این ویس بیش‌ازحد بزرگ است. لطفاً یک پیام صوتی کوتاه‌تر ارسال کنید."
+        )
+        return
+
     telegram_file = await context.bot.get_file(voice.file_id)
+    if _declared_file_exceeds_limit(telegram_file, _MAX_AUDIO_BYTES):
+        await update.message.reply_text(
+            "حجم این ویس بیش‌ازحد بزرگ است. لطفاً یک پیام صوتی کوتاه‌تر ارسال کنید."
+        )
+        return
     audio_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(audio_bytes) > _MAX_AUDIO_BYTES:

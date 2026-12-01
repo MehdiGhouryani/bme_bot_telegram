@@ -147,8 +147,15 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
 
 
-async def _describe_update(update: object) -> str:
+async def _describe_update(update: object, error: Exception | None = None) -> str:
     if not isinstance(update, Update):
+        if update is None and error is not None:
+            cause = error.__cause__ or error.__context__
+            error_name = type(error).__name__
+            cause_name = type(cause).__name__ if cause is not None else "unknown"
+            if error_name in {"NetworkError", "TimedOut", "ConnectTimeout", "ReadTimeout"}:
+                return f"telegram_network:{error_name}:{cause_name}"
+            return f"update:{type(update).__name__}:{error_name}"
         return f"update:{type(update).__name__}"
     if update.callback_query:
         return f"callback_data={update.callback_query.data!r}"
@@ -160,7 +167,7 @@ async def _describe_update(update: object) -> str:
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """شبکه ایمنی سراسری: گزارش به ادمین + پیام نرم به کاربر (بدون جزئیات فنی)."""
     error = context.error
-    label = await _describe_update(update)
+    label = await _describe_update(update, error)
     await error_reporting.report_error(context, error, context_label=label)
 
     try:

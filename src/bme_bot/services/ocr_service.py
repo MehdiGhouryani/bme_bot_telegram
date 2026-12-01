@@ -13,6 +13,7 @@ import httpx
 import litellm
 
 from .. import config
+from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +264,12 @@ async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
             continue
 
         try:
-            text = await func(image_bytes)
+            breaker = get_breaker(
+                f"ocr:{name}",
+                failure_threshold=3,
+                cooldown_seconds=60.0,
+            )
+            text = await call_with_breaker(breaker, lambda: func(image_bytes))
         except OcrProviderNotConfigured:
             logger.debug("OCR [%s] not configured — skip", name)
             continue

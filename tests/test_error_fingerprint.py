@@ -57,3 +57,25 @@ def test_error_without_traceback_falls_back_gracefully_not_crash():
 
     assert error_fingerprint.location_for(error) == "unknown"
     assert error_fingerprint.fingerprint_for(error) == "RuntimeError@unknown"
+
+
+
+def test_network_errors_get_a_stable_contextual_fingerprint():
+    class ReadError(Exception):
+        pass
+
+    class NetworkError(Exception):
+        pass
+
+    try:
+        try:
+            raise ReadError("connection reset")
+        except ReadError as cause:
+            raise NetworkError("network request failed") from cause
+    except NetworkError as error:
+        context = "telegram_network:NetworkError:ReadError"
+        fingerprint = error_fingerprint.fingerprint_for(error, context)
+        location = error_fingerprint.location_for(error, context)
+
+    assert location == context
+    assert fingerprint == "NetworkError[ReadError]@telegram_network:NetworkError:ReadError"

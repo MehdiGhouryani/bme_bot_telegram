@@ -57,20 +57,13 @@ async def send_error_to_admins(
 async def _require_ai_key_configured(
     context: ContextTypes.DEFAULT_TYPE, chat_id, *, context_label: str, user_id: int | None = None,
 ) -> bool:
-    if not config.GEMINI_API_KEY:
+    if not ai_service.is_configured():
         try:
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
         except Exception as e:
             logger.debug("soft unavailable notice failed: %s", e)
-        # قبلاً این‌جا هیچ report_service_issue‌ای نبود — چون این پیش‌چک
-        # همیشه *قبل* از try/except رسیدن به ai_service.ask() صدا زده
-        # می‌شه، شاخه‌ی except ai_service.AIServiceUnavailable پایین‌تر
-        # (که تنها جای صدا زدن report_service_issue برای این وضعیت بود)
-        # عملاً هیچ‌وقت اجرا نمی‌شد — یعنی اگه GEMINI_API_KEY خالی باشه،
-        # هیچ هشدار تلگرامی به ادمین نمی‌رفت (فقط یه لاگ ERROR یه‌بار موقع
-        # استارت بات، تو ai_service.py). حالا این‌جا مستقیم گزارش می‌شه.
         await error_reporting.report_service_issue(
-            context, "GEMINI_API_KEY تنظیم نشده است.",
+            context, "هیچ AI provider پیکربندی‌شده‌ای کلید API قابل‌استفاده ندارد.",
             context_label=context_label, failure_feature="ai", user_id=user_id,
         )
         return False

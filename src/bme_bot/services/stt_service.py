@@ -35,6 +35,7 @@ import httpx
 
 from .. import config
 from ..utils.retry import async_retry
+from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
 logger = logging.getLogger(__name__)
 
@@ -468,7 +469,15 @@ async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResu
             continue
 
         try:
-            text = await func(audio_bytes, filename)
+            breaker = get_breaker(
+                f"stt:{name}",
+                failure_threshold=3,
+                cooldown_seconds=60.0,
+            )
+            text = await call_with_breaker(
+                breaker,
+                lambda: func(audio_bytes, filename),
+            )
         except SttProviderNotConfigured:
             logger.debug("STT [%s] not configured — skip", name)
             continue

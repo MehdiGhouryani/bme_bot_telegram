@@ -20,6 +20,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
 from bme_bot.services import stt_service  # noqa: E402
+from bme_bot.utils import circuit_breaker  # noqa: E402
 
 
 class _FakeResponse:
@@ -71,6 +72,11 @@ class _FakeAsyncClient:
 
 
 @pytest.fixture(autouse=True)
+def _reset_circuit_breakers(monkeypatch):
+    monkeypatch.setattr(circuit_breaker, "_registry", {})
+
+
+@pytest.fixture(autouse=True)
 def _reset_fake_client():
     _FakeAsyncClient._queue = []
     _FakeAsyncClient.calls = []
@@ -117,6 +123,32 @@ async def test_transcribe_raises_unavailable_when_nothing_configured(monkeypatch
     monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["elevenlabs", "groq", "deepgram"])
     with pytest.raises(stt_service.SttServiceUnavailable):
         await stt_service.transcribe(b"fake-audio-bytes")
+
+
+@pytest.mark.asyncio
+async def test_stt_circuit_breaker_skips_provider_after_repeated_failures(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["groq"])
+    calls = 0
+
+    async def failing_provider(_audio_bytes, _filename):
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("provider down")
+
+    monkeypatch.setitem(stt_service._PROVIDER_FUNCS, "groq", failing_provider)
+
+    for _ in range(3):
+        with pytest.raises(stt_service.SttProviderError):
+            await stt_service.transcribe(b"fake-audio")
+
+    breaker = circuit_breaker.get_breaker("stt:groq")
+    assert breaker.state == "open"
+    with pytest.raises(stt_service.SttProviderError) as exc_info:
+        await stt_service.transcribe(b"fake-audio")
+    assert "circuit open" in str(exc_info.value.__cause__)
+
+    assert calls == 3
 
 
 @pytest.mark.asyncio

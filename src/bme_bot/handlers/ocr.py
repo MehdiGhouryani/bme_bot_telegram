@@ -50,6 +50,12 @@ async def handle_ocr_tool_selected(update: Update, context: ContextTypes.DEFAULT
     await update.message.reply_text(_PROMPT_FOR_PHOTO_MESSAGE)
 
 
+def _declared_file_exceeds_limit(file_obj, max_bytes: int) -> bool:
+    """Reject from Telegram metadata before downloading the file into memory."""
+    size = getattr(file_obj, "file_size", None)
+    return isinstance(size, int) and size > max_bytes
+
+
 async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """فقط وقتی awaiting_ocr_image فعال است عمل می‌کند."""
     if not context.user_data.get("awaiting_ocr_image"):
@@ -79,7 +85,18 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
             return
 
     photo = update.message.photo[-1]
+    if _declared_file_exceeds_limit(photo, _MAX_IMAGE_BYTES):
+        await update.message.reply_text(
+            "حجم این عکس بیش‌ازحد بزرگ است. لطفاً یک عکس کوچک‌تر ارسال کنید."
+        )
+        return
+
     telegram_file = await context.bot.get_file(photo.file_id)
+    if _declared_file_exceeds_limit(telegram_file, _MAX_IMAGE_BYTES):
+        await update.message.reply_text(
+            "حجم این عکس بیش‌ازحد بزرگ است. لطفاً یک عکس کوچک‌تر ارسال کنید."
+        )
+        return
     image_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(image_bytes) > _MAX_IMAGE_BYTES:
@@ -180,7 +197,14 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
             return
 
     photo = update.message.photo[-1]
+    if _declared_file_exceeds_limit(photo, _MAX_IMAGE_BYTES):
+        await reply("حجم این عکس بیش‌ازحد بزرگ است. لطفاً یک عکس کوچک‌تر ارسال کنید.")
+        return
+
     telegram_file = await context.bot.get_file(photo.file_id)
+    if _declared_file_exceeds_limit(telegram_file, _MAX_IMAGE_BYTES):
+        await reply("حجم این عکس بیش‌ازحد بزرگ است. لطفاً یک عکس کوچک‌تر ارسال کنید.")
+        return
     image_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(image_bytes) > _MAX_IMAGE_BYTES:

@@ -21,6 +21,15 @@ from bme_bot import config  # noqa: E402
 from bme_bot.services import ai_service  # noqa: E402
 from bme_bot.handlers import ai_assistant  # noqa: E402
 from bme_bot.utils import error_reporting  # noqa: E402
+from bme_bot.utils import circuit_breaker  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_ai_provider_config(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(config, "GROQ_API_KEY", None)
+    monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
+    monkeypatch.setattr(circuit_breaker, "_registry", {})
 
 
 def _fake_litellm_response(content=None, finish_reason="stop", model="gemini/gemini-2.5-flash"):
@@ -56,47 +65,88 @@ async def test_ask_returns_text_from_litellm_response(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ask_returns_which_model_actually_answered(monkeypatch):
-    """وقتی لایه‌ی اول (Gemini) شکست می‌خورد و یک لایه‌ی fallback واقعاً پاسخ
-    می‌دهد، response.model باید همان لایه‌ی fallback باشد، نه PRIMARY_MODEL —
-    این دقیقاً همان رفتاری است که برای detail در آمار پنل ادمین لازم است
-    (تایید‌شده با خواندن سورس litellm: fallback_utils.py، هر تلاش
-    model=<همان لایه> را جدا به acompletion واقعی می‌فرستد)."""
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+async def test_ask_falls_back_when_primary_provider_fails(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
     monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-2.5-flash")
     monkeypatch.setattr(ai_service, "FALLBACK_MODELS", ["groq/some-model"])
 
-    mock_completion = AsyncMock(
-        return_value=_fake_litellm_response(content="پاسخ از fallback", model="groq/some-model")
-    )
-    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+    async def mock_completion(model, **kwargs):
+        if model.startswith("gemini/"):
+            raise RuntimeError("503 temporarily unavailable")
+        return _fake_litellm_response(content="پاسخ از fallback", model="groq/some-model")
+
+    mock_completion_ref = AsyncMock(side_effect=mock_completion)
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion_ref)
 
     text, model_used = await ai_service.ask("سوال", "پرامپت سیستمی")
 
     assert text == "پاسخ از fallback"
     assert model_used == "groq/some-model"
+    assert [call.kwargs["model"] for call in mock_completion_ref.await_args_list] == [
+        "gemini/gemini-2.5-flash", "groq/some-model",
+    ]
 
 
 @pytest.mark.asyncio
-async def test_ask_passes_configured_chain_to_litellm(monkeypatch):
-    """زنجیره‌ی مدل‌ها باید دقیقاً از config.py خوانده شود، نه هاردکد اینجا —
-    این همان چیزی است که امکان تغییر مدل‌ها بدون لمس کد را می‌دهد."""
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+async def test_ask_tries_configured_models_in_order(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(config, "OPENROUTER_API_KEY", "fake-openrouter-key")
     monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-2.5-flash")
     monkeypatch.setattr(ai_service, "FALLBACK_MODELS", ["groq/some-model", "openrouter/some-model:free"])
 
-    mock_completion = AsyncMock(return_value=_fake_litellm_response(content="ok"))
-    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+    calls = []
 
+    async def mock_completion(model, **kwargs):
+        calls.append((model, kwargs))
+        if model.startswith("gemini/"):
+            raise RuntimeError("primary failed")
+        if model.startswith("groq/"):
+            raise RuntimeError("secondary failed")
+        return _fake_litellm_response(content="ok", model=model)
+
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
     await ai_service.ask("سوال", "پرامپت سیستمی")
 
-    _, kwargs = mock_completion.call_args
-    assert kwargs["model"] == "gemini/gemini-2.5-flash"
-    assert kwargs["fallbacks"] == ["groq/some-model", "openrouter/some-model:free"]
-    assert kwargs["messages"] == [
-        {"role": "system", "content": "پرامپت سیستمی"},
-        {"role": "user", "content": "سوال"},
+    assert [model for model, _ in calls] == [
+        "gemini/gemini-2.5-flash", "groq/some-model", "openrouter/some-model:free",
     ]
+    for _, kwargs in calls:
+        assert "fallbacks" not in kwargs
+        assert kwargs["timeout"] == config.AI_REQUEST_TIMEOUT_SECONDS
+        assert kwargs["messages"] == [
+            {"role": "system", "content": "پرامپت سیستمی"},
+            {"role": "user", "content": "سوال"},
+        ]
+
+
+@pytest.mark.asyncio
+async def test_ask_uses_groq_when_gemini_key_is_missing(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-3.6-flash")
+    monkeypatch.setattr(ai_service, "FALLBACK_MODELS", ["groq/some-model"])
+    mock_completion = AsyncMock(
+        return_value=_fake_litellm_response(content="پاسخ از گروک", model="groq/some-model")
+    )
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+
+    text, model_used = await ai_service.ask("سوال", "پرامپت")
+
+    assert text == "پاسخ از گروک"
+    assert model_used == "groq/some-model"
+    mock_completion.assert_awaited_once()
+    assert mock_completion.await_args.kwargs["model"] == "groq/some-model"
+
+
+def test_is_configured_uses_any_available_provider(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-3.6-flash")
+    monkeypatch.setattr(ai_service, "FALLBACK_MODELS", ["groq/model-a"])
+
+    assert ai_service.is_configured() is True
 
 
 @pytest.mark.asyncio
@@ -205,6 +255,8 @@ async def test_test_all_models_checks_primary_and_every_fallback_independently(m
     باشه."""
     monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-3.6-flash")
     monkeypatch.setattr(ai_service, "FALLBACK_MODELS", ["groq/model-a", "groq/model-b"])
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
 
     called_models = []
 
@@ -233,6 +285,7 @@ async def test_test_all_models_uses_the_shorter_health_check_timeout(monkeypatch
     مدل یعنی بدترین حالت تا ۴ دقیقه معطلی برای ادمین."""
     monkeypatch.setattr(ai_service, "PRIMARY_MODEL", "gemini/gemini-3.6-flash")
     monkeypatch.setattr(ai_service, "FALLBACK_MODELS", [])
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
     monkeypatch.setattr(config, "AI_HEALTH_CHECK_TIMEOUT_SECONDS", 7)
     mock_completion = AsyncMock(return_value=_fake_litellm_response(content="سلام"))
     monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)

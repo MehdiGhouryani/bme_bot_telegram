@@ -108,6 +108,19 @@ async def test_photo_uses_largest_resolution(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_photo_rejects_declared_oversized_file_before_download():
+    update, message = _make_update_with_photo()
+    update.message.photo[-1].file_size = ocr._MAX_IMAGE_BYTES + 1
+    context = _make_context(user_data={"awaiting_ocr_image": True})
+
+    await ocr.handle_photo_message(update, context)
+
+    context.bot.get_file.assert_not_called()
+    message.reply_text.assert_awaited_once()
+    assert "بیش‌ازحد بزرگ" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_photo_successful_ocr_sends_normalized_text(monkeypatch):
     update, message = _make_update_with_photo()
     context = _make_context(user_data={"awaiting_ocr_image": True})

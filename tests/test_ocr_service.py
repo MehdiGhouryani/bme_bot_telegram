@@ -21,6 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
 from bme_bot.services import ocr_service  # noqa: E402
+from bme_bot.utils import circuit_breaker  # noqa: E402
 
 
 class _FakeResponse:
@@ -62,6 +63,11 @@ class _FakeAsyncClient:
         if type(self)._next_exception is not None:
             raise type(self)._next_exception
         return type(self)._next_response
+
+
+@pytest.fixture(autouse=True)
+def _reset_circuit_breakers(monkeypatch):
+    monkeypatch.setattr(circuit_breaker, "_registry", {})
 
 
 @pytest.fixture(autouse=True)
@@ -163,6 +169,32 @@ async def test_extract_text_falls_through_to_next_provider_on_error(monkeypatch)
 
     assert result.text == "متن از Groq"
     assert result.provider == "groq_vision"
+
+
+@pytest.mark.asyncio
+async def test_ocr_circuit_breaker_skips_provider_after_repeated_failures(monkeypatch):
+    monkeypatch.setattr(config, "GOOGLE_VISION_API_KEY", "fake-google-key")
+    monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["google"])
+    calls = 0
+
+    async def failing_provider(_image_bytes):
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("provider down")
+
+    monkeypatch.setitem(ocr_service._PROVIDER_FUNCS, "google", failing_provider)
+
+    for _ in range(3):
+        with pytest.raises(ocr_service.OcrProviderError):
+            await ocr_service.extract_text(b"fake-image")
+
+    breaker = circuit_breaker.get_breaker("ocr:google")
+    assert breaker.state == "open"
+    with pytest.raises(ocr_service.OcrProviderError) as exc_info:
+        await ocr_service.extract_text(b"fake-image")
+    assert "circuit open" in str(exc_info.value.__cause__)
+
+    assert calls == 3
 
 
 @pytest.mark.asyncio

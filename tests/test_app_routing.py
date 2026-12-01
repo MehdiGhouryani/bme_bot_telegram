@@ -142,3 +142,23 @@ def test_application_builder_configures_get_updates_timeouts(monkeypatch):
     assert calls["get_updates_write_timeout"] == app._WRITE_TIMEOUT
     assert calls["get_updates_pool_timeout"] == app._POOL_TIMEOUT
     assert app._GET_UPDATES_READ_TIMEOUT > app._POLLING_TIMEOUT_SECONDS
+
+
+
+@pytest.mark.asyncio
+async def test_describe_update_identifies_telegram_network_cause():
+    class ReadError(Exception):
+        pass
+
+    class NetworkError(Exception):
+        pass
+
+    try:
+        try:
+            raise ReadError("read failed")
+        except ReadError as cause:
+            raise NetworkError("telegram request failed") from cause
+    except NetworkError as error:
+        label = await app._describe_update(None, error)
+
+    assert label == "telegram_network:NetworkError:ReadError"

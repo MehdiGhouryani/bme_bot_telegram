@@ -71,6 +71,12 @@ AI_FALLBACK_MODELS = [
 # انتخاب شده چون jozve (ساختاردهی جزوه از روی یه ترانویسی طولانی) از همون
 # ask() مشترک استفاده می‌کنه و می‌تونه به زمان بیشتری نیاز داشته باشه.
 AI_REQUEST_TIMEOUT_SECONDS = int(os.getenv("AI_REQUEST_TIMEOUT_SECONDS", "60"))
+
+# سقف زمان کل زنجیره AI (تمام مدل‌های قابل‌استفاده، به‌ترتیب).
+AI_CHAIN_TIMEOUT_SECONDS = max(
+    AI_REQUEST_TIMEOUT_SECONDS,
+    int(os.getenv("AI_CHAIN_TIMEOUT_SECONDS", "240")),
+)
 # جدا از سقف بالا: ai_service.test_all_models() (دکمه‌ی «🩺 تست سرویس‌ها
 # الان») هر مدل رو *پشت‌سرهم*، نه موازی، تست می‌کنه — با همون سقف ۶۰ثانیه‌ای
 # بالا، بدترین حالت (همه‌ی مدل‌ها hang) یعنی تا ۴ دقیقه معطلی برای یه

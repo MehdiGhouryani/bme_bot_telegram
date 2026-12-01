@@ -29,7 +29,7 @@ bme_bot_telegram/
    ```
    cp .env.example .env
    ```
-   `Token` (از @BotFather) و `ADMIN_CHAT_ID` الزامی‌اند. برای هوش مصنوعی `GEMINI_API_KEY` لازم است؛ فعلاً بدون آن، لایه‌های پشتیبان (Groq و OpenRouter) هم استفاده نمی‌شوند. کلیدهای OCR و STT اختیاری‌اند و لایه‌ای که کلید نداشته باشد رد می‌شود.
+   `Token` (از @BotFather) و `ADMIN_CHAT_ID` الزامی‌اند. برای هوش مصنوعی کافی است کلید حداقل یکی از providerهای پیکربندی‌شده (Gemini، Groq یا OpenRouter) تنظیم شود؛ نبودن کلید Gemini مانع استفاده از fallbackهای دارای کلید نیست. کلیدهای OCR و STT اختیاری‌اند و لایه‌ای که کلید نداشته باشد رد می‌شود.
 4. برای تبدیل ویس به متن روی سرور لینوکسی: `sudo apt install ffmpeg`
 5. دیتابیس تجهیزات: فایل `medical_device.db` را در ریشه‌ی پروژه (کنار `src/`) قرار دهید، یا مسیرش را با `EQUIPMENT_DB_PATH` در `.env` مشخص کنید. فایل `users.db` خودکار ساخته می‌شود.
 
@@ -39,7 +39,15 @@ bme_bot_telegram/
 PYTHONPATH=src python -m bme_bot.app
 ```
 
-## تست
+## توسعه و تست
+
+نصب ابزارهای توسعه و تست (جدا از وابستگی‌های Runtime):
+
+```
+pip install -r requirements-dev.txt
+```
+
+اجرای کل تست‌ها:
 
 ```
 PYTHONPATH=src python -m pytest -q tests
