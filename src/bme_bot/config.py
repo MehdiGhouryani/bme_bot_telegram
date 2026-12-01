@@ -235,3 +235,19 @@ BACKUP_DIR = os.getenv("BACKUP_DIR", os.path.join(BASE_DIR, "backups"))
 BACKUP_KEEP = max(1, int(os.getenv("BACKUP_KEEP", "4")))
 BACKUP_WEEKDAY = int(os.getenv("BACKUP_WEEKDAY", "5")) % 7
 BACKUP_HOUR = int(os.getenv("BACKUP_HOUR", "3")) % 24
+
+# بکاپ محلی هفتگی medical_device.db — مستقل از بکاپ کاربران و بدون ارسال فایل به تلگرام.
+EQUIPMENT_BACKUP_ENABLED = os.getenv(
+    "EQUIPMENT_BACKUP_ENABLED", "true"
+).strip().lower() not in ("false", "0", "no")
+EQUIPMENT_BACKUP_DIR = os.getenv(
+    "EQUIPMENT_BACKUP_DIR", os.path.join(BACKUP_DIR, "equipment")
+)
+EQUIPMENT_BACKUP_KEEP = max(1, int(os.getenv("EQUIPMENT_BACKUP_KEEP", "4")))
+EQUIPMENT_BACKUP_WEEKDAY = int(
+    os.getenv("EQUIPMENT_BACKUP_WEEKDAY", str(BACKUP_WEEKDAY))
+) % 7
+EQUIPMENT_BACKUP_HOUR = int(
+    os.getenv("EQUIPMENT_BACKUP_HOUR", str((BACKUP_HOUR + 1) % 24))
+) % 24
+
