@@ -15,12 +15,12 @@ from ..keyboards import menu_builder
 from ..utils import messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
-from ..utils.legacy_markdown import (
-    LEGACY_LIMIT, legacy_to_plain, rich_to_legacy, split_legacy,
-)
+from ..utils.equipment_content import prepare_equipment_text
+from ..utils.legacy_markdown import LEGACY_LIMIT, legacy_to_plain, split_legacy
 from ..utils.text_chunking import utf16_len
 from ..utils.retry import async_retry
-from ..utils.rich_message import edit_rich_message, send_rich_message
+from ..utils.rich_message import edit_rich_message_result, send_rich_message_result
+from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
 from . import maintenance_callbacks
 
 logger = logging.getLogger(__name__)
@@ -61,11 +61,17 @@ async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE
     try:
         line = menu_builder.get_device_line(device)
         reply_markup = menu_builder.get_device_detail_markup(device, line)
-        # فاز M2: دکمه‌ی «تعمیرات و نگهداری» — ادمین همیشه، کاربر عادی فقط اگر
-        # این دستگاه فعال و محتوادار باشد (maintenance_callbacks.with_maintenance_button).
-        reply_markup = await maintenance_callbacks.with_maintenance_button(
-            reply_markup, device, update.effective_user.id,
-        )
+        # Maintenance is an optional capability. If its database is unavailable,
+        # the seven core equipment actions must still remain usable.
+        try:
+            reply_markup = await maintenance_callbacks.with_maintenance_button(
+                reply_markup, device, update.effective_user.id,
+            )
+        except Exception as maintenance_error:
+            logger.warning(
+                "maintenance button unavailable device=%s error_type=%s; preserving core menu",
+                device, type(maintenance_error).__name__,
+            )
         await async_retry(
             lambda: query.edit_message_reply_markup(reply_markup=reply_markup),
             label=f"device_click:{device}",
@@ -98,6 +104,40 @@ def with_admin_edit_button(
     return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [edit_row])
 
 
+async def _notify_delivery_problem(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    result: DeliveryResult,
+    *,
+    device: str,
+    operation: str,
+) -> None:
+    """Tell the user what is known; never trigger a second content send."""
+    if result.status is DeliveryStatus.RATE_LIMITED:
+        delay = result.retry_after
+        text = (
+            f"تلگرام موقتاً درخواست را محدود کرده است"
+            + (f". حدود {int(delay)} ثانیه بعد دوباره تلاش کنید." if delay is not None else ". کمی بعد دوباره تلاش کنید.")
+        )
+    elif result.status is DeliveryStatus.UNKNOWN:
+        text = (
+            "وضعیت ارسال از تلگرام تأیید نشد. برای جلوگیری از نمایش تکراری، "
+            "فعلاً دوباره روی دکمه نزنید؛ چند لحظه بعد وضعیت را بررسی کنید."
+        )
+    else:
+        text = messages.GENERIC_UNAVAILABLE
+
+    notice = await call_telegram_once(
+        lambda: context.bot.send_message(chat_id=chat_id, text=text),
+        label=f"equipment_delivery_notice:{device}:{operation}",
+    )
+    if notice.status is not DeliveryStatus.SENT:
+        logger.warning(
+            "equipment delivery notice failed device=%s operation=%s status=%s",
+            device, operation, notice.status.value,
+        )
+
+
 async def _send_definition_photo(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
@@ -105,25 +145,22 @@ async def _send_definition_photo(
     device_photo,
     reply_markup: InlineKeyboardMarkup,
     device: str,
-) -> bool:
-    """ارسال عکس معرفی با retry. True = موفق."""
-    try:
-        await async_retry(
-            lambda: context.bot.send_photo(
-                chat_id=chat_id,
-                caption=device_info,
-                photo=device_photo,
-                parse_mode=ParseMode.MARKDOWN,
-                reply_markup=reply_markup,
-            ),
-            retries=2,
-            base_delay=1.0,
-            label=f"send_photo:{device}",
-        )
-        return True
-    except Exception as e:
-        logger.warning("send_photo failed device=%s: %s", device, e)
-        return False
+) -> DeliveryResult:
+    """Send the definition photo once; ambiguous outcomes must not trigger text resend."""
+    prepared = prepare_equipment_text(device_info)
+    if utf16_len(prepared.legacy) > 1024:
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="CaptionTooLong")
+
+    return await call_telegram_once(
+        lambda: context.bot.send_photo(
+            chat_id=chat_id,
+            caption=prepared.legacy,
+            photo=device_photo,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=reply_markup,
+        ),
+        label=f"send_photo:{device}",
+    )
 
 
 async def _send_new_text_message(
@@ -135,71 +172,78 @@ async def _send_new_text_message(
     action: str,
     *,
     use_rich: bool = True,
-) -> bool:
-    """ارسال متن با سه سطح سازگاری: Rich، Markdown قدیمی و متن ساده.
+) -> DeliveryResult:
+    """Send equipment content using Rich -> legacy Markdown -> plain text.
 
-    برای definition از Markdown قدیمی استفاده می‌شود؛ سایر فیلدها ابتدا با
-    Rich نمایش داده می‌شوند. اگر یک تکه Markdown رد شود فقط همان تکه به متن
-    ساده تبدیل می‌شود تا تکه‌های قبلاً ارسال‌شده دوباره تکرار نشوند.
+    Every new-message API call is attempted once. Only an explicit rejection
+    (e.g. invalid Markdown) permits a fallback; a network timeout is ambiguous
+    and must not cause another copy of the same content to be sent.
     """
-    if use_rich and await send_rich_message(
-        context.bot, chat_id, device_info, reply_markup=reply_markup,
-    ):
-        return True
+    prepared = prepare_equipment_text(device_info)
+    if not prepared.source.strip():
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyContent")
 
-    legacy_text = rich_to_legacy(device_info) if use_rich else device_info
-    parts = split_legacy(legacy_text)
-    sent_message_ids: list[int] = []
-    try:
-        for i, part in enumerate(parts):
-            markup = reply_markup if i == len(parts) - 1 else None
-            try:
-                sent_message = await async_retry(
-                    lambda part=part, markup=markup: context.bot.send_message(
-                        chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
-                        reply_markup=markup,
-                    ),
-                    label=f"send_text_markdown:{device}:{action}:{i}",
-                )
-            except BadRequest as markdown_error:
-                logger.info(
-                    "legacy markdown rejected device=%s action=%s chunk=%s error_type=%s",
-                    device, action, i, type(markdown_error).__name__,
-                )
-                plain_part = legacy_to_plain(part)
-                sent_message = await async_retry(
-                    lambda plain_part=plain_part, markup=markup: context.bot.send_message(
-                        chat_id=chat_id, text=plain_part, reply_markup=markup,
-                    ),
-                    label=f"send_text_plain:{device}:{action}:{i}",
-                )
-
-            message_id = getattr(sent_message, "message_id", None)
-            if message_id is not None:
-                sent_message_ids.append(message_id)
-        return True
-    except Exception as e:
-        # Do not leave a partial device description in the chat. The caller
-        # keeps the original message because it only deletes it after True.
-        for message_id in reversed(sent_message_ids):
-            try:
-                await async_retry(
-                    lambda message_id=message_id: context.bot.delete_message(
-                        chat_id=chat_id, message_id=message_id,
-                    ),
-                    retries=1,
-                    label=f"cleanup_partial_text:{device}:{action}",
-                )
-            except Exception as cleanup_error:
-                logger.warning(
-                    "partial_text_cleanup_failed device=%s action=%s error_type=%s",
-                    device, action, type(cleanup_error).__name__,
-                )
-        logger.warning(
-            "send_message failed device=%s action=%s error_type=%s",
-            device, action, type(e).__name__,
+    if use_rich:
+        rich_result = await send_rich_message_result(
+            context.bot, chat_id, prepared.rich, reply_markup=reply_markup,
         )
-        return False
+        if rich_result.status is DeliveryStatus.SENT:
+            return rich_result
+        if rich_result.status is not DeliveryStatus.REJECTED:
+            return rich_result
+
+    legacy_text = prepared.legacy if use_rich else prepared.source
+    parts = tuple(split_legacy(legacy_text))
+    sent_message_ids: list[int] = []
+
+    for i, part in enumerate(parts):
+        markup = reply_markup if i == len(parts) - 1 else None
+        result = await call_telegram_once(
+            lambda part=part, markup=markup: context.bot.send_message(
+                chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
+                reply_markup=markup,
+            ),
+            label=f"send_text_markdown:{device}:{action}:{i}",
+        )
+
+        if result.status is DeliveryStatus.REJECTED:
+            plain_part = legacy_to_plain(part)
+            result = await call_telegram_once(
+                lambda plain_part=plain_part, markup=markup: context.bot.send_message(
+                    chat_id=chat_id, text=plain_part, reply_markup=markup,
+                ),
+                label=f"send_text_plain:{device}:{action}:{i}",
+            )
+
+        if result.status is not DeliveryStatus.SENT:
+            # Remove known successful chunks. The chunk whose outcome is
+            # unknown cannot be safely deleted because we never received its ID.
+            for message_id in reversed(sent_message_ids):
+                try:
+                    await async_retry(
+                        lambda message_id=message_id: context.bot.delete_message(
+                            chat_id=chat_id, message_id=message_id,
+                        ),
+                        retries=1,
+                        label=f"cleanup_partial_text:{device}:{action}",
+                    )
+                except Exception as cleanup_error:
+                    logger.warning(
+                        "partial_text_cleanup_failed device=%s action=%s error_type=%s",
+                        device, action, type(cleanup_error).__name__,
+                    )
+            logger.warning(
+                "equipment text delivery stopped device=%s action=%s chunk=%d status=%s",
+                device, action, i, result.status.value,
+            )
+            return result
+
+        message_id = getattr(result.value, "message_id", None)
+        if message_id is not None:
+            sent_message_ids.append(message_id)
+
+    return DeliveryResult(DeliveryStatus.SENT)
+
 
 async def _show_text_action(
     query,
@@ -212,54 +256,76 @@ async def _show_text_action(
     *,
     use_rich: bool = True,
 ) -> None:
-    """متن را با مسیرهای Rich → Markdown قدیمی → متن ساده نمایش می‌دهد."""
-    if use_rich and await edit_rich_message(
-        context.bot, chat_id, query.message.message_id, device_info, reply_markup=reply_markup,
-    ):
+    """Use one normalized content contract for every equipment text action."""
+    prepared = prepare_equipment_text(device_info)
+    if not prepared.source.strip():
+        await _notify_delivery_problem(
+            context, chat_id,
+            DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyContent"),
+            device=device, operation=action,
+        )
         return
 
-    legacy = rich_to_legacy(device_info) if use_rich else device_info
+    if use_rich:
+        rich_result = await edit_rich_message_result(
+            context.bot, chat_id, query.message.message_id, prepared.rich,
+            reply_markup=reply_markup,
+        )
+        if rich_result.status is DeliveryStatus.SENT:
+            return
+        if rich_result.status is not DeliveryStatus.REJECTED:
+            await _notify_delivery_problem(
+                context, chat_id, rich_result, device=device, operation=action,
+            )
+            return
+
+    legacy = prepared.legacy if use_rich else prepared.source
     if utf16_len(legacy) <= LEGACY_LIMIT:
-        try:
-            await async_retry(
-                lambda: query.edit_message_text(
-                    text=legacy, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup,
-                ),
-                label=f"edit_text:{device}:{action}",
+        markdown_result = await call_telegram_once(
+            lambda: query.edit_message_text(
+                text=legacy, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup,
+            ),
+            label=f"edit_text:{device}:{action}",
+        )
+        if markdown_result.status is DeliveryStatus.SENT:
+            return
+        if markdown_result.status is not DeliveryStatus.REJECTED:
+            await _notify_delivery_problem(
+                context, chat_id, markdown_result, device=device, operation=action,
             )
             return
-        except Exception as e:
-            logger.debug("edit_message_text markdown fallback device=%s action=%s: %s", device, action, e)
 
-        # Markdown خراب یا ناسازگار نباید کل محتوای دستگاه را از دسترس خارج کند.
-        try:
-            await async_retry(
-                lambda: query.edit_message_text(
-                    text=legacy_to_plain(legacy), reply_markup=reply_markup,
-                ),
-                label=f"edit_text_plain:{device}:{action}",
+        plain_result = await call_telegram_once(
+            lambda: query.edit_message_text(
+                text=prepared.plain if use_rich else legacy_to_plain(legacy),
+                reply_markup=reply_markup,
+            ),
+            label=f"edit_text_plain:{device}:{action}",
+        )
+        if plain_result.status is DeliveryStatus.SENT:
+            return
+        if plain_result.status is not DeliveryStatus.REJECTED:
+            await _notify_delivery_problem(
+                context, chat_id, plain_result, device=device, operation=action,
             )
             return
-        except Exception as e:
-            logger.debug("edit_message_text plain fallback device=%s action=%s: %s", device, action, e)
 
-    # پیام فعلی عکس است یا متن برای ویرایش بیش از حد بلند است. اول پیام جدید
-    # را کامل ارسال می‌کنیم؛ فقط بعد از موفقیت پیام قبلی را حذف می‌کنیم.
-    if not await _send_new_text_message(
+    # Existing message is a photo, too long, or cannot be edited. Send first;
+    # remove the old one only after the new content is definitely delivered.
+    result = await _send_new_text_message(
         context, chat_id, device_info, reply_markup, device, action, use_rich=use_rich,
-    ):
-        try:
-            await context.bot.send_message(chat_id=chat_id, text=messages.GENERIC_UNAVAILABLE)
-        except Exception as e:
-            logger.warning(
-                "unavailable notice failed device=%s error_type=%s", device, type(e).__name__,
-            )
+    )
+    if result.status is not DeliveryStatus.SENT:
+        await _notify_delivery_problem(
+            context, chat_id, result, device=device, operation=action,
+        )
         return
 
     try:
         await async_retry(lambda: query.delete_message(), retries=1, label=f"delete:{device}")
     except Exception as e:
         logger.debug("delete_message skipped device=%s: %s", device, e)
+
 
 async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str):
     decoded = menu_builder.decode_device_action(data)
@@ -319,17 +385,22 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             )
             return
 
-        ok = await _send_definition_photo(
+        photo_result = await _send_definition_photo(
             context, chat_id, device_info, device_photo, reply_markup, device,
         )
-        if not ok:
-            # خرابی/انقضای file_id نباید کل معرفی را از دسترس خارج کند؛ متن
-            # معرفی را با Markdown قدیمی یا متن ساده نمایش می‌دهیم.
-            logger.info("definition photo unavailable; falling back to text device=%s", device)
-            await _show_text_action(
-                query, context, chat_id, device_info or "", reply_markup, device, action,
-                use_rich=True,
-            )
+        if photo_result.status is not DeliveryStatus.SENT:
+            if photo_result.status is DeliveryStatus.REJECTED:
+                # A definite rejection (invalid file_id/legacy caption) permits
+                # text fallback. Unknown network outcomes do not.
+                logger.info("definition photo rejected; falling back to text device=%s", device)
+                await _show_text_action(
+                    query, context, chat_id, device_info or "", reply_markup, device, action,
+                    use_rich=True,
+                )
+            else:
+                await _notify_delivery_problem(
+                    context, chat_id, photo_result, device=device, operation="definition_photo",
+                )
             return
 
         try:
