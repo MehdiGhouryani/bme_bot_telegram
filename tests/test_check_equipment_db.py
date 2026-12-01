@@ -217,3 +217,14 @@ def test_fix_database_skips_file_id_strings_without_crashing(tmp_path):
     photo = conn.execute("SELECT photo FROM information WHERE name='dev_a'").fetchone()[0]
     conn.close()
     assert photo == "telegram-file-id"
+
+
+def test_empty_definition_on_reachable_device_is_reported(tmp_path):
+    db = tmp_path / "m.db"
+    _make_db(db, [
+        {"name": "dev_a", "definition": None, "photo": None},
+        {"name": "dev_b"},
+    ])
+    result = _check(db)
+    assert result["errors"] == []
+    assert any("dev_a.definition" in w and "خالی" in w for w in result["warnings"])

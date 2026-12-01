@@ -185,8 +185,14 @@ def check_database(db_path: str, tree: dict, allowed_actions: set[str]) -> dict:
                 warnings.append(
                     f"{name}.definition: عکس ندارد؛ متن معرفی در پیام متنی نمایش داده می‌شود"
                 )
+        elif name in reachable:
+            warnings.append(
+                f"{name}.definition: متن معرفی خالی است؛ کاربر فقط پیام «اطلاعاتی یافت نشد» می‌بیند"
+            )
 
         if photo:
+            if not definition:
+                warnings.append(f"{name}.photo: عکس دارد ولی متن معرفی خالی است")
             if isinstance(photo, str):
                 warnings.append(
                     f"{name}.photo: مقدار متنی است (file_id/URL)؛ اعتبار remote در بررسی آفلاین ممکن نیست"
