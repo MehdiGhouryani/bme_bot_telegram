@@ -1,5 +1,7 @@
 import gzip
+import json
 import sqlite3
+import stat
 import sys
 from pathlib import Path
 
@@ -110,6 +112,45 @@ def test_restore_drill_refuses_report_path_that_would_overwrite_input_backup(tmp
 
     assert exc_info.value.code == 2
     assert archive.read_bytes() == original_archive
+
+
+@pytest.mark.parametrize("alias_kind", ["symlink", "hardlink"])
+def test_restore_drill_refuses_report_path_alias_of_input_backup(tmp_path, alias_kind):
+    source = tmp_path / "users.db"
+    _create_schema_db(source, USERS_REQUIRED_SCHEMA, admin_index=True)
+    archive = _archive(source, tmp_path / "users-backup.db.gz")
+    alias = tmp_path / f"report-alias-{alias_kind}.json"
+    if alias_kind == "symlink":
+        alias.symlink_to(archive)
+    else:
+        alias.hardlink_to(archive)
+    original_archive = archive.read_bytes()
+
+    with pytest.raises(SystemExit) as exc_info:
+        main([
+            "--users-backup", str(archive),
+            "--json-output", str(alias),
+        ])
+
+    assert exc_info.value.code == 2
+    assert archive.read_bytes() == original_archive
+
+
+def test_restore_drill_writes_private_json_report_atomically(tmp_path):
+    source = tmp_path / "users.db"
+    _create_schema_db(source, USERS_REQUIRED_SCHEMA, admin_index=True)
+    archive = _archive(source, tmp_path / "users-backup.db.gz")
+    report_path = tmp_path / "reports" / "restore-report.json"
+
+    assert main([
+        "--users-backup", str(archive),
+        "--json-output", str(report_path),
+    ]) == 0
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["users"]["ok"] is True
+    assert stat.S_IMODE(report_path.stat().st_mode) == 0o600
+    assert list(report_path.parent.glob("*.tmp")) == []
 
 
 def test_restore_drill_reports_missing_schema_column(tmp_path):
