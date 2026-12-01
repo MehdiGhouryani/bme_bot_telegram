@@ -59,6 +59,102 @@ def _validate_tree(tree: dict) -> None:
             f"شامل کاراکتر '{DEVICE_ACTION_SEPARATOR}' هستند."
         )
 
+    _validate_menu_graph(tree)
+
+
+def _validate_menu_graph(tree: dict) -> None:
+    """ساختار قابل کلیک منو را قبل از شروع بات اعتبارسنجی می‌کند.
+
+    هر callback باید مقصد شناخته‌شده و حداکثر ۶۴ بایت داشته باشد؛ هر زیرمنو
+    دقیقاً یک والد و یک دکمه‌ی بازگشت به همان والد دارد. این چک‌ها خطای تایپی
+    در JSON را به‌جای تبدیل‌شدن به «دکمه کار نمی‌کند»، هنگام startup آشکار می‌کنند.
+    """
+    main_rows = tree.get("main_menu") or []
+    menus = tree.get("menus", {})
+    devices = tree.get("device_line", {})
+    if not main_rows:
+        # پشتیبانی از treeهای مینیمال در تست‌های واحد که فقط codec را بررسی می‌کنند.
+        return
+
+    known_targets = set(menus) | set(devices) | {"back_to_main"}
+    parents = {menu_id: [] for menu_id in menus}
+    device_occurrences = {device: [] for device in devices}
+
+    sections = [("main_menu", main_rows)] + list(menus.items())
+    for section, rows in sections:
+        seen_targets = set()
+        for row_index, row in enumerate(rows):
+            for button_index, button in enumerate(row):
+                label = button.get("label")
+                if not isinstance(label, str) or not label.strip():
+                    raise ValueError(
+                        f"equipment_menu.json نامعتبر است: label خالی در {section}[{row_index}][{button_index}]"
+                    )
+                if "url" in button:
+                    if not isinstance(button["url"], str) or not button["url"].strip() or "id" in button:
+                        raise ValueError(
+                            f"equipment_menu.json نامعتبر است: دکمه URL نامعتبر در {section}[{row_index}][{button_index}]"
+                        )
+                    continue
+
+                target = button.get("id")
+                if not isinstance(target, str) or not target or target not in known_targets:
+                    raise ValueError(
+                        f"equipment_menu.json نامعتبر است: مقصد ناشناخته‌ی دکمه {target!r} در {section}"
+                    )
+                size = len(target.encode("utf-8"))
+                if size > CALLBACK_MAX_BYTES:
+                    raise ValueError(
+                        f"equipment_menu.json نامعتبر است: callback_data دکمه {target!r} "
+                        f"{size} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت بیشتر است."
+                    )
+                if target in seen_targets:
+                    raise ValueError(
+                        f"equipment_menu.json نامعتبر است: مقصد تکراری {target!r} در {section}"
+                    )
+                seen_targets.add(target)
+
+                if section == "main_menu":
+                    if target not in menus:
+                        raise ValueError(
+                            f"equipment_menu.json نامعتبر است: main_menu باید به منو برسد، نه {target!r}"
+                        )
+                    parents[target].append("__main__")
+                else:
+                    if target in devices:
+                        device_occurrences[target].append(section)
+                    elif target in menus and not label.strip().startswith("بازگشت"):
+                        parents[target].append(section)
+
+    for device, line in devices.items():
+        if line not in menus:
+            raise ValueError(
+                f"equipment_menu.json نامعتبر است: منوی والد {line!r} برای دستگاه {device!r} وجود ندارد."
+            )
+        if device_occurrences[device] != [line]:
+            raise ValueError(
+                f"equipment_menu.json نامعتبر است: دستگاه {device!r} باید دقیقاً یک‌بار در منوی {line!r} باشد "
+                f"(یافت‌شده در {device_occurrences[device]})."
+            )
+
+    for menu_id, menu_parents in parents.items():
+        if len(menu_parents) != 1:
+            raise ValueError(
+                f"equipment_menu.json نامعتبر است: منوی {menu_id!r} باید دقیقاً یک والد داشته باشد "
+                f"(والدهای فعلی: {menu_parents})."
+            )
+        back_buttons = [
+            button for row in menus[menu_id] for button in row
+            if button.get("label", "").strip().startswith("بازگشت")
+        ]
+        expected = "back_to_main" if menu_parents[0] == "__main__" else menu_parents[0]
+        if len(back_buttons) != 1 or back_buttons[0].get("id") != expected:
+            actual = [button.get("id") for button in back_buttons]
+            raise ValueError(
+                f"equipment_menu.json نامعتبر است: دکمه بازگشت منوی {menu_id!r} باید به "
+                f"{expected!r} برگردد (مقصد فعلی: {actual})."
+            )
+
 
 def _validate_callback_lengths(tree: dict) -> None:
     """بدترین callback هر ترکیب (دستگاه × اکشن) باید زیر سقف تلگرام بماند.

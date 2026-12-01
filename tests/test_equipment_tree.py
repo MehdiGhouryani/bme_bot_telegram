@@ -139,6 +139,24 @@ def test_validate_tree_accepts_the_real_data_file():
     equipment_tree._load_tree()  # نباید هیچ استثنایی بیندازد
 
 
+def test_fetal_monitors_back_button_returns_to_its_parent():
+    back_buttons = [
+        button for row in equipment_tree.get_menu_rows("fetal_monitors") for button in row
+        if button["label"].strip().startswith("بازگشت")
+    ]
+    assert len(back_buttons) == 1
+    assert back_buttons[0]["id"] == "fetal_maternal_monitors"
+
+
+def test_menu_graph_rejects_back_button_to_wrong_parent():
+    import copy
+
+    tree = copy.deepcopy(equipment_tree._load_tree())
+    tree["menus"]["fetal_monitors"][-1][0]["id"] = "monitoring_equipment"
+    with pytest.raises(ValueError, match="دکمه بازگشت"):
+        equipment_tree._validate_menu_graph(tree)
+
+
 # --- سقف ۶۴ بایتی callback_data تلگرام ---
 
 def _tree_with_device(device_name: str) -> dict:
