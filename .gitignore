@@ -130,8 +130,9 @@ config.local.json
 .docker/
 docker-compose.override.yml
 *.pid
-# داده‌ی زمان اجرا (دیتابیس، آرشیو کوییز) — هرگز commit نشود
+# داده‌ی زمان اجرا (دیتابیس‌ها و آرشیو کوییز) — به‌جز دیتابیس تجهیزات نسخه‌بندی‌شده
 *.db
+!/medical_device.db
 *.db-journal
 *.db-wal
 *.db-shm
