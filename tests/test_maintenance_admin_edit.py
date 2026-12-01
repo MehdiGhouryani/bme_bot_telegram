@@ -147,7 +147,7 @@ async def test_valid_open_shows_disabled_status_and_empty_counts(temp_equipment_
     button_texts = _button_texts(query.edited_reply_markup)
     assert any("خالی" in t for t in button_texts)
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_set_enabled:xray:1" in callback_datas
+    assert "maint_admin_set_enabled:xray:1:0" in callback_datas
     assert "maint_admin_item:xray:common_failures" in callback_datas
     assert "maint_admin_exit:xray" in callback_datas
 
@@ -169,7 +169,7 @@ async def test_valid_open_shows_enabled_status_and_item_counts(temp_equipment_db
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_mock):
-    query = FakeQuery("maint_admin_toggle:xray")
+    query = FakeQuery("maint_admin_set_enabled:xray:1:0")
     result = await mae.toggle_enabled(_callback_update(query), _context())
 
     assert result == mae.MENU
@@ -183,7 +183,7 @@ async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_m
 @pytest.mark.asyncio
 async def test_toggle_enabled_turns_off_when_already_on(temp_equipment_db):
     await mr.set_enabled("xray", True)
-    query = FakeQuery("maint_admin_toggle:xray")
+    query = FakeQuery("maint_admin_set_enabled:xray:0:1")
 
     await mae.toggle_enabled(_callback_update(query), _context())
 
@@ -192,7 +192,7 @@ async def test_toggle_enabled_turns_off_when_already_on(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_rejects_fabricated_device(temp_equipment_db):
-    query = FakeQuery("maint_admin_toggle:not_real")
+    query = FakeQuery("maint_admin_set_enabled:not_real:1:0")
     result = await mae.toggle_enabled(_callback_update(query), _context())
     assert result == ConversationHandler.END
 
@@ -461,3 +461,19 @@ async def test_handle_timeout_clears_pending_and_notifies():
     assert "maint_admin_pending" not in context.user_data
     assert bot.sent_messages
     assert bot.sent_messages[0][0] == 111
+
+
+
+@pytest.mark.asyncio
+async def test_stale_maintenance_status_button_cannot_overwrite_newer_state(temp_equipment_db):
+    first_query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+    await mae.toggle_enabled(_callback_update(first_query), _context())
+    assert await mr.get_enabled_state("xray") == (True, 1)
+
+    # A separate rapid tap from the old menu carries the same expected
+    # version but a different callback query ID; it must not toggle back.
+    stale_query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+    await mae.toggle_enabled(_callback_update(stale_query), _context())
+
+    assert await mr.get_enabled_state("xray") == (True, 1)
+    assert "قدیمی" in stale_query.answers[0][0]
