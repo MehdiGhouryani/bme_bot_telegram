@@ -105,3 +105,40 @@ def test_restore_drill_enforces_uncompressed_size_limit(tmp_path):
 
     with pytest.raises(ValueError, match="size limit"):
         verify_database_backup(str(archive), "users", max_uncompressed_bytes=64)
+
+@pytest.mark.asyncio
+async def test_actual_application_schemas_survive_backup_and_restore_drill(tmp_path, monkeypatch):
+    import shutil
+
+    from bme_bot import config
+    from bme_bot.db import app_connection, maintenance_repository
+    from bme_bot.utils import db_backup
+
+    users_db = tmp_path / "users.db"
+    equipment_db = tmp_path / "medical_device.db"
+    shutil.copy2(PROJECT_ROOT / "medical_device.db", equipment_db)
+
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(users_db))
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(equipment_db))
+
+    # Exercise the application's own additive schema setup on isolated files.
+    await app_connection.setup_users_database()
+    await maintenance_repository.setup_tables()
+
+    users_archive = db_backup.create_backup(
+        str(users_db), str(tmp_path / "users-backups"), keep=1,
+    )
+    equipment_archive = db_backup.create_backup(
+        str(equipment_db), str(tmp_path / "equipment-backups"), keep=1,
+        prefix="medical_device-",
+    )
+
+    users_result = verify_database_backup(users_archive, "users")
+    equipment_result = verify_database_backup(equipment_archive, "equipment")
+
+    assert users_result["ok"] is True, users_result["errors"]
+    assert equipment_result["ok"] is True, equipment_result["errors"]
+    assert users_result["quick_check"] == "ok"
+    assert equipment_result["quick_check"] == "ok"
+    assert users_result["row_counts"]["users"] == 0
+    assert equipment_result["row_counts"]["information"] == 78
