@@ -208,9 +208,10 @@ async def handle_quiz_count_callback(update: Update, context: ContextTypes.DEFAU
     فعال می‌شه — از همین‌جا به بعد جریان قبلی (متن یا فایل) شروع می‌شه."""
     query = update.callback_query
     if not context.user_data.get("awaiting_quiz_count"):
-        await query.answer(
-            "این درخواست لغو شده یا منقضی شده است. دوباره از منوی کوییز شروع کنید.",
-            show_alert=True,
+        # callback_handler قبلاً query را answer می‌کند؛ متن پیام را عوض می‌کنیم
+        # تا برای دکمه‌ی منقضی‌شده alert دوم ارسال نشود.
+        await query.edit_message_text(
+            "این انتخاب لغو شده یا منقضی شده است. لطفاً کوییز را دوباره از منو شروع کنید."
         )
         return
     try:

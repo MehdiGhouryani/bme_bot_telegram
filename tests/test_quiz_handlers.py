@@ -584,8 +584,9 @@ async def test_quiz_count_callback_after_cancel_is_rejected():
 
     await quiz.handle_quiz_count_callback(update, context, query.data)
 
-    query.answer.assert_awaited_once()
-    assert query.answer.await_args.kwargs["show_alert"] is True
+    query.answer.assert_not_awaited()
+    query.edit_message_text.assert_awaited_once()
+    assert "منقضی" in query.edit_message_text.await_args.args[0]
     assert context.user_data == {}
 
 

@@ -313,14 +313,9 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
     if data == "ai_confirm_send":
         question = context.user_data.pop("ai_question_text", None)
         if not question:
-            await query.answer(
-                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره شروع کنید.",
-                show_alert=True,
+            await query.edit_message_text(
+                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره از منو شروع کنید."
             )
-            try:
-                await query.edit_message_reply_markup(reply_markup=None)
-            except Exception:
-                pass
             return
 
         try:
@@ -345,14 +340,9 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
     elif data == "ai_edit_question":
         if not context.user_data.get("ai_question_text"):
-            await query.answer(
-                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره شروع کنید.",
-                show_alert=True,
+            await query.edit_message_text(
+                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره از منو شروع کنید."
             )
-            try:
-                await query.edit_message_reply_markup(reply_markup=None)
-            except Exception:
-                pass
             return
         try:
             await query.answer()
