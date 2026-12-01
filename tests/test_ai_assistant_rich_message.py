@@ -164,7 +164,7 @@ async def test_send_reply_chunks_still_falls_back_to_plain_text_on_bad_markdown(
     هم rich message و هم MarkdownV2 شکست می‌خورن، آخرین لایه (متن ساده)
     همچنان پیام رو می‌رسونه."""
     update, context, bot, sent_messages = _fake_update_and_context(
-        rich_message_ok=Exception("TELEGRAM_DOWN"),
+        rich_message_ok=BadRequest("Rich Markdown rejected"),
     )
 
     real_send_message = bot.send_message
