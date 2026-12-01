@@ -180,3 +180,35 @@ async def test_admin_action_operation_id_unique_after_schema_upgrade(operation_d
     assert first is True
     assert replay is False
     assert len(await admin_actions_repository.get_recent_actions()) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_outbox_replay_does_not_duplicate_audit_if_crash_happens_before_marking(
+    operation_databases, monkeypatch,
+):
+    await app_connection.setup_users_database()
+    await equipment_repository.update_action_text(
+        "xray", "structure", "تغییر ثبت‌شده",
+        operation_id="equipment-edit-mark-recovery", admin_id=42,
+    )
+
+    real_mark = equipment_operation_ledger.mark_audit_operation_logged
+
+    async def simulated_crash(_operation_id):
+        raise RuntimeError("simulated process failure after audit insert")
+
+    monkeypatch.setattr(
+        equipment_operation_ledger, "mark_audit_operation_logged", simulated_crash,
+    )
+    first = await equipment_operation_ledger.flush_pending_admin_audits()
+    assert first == {"logged": 0, "pending": 1}
+    assert len(await admin_actions_repository.get_recent_actions()) == 1
+
+    monkeypatch.setattr(
+        equipment_operation_ledger, "mark_audit_operation_logged", real_mark,
+    )
+    recovered = await equipment_operation_ledger.flush_pending_admin_audits()
+
+    assert recovered == {"logged": 1, "pending": 0}
+    assert len(await admin_actions_repository.get_recent_actions()) == 1
