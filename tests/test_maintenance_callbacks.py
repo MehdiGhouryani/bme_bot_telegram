@@ -227,7 +227,7 @@ async def test_view_item_sends_trailing_back_button(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_partial_result(temp_equipment_db):
-    await mr.add_item("xray", "common_failures", "photo", "راهنمای جایگزین", "bad-file-id")
+    await mr.add_item("xray", "common_failures", "photo", None, "bad-file-id")
     await mr.add_item("xray", "common_failures", "video", "ویدیوی بعدی", "video-ok")
 
     class _PartiallyFailingBot(FakeBot):
