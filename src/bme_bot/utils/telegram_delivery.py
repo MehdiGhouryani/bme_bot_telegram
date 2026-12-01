@@ -73,6 +73,11 @@ async def call_telegram_once(
             error_type=type(exc).__name__,
         )
     except BadRequest as exc:
+        # For edits, Telegram can return this when the target already has the
+        # requested content. Treat it as success so callers do not send a
+        # duplicate replacement message.
+        if "message is not modified" in str(exc).casefold():
+            return DeliveryResult(DeliveryStatus.SENT, error_type="MessageNotModified")
         logger.info("%s rejected by Telegram: %s", label, exc)
         return DeliveryResult(DeliveryStatus.REJECTED, error_type=type(exc).__name__)
     except NetworkError as exc:
