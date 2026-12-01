@@ -16,6 +16,8 @@
 # استفاده می‌کنند — امضای بیرونی این دو ماژول تغییری نکرده است).
 
 import logging
+import os
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from typing import Callable
 
@@ -34,7 +36,9 @@ _BUSY_TIMEOUT_SECONDS = 10.0
 _wal_enabled_paths: set[str] = set()
 
 
-def make_connection_getter(db_path_provider: Callable[[], str], *, wal: bool = False):
+def make_connection_getter(
+    db_path_provider: Callable[[], str], *, wal: bool = False, must_exist: bool = False,
+):
     """یک context manager async می‌سازد که هر بار فراخوانی، یک اتصال aiosqlite
     تازه به مسیر برگردانده‌شده از db_path_provider() باز و در پایان می‌بندد.
 
@@ -42,6 +46,9 @@ def make_connection_getter(db_path_provider: Callable[[], str], *, wal: bool = F
     config.USERS_DB_PATH/EQUIPMENT_DB_PATH در زمان اجرا تغییر کند (مثلاً در
     تست‌ها با monkeypatch)، هر اتصال جدید مسیر به‌روز را ببیند، نه مسیری که در
     لحظه‌ی import منجمد شده باشد.
+
+    must_exist=True: از SQLite URI با mode=rw استفاده می‌کند؛ اگر فایل وجود
+    نداشته باشد، اتصال شکست می‌خورد و هرگز دیتابیس خالی جدید ساخته نمی‌شود.
 
     wal=True: اولین اتصال به هر مسیر، journal_mode=WAL را فعال می‌کند تا
     خواننده‌ها نویسنده را بلاک نکنند (و برعکس). best-effort است: روی هر
@@ -54,7 +61,18 @@ def make_connection_getter(db_path_provider: Callable[[], str], *, wal: bool = F
     @asynccontextmanager
     async def get_connection():
         path = db_path_provider()
-        conn = await aiosqlite.connect(path, timeout=_BUSY_TIMEOUT_SECONDS)
+        if must_exist:
+            # sqlite3.connect(path) silently creates a new empty database when
+            # the configured file is missing. For reference data this is
+            # dangerous: a typo or missing mount can look like an empty
+            # catalogue. mode=rw refuses to create a replacement file.
+            absolute_path = os.path.abspath(path)
+            uri = f"file:{quote(absolute_path, safe='/')}?mode=rw"
+            conn = await aiosqlite.connect(
+                uri, uri=True, timeout=_BUSY_TIMEOUT_SECONDS,
+            )
+        else:
+            conn = await aiosqlite.connect(path, timeout=_BUSY_TIMEOUT_SECONDS)
         try:
             if wal and path not in _wal_enabled_paths:
                 try:
