@@ -80,7 +80,7 @@ def _not_found_alert(query):
 
 
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
-    enabled = await maintenance_repository.is_enabled(device)
+    enabled, status_version = await maintenance_repository.get_enabled_state(device)
     counts = await maintenance_repository.get_item_counts(device)
 
     status_text = "فعال ✅" if enabled else "غیرفعال ❌"
@@ -89,7 +89,7 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
     rows = [[
         InlineKeyboardButton(
             "غیرفعال‌کردن" if enabled else "فعال‌کردن",
-            callback_data=f"maint_admin_set_enabled:{device}:{int(not enabled)}",
+            callback_data=f"maint_admin_set_enabled:{device}:{int(not enabled)}:{status_version}",
         )
     ]]
     for item_key, label in maintenance_catalog.MAINTENANCE_ITEMS:
@@ -155,24 +155,31 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Set the desired state encoded in the button; stale/double clicks cannot flip it twice."""
+    """Set the desired state encoded in the menu and reject stale menu versions."""
     query = update.callback_query
-    parts = query.data.split(":", 2)
-    if len(parts) < 2:
+    parts = query.data.split(":")
+    if len(parts) != 4 or parts[0] != "maint_admin_set_enabled":
+        # Old toggle buttons carried no expected version and could reverse a
+        # state twice after a double click. Refresh instead of applying them.
+        if len(parts) == 2 and parts[0] == "maint_admin_toggle" and menu_builder.is_device(parts[1]):
+            await query.answer("این دکمه قدیمی است؛ منو را دوباره باز کنید.")
+            text, markup = await _render_device_menu_text(parts[1])
+            await query.edit_message_text(text=text, reply_markup=markup)
+            return MENU
         await _not_found_alert(query)
         return ConversationHandler.END
 
-    device = parts[1]
-    if not menu_builder.is_device(device):
+    _, device, desired_value, version_value = parts
+    if (
+        not menu_builder.is_device(device)
+        or desired_value not in {"0", "1"}
+        or not version_value.isdigit()
+    ):
         await _not_found_alert(query)
         return ConversationHandler.END
 
-    if len(parts) == 3 and parts[0] == "maint_admin_set_enabled" and parts[2] in {"0", "1"}:
-        desired_enabled = parts[2] == "1"
-    else:
-        # Legacy callback compatibility during a rolling update.
-        desired_enabled = not await maintenance_repository.is_enabled(device)
-
+    desired_enabled = desired_value == "1"
+    expected_version = int(version_value)
     query_id = getattr(query, "id", None)
     operation_id = (
         uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-enabled:{query_id}:{update.effective_user.id}").hex
@@ -182,13 +189,17 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         device, desired_enabled,
         operation_id=operation_id,
         admin_id=update.effective_user.id,
+        expected_version=expected_version,
     )
     audit_result = await flush_pending_admin_audits()
+    current_enabled, current_version = await maintenance_repository.get_enabled_state(device)
 
     if audit_result["pending"]:
         answer = "✅ وضعیت ذخیره شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
     elif applied:
         answer = "✅ به‌روزرسانی شد."
+    elif current_version != expected_version:
+        answer = "این منو قدیمی است؛ وضعیت جدید بارگذاری شد."
     else:
         answer = "✅ این تغییر قبلاً اعمال شده بود."
 
