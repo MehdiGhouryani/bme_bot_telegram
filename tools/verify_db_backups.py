@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Restore database backup archives into temporary paths and validate them.
+
+This is a non-destructive restore drill:
+- decompresses only into a private TemporaryDirectory;
+- enforces an uncompressed-size limit;
+- relies on gzip's full-stream CRC/EOF validation;
+- opens restored SQLite files read-only and runs quick_check;
+- checks the current application's required tables and columns;
+- never migrates, repairs, or replaces a live database.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import quote
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MAX_UNCOMPRESSED_MB = 2048
+
+USERS_REQUIRED_SCHEMA: dict[str, set[str]] = {
+    "users": {"user_id", "username", "chat_id", "is_banned", "joined_at", "last_seen_at"},
+    "ai_usage": {"user_id", "request_count", "last_request_date", "last_request_timestamp"},
+    "ocr_usage": {"user_id", "request_count", "last_request_date", "last_request_timestamp"},
+    "stt_usage": {"user_id", "request_count", "last_request_date", "last_request_timestamp"},
+    "quiz_usage": {"user_id", "request_count", "last_request_date", "last_request_timestamp"},
+    "jozve_usage": {"user_id", "request_count", "last_request_date", "last_request_timestamp"},
+    "feature_limits": {"feature_name", "daily_limit", "cooldown_seconds", "unit"},
+    "feature_usage": {"id", "user_id", "feature", "detail", "timestamp"},
+    "admin_actions": {"id", "admin_id", "action", "target", "timestamp", "operation_id"},
+    "admins": {"user_id", "added_by", "added_at"},
+    "bot_settings": {"key", "value"},
+    "error_log": {
+        "fingerprint", "exception_type", "location", "count",
+        "first_seen", "last_seen", "sample_traceback",
+    },
+}
+
+EQUIPMENT_REQUIRED_SCHEMA: dict[str, set[str]] = {
+    "device_maintenance_status": {"device_name", "enabled", "version"},
+    "device_maintenance_items": {
+        "id", "device_name", "item_key", "content_type", "text_content",
+        "file_id", "display_order", "created_at",
+    },
+    "equipment_admin_operation_ledger": {
+        "operation_id", "operation_type", "target", "payload_hash", "admin_id",
+        "audit_action", "audit_target", "created_at", "audit_logged_at",
+    },
+}
+
+
+def _equipment_required_schema() -> dict[str, set[str]]:
+    menu_path = PROJECT_ROOT / "data" / "equipment_menu.json"
+    try:
+        menu = json.loads(menu_path.read_text(encoding="utf-8"))
+        actions = {
+            item["action"]
+            for row in menu["device_detail_template"]
+            for item in row
+        }
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("could not load equipment action schema from data/equipment_menu.json") from exc
+    return {
+        "information": {"name", "photo", *actions},
+        **EQUIPMENT_REQUIRED_SCHEMA,
+    }
+
+
+def _decompress_limited(archive_path: Path, destination: Path, max_bytes: int) -> int:
+    total = 0
+    with gzip.open(archive_path, "rb") as source, destination.open("xb") as target:
+        while True:
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("decompressed database exceeds configured size limit")
+            target.write(chunk)
+        target.flush()
+        os.fsync(target.fileno())
+    return total
+
+
+def _inspect_sqlite(database_path: Path, required_schema: dict[str, set[str]]) -> dict:
+    absolute = database_path.resolve()
+    uri = f"file:{quote(str(absolute), safe='/')}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=10)
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        integrity_rows = conn.execute("PRAGMA quick_check").fetchall()
+        integrity_ok = bool(integrity_rows) and all(
+            str(row[0]).lower() == "ok" for row in integrity_rows
+        )
+        errors: list[str] = []
+        if not integrity_ok:
+            errors.append("sqlite_quick_check_failed")
+
+        table_names = {
+            row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        row_counts: dict[str, int] = {}
+        for table, required_columns in required_schema.items():
+            if table not in table_names:
+                errors.append(f"missing_table:{table}")
+                continue
+            quoted_table = '"' + table.replace('"', '""') + '"'
+            columns = {
+                row[1] for row in conn.execute(f"PRAGMA table_info({quoted_table})")
+            }
+            missing_columns = sorted(required_columns - columns)
+            if missing_columns:
+                errors.append(f"missing_columns:{table}:{','.join(missing_columns)}")
+            row_counts[table] = int(
+                conn.execute(f"SELECT COUNT(*) FROM {quoted_table}").fetchone()[0]
+            )
+
+        # The unique operation_id index is essential to safe audit-outbox replay.
+        if "admin_actions" in table_names:
+            indexes = conn.execute('PRAGMA index_list("admin_actions")').fetchall()
+            if not any(row[1] == "idx_admin_actions_operation_id" and row[2] for row in indexes):
+                errors.append("missing_unique_index:admin_actions.operation_id")
+
+        return {
+            "quick_check": "ok" if integrity_ok else "failed",
+            "required_table_count": len(required_schema),
+            "row_counts": row_counts,
+            "errors": errors,
+            "ok": not errors,
+        }
+    finally:
+        conn.close()
+
+
+def verify_database_backup(
+    archive_path: str,
+    database_kind: str,
+    *,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_MB * 1024 * 1024,
+) -> dict:
+    """Restore one gzip archive under /tmp, validate it, then remove the restored file."""
+    if database_kind not in {"users", "equipment"}:
+        raise ValueError("database_kind must be users or equipment")
+    archive = Path(archive_path).expanduser().resolve()
+    if not archive.is_file():
+        raise FileNotFoundError("backup archive does not exist")
+    if max_uncompressed_bytes <= 0:
+        raise ValueError("max_uncompressed_bytes must be positive")
+
+    schema = USERS_REQUIRED_SCHEMA if database_kind == "users" else _equipment_required_schema()
+    with tempfile.TemporaryDirectory(prefix="bme-restore-drill-") as temp_dir:
+        restored = Path(temp_dir) / f"{database_kind}.restored.db"
+        uncompressed_bytes = _decompress_limited(archive, restored, max_uncompressed_bytes)
+        inspection = _inspect_sqlite(restored, schema)
+
+    return {
+        "database": database_kind,
+        "archive": archive.name,
+        "uncompressed_bytes": uncompressed_bytes,
+        **inspection,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Safely restore and validate database backups under temporary paths."
+    )
+    parser.add_argument("--users-backup", help="Path to users-*.db.gz (optional)")
+    parser.add_argument("--equipment-backup", help="Path to medical_device-*.db.gz (optional)")
+    parser.add_argument(
+        "--max-uncompressed-mb",
+        type=int,
+        default=DEFAULT_MAX_UNCOMPRESSED_MB,
+        help=f"Maximum restored size per archive (default: {DEFAULT_MAX_UNCOMPRESSED_MB} MB)",
+    )
+    parser.add_argument("--json-output", help="Optional path for a JSON report")
+    args = parser.parse_args(argv)
+
+    if not args.users_backup and not args.equipment_backup:
+        parser.error("provide at least one of --users-backup or --equipment-backup")
+    if args.max_uncompressed_mb <= 0:
+        parser.error("--max-uncompressed-mb must be positive")
+
+    report: dict[str, dict] = {}
+    for kind, path in (("users", args.users_backup), ("equipment", args.equipment_backup)):
+        if not path:
+            continue
+        try:
+            report[kind] = verify_database_backup(
+                path,
+                kind,
+                max_uncompressed_bytes=args.max_uncompressed_mb * 1024 * 1024,
+            )
+        except Exception as exc:
+            report[kind] = {
+                "database": kind,
+                "archive": Path(path).name,
+                "ok": False,
+                "errors": [type(exc).__name__],
+            }
+
+    for kind, result in report.items():
+        state = "PASS" if result.get("ok") else "FAIL"
+        print(
+            f"{kind}: {state} | quick_check={result.get('quick_check', 'not_run')} | "
+            f"restored_bytes={result.get('uncompressed_bytes', 0)} | "
+            f"schema_errors={len(result.get('errors', []))}"
+        )
+
+    if args.json_output:
+        output = Path(args.json_output).expanduser()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    return 0 if all(item.get("ok") for item in report.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
