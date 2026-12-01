@@ -112,7 +112,7 @@ async def test_edit_rich_message_omits_reply_markup_when_not_given():
 
 @pytest.mark.asyncio
 async def test_edit_rich_message_returns_false_on_telegram_error_not_raises():
-    bot = FakeBot(side_effect=BadRequest("message is not modified or too old to edit"))
+    bot = FakeBot(side_effect=BadRequest("message is too old to edit"))
 
     result = await rich_message.edit_rich_message(bot, 123, 555, "متن")
 
