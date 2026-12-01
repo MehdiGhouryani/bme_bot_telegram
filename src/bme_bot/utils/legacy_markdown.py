@@ -81,7 +81,7 @@ def split_legacy(text: str, limit: int = LEGACY_LIMIT) -> list[str]:
     parts: list[str] = []
     current = ""
     current_units = 0
-    for token in re.findall(r"\\s+|\\S+", text):
+    for token in re.findall(r"\s+|\S+", text):
         token_units = utf16_len(token)
         if token_units > limit:
             if current:
