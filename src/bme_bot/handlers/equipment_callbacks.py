@@ -314,7 +314,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             # send_photo می‌زد و کاربر «سرویس موقتاً در دسترس نیست» می‌دید.
             await _show_text_action(
                 query, context, chat_id, device_info, reply_markup, device, action,
-                use_rich=False,
+                use_rich=True,
             )
             return
 
@@ -327,7 +327,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             logger.info("definition photo unavailable; falling back to text device=%s", device)
             await _show_text_action(
                 query, context, chat_id, device_info or "", reply_markup, device, action,
-                use_rich=False,
+                use_rich=True,
             )
             return
 
