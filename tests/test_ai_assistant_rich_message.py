@@ -99,7 +99,7 @@ async def test_ask_falls_back_to_markdown_when_rich_message_raises():
     falsy) — دقیقاً مثل PTB واقعی که روی خطای API استثنا پرت می‌کنه، نه
     این‌که مقدار برگشتی خاصی بده."""
     update, context, bot, sent_messages = _fake_update_and_context(
-        rich_message_ok=Exception("TELEGRAM_DOWN"),
+        rich_message_ok=BadRequest("Rich Markdown rejected"),
     )
 
     await ai_assistant.ask_command(update, context)
