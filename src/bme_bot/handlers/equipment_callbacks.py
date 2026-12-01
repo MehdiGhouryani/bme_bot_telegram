@@ -15,7 +15,7 @@ from ..utils import messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
 from ..utils.legacy_markdown import (
-    LEGACY_LIMIT, legacy_to_plain, rich_to_legacy, rich_to_plain, split_legacy,
+    LEGACY_LIMIT, legacy_to_plain, rich_to_legacy, split_legacy,
 )
 from ..utils.text_chunking import utf16_len
 from ..utils.retry import async_retry

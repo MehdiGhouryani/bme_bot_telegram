@@ -289,3 +289,24 @@ async def test_describe_update_redacts_callback_payload():
 
     assert label == "callback_query"
     assert secret_payload not in label
+
+
+@pytest.mark.asyncio
+async def test_equipment_callback_route_runs_before_global_ack(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(
+        data="xray:structure:imaging_devices", answer=AsyncMock(),
+    )
+    route = AsyncMock(return_value=True)
+    monkeypatch.setattr(app.equipment_callbacks, "route", route)
+    update = SimpleNamespace(
+        callback_query=query, effective_user=SimpleNamespace(id=4242),
+    )
+    context = SimpleNamespace(user_data={})
+
+    await app.callback_handler(update, context)
+
+    route.assert_awaited_once_with(update, context, query.data)
+    query.answer.assert_not_awaited()
