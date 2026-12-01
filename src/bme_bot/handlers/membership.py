@@ -75,11 +75,15 @@ def membership_required(func):
                     )
                 except Exception:
                     pass
-            elif update.effective_message:
-                try:
-                    await update.effective_message.reply_text(_MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE)
-                except Exception:
-                    pass
+            else:
+                message = getattr(update, "effective_message", None)
+                if message is None:
+                    message = getattr(update, "message", None)
+                if message is not None and hasattr(message, "reply_text"):
+                    try:
+                        await message.reply_text(_MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE)
+                    except Exception:
+                        pass
             return
 
         if status in _MEMBER_STATUSES:
