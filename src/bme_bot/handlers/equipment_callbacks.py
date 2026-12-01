@@ -14,7 +14,10 @@ from ..keyboards import menu_builder
 from ..utils import messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
-from ..utils.legacy_markdown import LEGACY_LIMIT, rich_to_legacy, split_legacy
+from ..utils.legacy_markdown import (
+    LEGACY_LIMIT, legacy_to_plain, rich_to_legacy, rich_to_plain, split_legacy,
+)
+from ..utils.text_chunking import utf16_len
 from ..utils.retry import async_retry
 from ..utils.rich_message import edit_rich_message, send_rich_message
 from . import maintenance_callbacks
@@ -46,9 +49,10 @@ async def handle_menu_click(update: Update, context: ContextTypes.DEFAULT_TYPE, 
             lambda: query.edit_message_reply_markup(reply_markup=reply_markup),
             label=f"menu_click:{node_id}",
         )
+        await _safe_answer(query)
     except Exception as e:
         logger.warning("menu_click failed node=%s: %s", node_id, e)
-        await _safe_answer(query)
+        await _safe_answer(query, "باز کردن این بخش ممکن نشد. لطفاً دوباره تلاش کنید.", alert=True)
 
 
 async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str):
@@ -65,9 +69,10 @@ async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE
             lambda: query.edit_message_reply_markup(reply_markup=reply_markup),
             label=f"device_click:{device}",
         )
+        await _safe_answer(query)
     except Exception as e:
         logger.warning("device_click failed device=%s: %s", device, e)
-        await _safe_answer(query)
+        await _safe_answer(query, "باز کردن اطلاعات دستگاه ممکن نشد. دوباره تلاش کنید.", alert=True)
         return
 
     try:
@@ -127,32 +132,52 @@ async def _send_new_text_message(
     reply_markup: InlineKeyboardMarkup,
     device: str,
     action: str,
+    *,
+    use_rich: bool = True,
 ) -> bool:
-    """پیام متنی تازه می‌فرستد: اول Rich (تیتر/جدول واقعی)، و اگر نشد Markdown
-    قدیمی با retry. True = موفق. خودش پیام قبلی را حذف نمی‌کند — حذف با
-    فراخواننده است و فقط بعد از موفقیت این تابع انجام می‌شود."""
-    if await send_rich_message(context.bot, chat_id, device_info, reply_markup=reply_markup):
+    """ارسال متن با سه سطح سازگاری: Rich، Markdown قدیمی و متن ساده.
+
+    برای definition از Markdown قدیمی استفاده می‌شود؛ سایر فیلدها ابتدا با
+    Rich نمایش داده می‌شوند. اگر یک تکه Markdown رد شود فقط همان تکه به متن
+    ساده تبدیل می‌شود تا تکه‌های قبلاً ارسال‌شده دوباره تکرار نشوند.
+    """
+    if use_rich and await send_rich_message(
+        context.bot, chat_id, device_info, reply_markup=reply_markup,
+    ):
         return True
-    # fallback: متن Rich خام با Markdown قدیمی خراب نشان داده می‌شود (##، جدول، **)
-    # و بالای ۴۰۹۶ کاراکتر رد می‌شود → تبدیل + تکه‌تکه؛ کیبورد فقط روی آخرین تکه.
-    parts = split_legacy(rich_to_legacy(device_info))
+
+    legacy_text = rich_to_legacy(device_info) if use_rich else device_info
+    parts = split_legacy(legacy_text)
     try:
         for i, part in enumerate(parts):
             markup = reply_markup if i == len(parts) - 1 else None
-            await async_retry(
-                lambda part=part, markup=markup: context.bot.send_message(
-                    chat_id=chat_id,
-                    text=part,
-                    parse_mode=ParseMode.MARKDOWN,
-                    reply_markup=markup,
-                ),
-                label=f"send_text:{device}:{action}:{i}",
-            )
+            try:
+                await async_retry(
+                    lambda part=part, markup=markup: context.bot.send_message(
+                        chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
+                        reply_markup=markup,
+                    ),
+                    label=f"send_text_markdown:{device}:{action}:{i}",
+                )
+            except Exception as markdown_error:
+                logger.info(
+                    "legacy markdown rejected device=%s action=%s chunk=%s error_type=%s",
+                    device, action, i, type(markdown_error).__name__,
+                )
+                plain_part = legacy_to_plain(part)
+                await async_retry(
+                    lambda plain_part=plain_part, markup=markup: context.bot.send_message(
+                        chat_id=chat_id, text=plain_part, reply_markup=markup,
+                    ),
+                    label=f"send_text_plain:{device}:{action}:{i}",
+                )
         return True
     except Exception as e:
-        logger.warning("send_message failed device=%s action=%s: %s", device, action, e)
+        logger.warning(
+            "send_message failed device=%s action=%s error_type=%s",
+            device, action, type(e).__name__,
+        )
         return False
-
 
 async def _show_text_action(
     query,
@@ -162,47 +187,57 @@ async def _show_text_action(
     reply_markup: InlineKeyboardMarkup,
     device: str,
     action: str,
+    *,
+    use_rich: bool = True,
 ) -> None:
-    """ویرایش پیام؛ سه لایه:
-    ۱) Rich Markdown (تیتر/بولد واقعی — editMessageText+rich_message،
-       Bot API 10.1) روی همون پیام موجود.
-    ۲) اگه لایه‌ی اول شکست خورد (مثلاً سرور قدیمی/فرمت رد شد)، همون
-       edit_message_text قدیمی با parse_mode=Markdown (بدون تیتر بزرگ، ولی
-       حداقل بولد/ایتالیک ساده کار می‌کنه).
-    ۳) اگه اون هم شکست خورد → اول ارسال پیام جدید، بعد حذف پیام قبلی (هر دو با retry؛ حذف فقط بعد از موفقیت ارسال)."""
-    if await edit_rich_message(
+    """متن را با مسیرهای Rich → Markdown قدیمی → متن ساده نمایش می‌دهد."""
+    if use_rich and await edit_rich_message(
         context.bot, chat_id, query.message.message_id, device_info, reply_markup=reply_markup,
     ):
         return
 
-    legacy = rich_to_legacy(device_info)
-    try:
-        if len(legacy) > LEGACY_LIMIT:
-            raise ValueError("legacy text too long for a single edit")
-        await async_retry(
-            lambda: query.edit_message_text(
-                text=legacy,
-                parse_mode=ParseMode.MARKDOWN,
-                reply_markup=reply_markup,
-            ),
-            label=f"edit_text:{device}:{action}",
-        )
-        return
-    except Exception as e:
-        logger.debug("edit_message_text fallback device=%s action=%s: %s", device, action, e)
+    legacy = rich_to_legacy(device_info) if use_rich else device_info
+    if utf16_len(legacy) <= LEGACY_LIMIT:
+        try:
+            await async_retry(
+                lambda: query.edit_message_text(
+                    text=legacy, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup,
+                ),
+                label=f"edit_text:{device}:{action}",
+            )
+            return
+        except Exception as e:
+            logger.debug("edit_message_text markdown fallback device=%s action=%s: %s", device, action, e)
 
-    # پیام فعلی عکس است (یا ویرایش شکست خورد). ترتیب مهم است: اول پیام جدید را
-    # بفرست، فقط بعد از موفقیت پیام قبلی را حذف کن. قبلاً برعکس بود: پیام حذف
-    # می‌شد و اگر ارسال بعدی شکست می‌خورد، کاربر هیچ صفحه‌ای نداشت.
-    if not await _send_new_text_message(context, chat_id, device_info, reply_markup, device, action):
-        await _safe_answer(query, messages.GENERIC_UNAVAILABLE, alert=True)
+        # Markdown خراب یا ناسازگار نباید کل محتوای دستگاه را از دسترس خارج کند.
+        try:
+            await async_retry(
+                lambda: query.edit_message_text(
+                    text=legacy_to_plain(legacy), reply_markup=reply_markup,
+                ),
+                label=f"edit_text_plain:{device}:{action}",
+            )
+            return
+        except Exception as e:
+            logger.debug("edit_message_text plain fallback device=%s action=%s: %s", device, action, e)
+
+    # پیام فعلی عکس است یا متن برای ویرایش بیش از حد بلند است. اول پیام جدید
+    # را کامل ارسال می‌کنیم؛ فقط بعد از موفقیت پیام قبلی را حذف می‌کنیم.
+    if not await _send_new_text_message(
+        context, chat_id, device_info, reply_markup, device, action, use_rich=use_rich,
+    ):
+        try:
+            await context.bot.send_message(chat_id=chat_id, text=messages.GENERIC_UNAVAILABLE)
+        except Exception as e:
+            logger.warning(
+                "unavailable notice failed device=%s error_type=%s", device, type(e).__name__,
+            )
         return
 
     try:
         await async_retry(lambda: query.delete_message(), retries=1, label=f"delete:{device}")
     except Exception as e:
         logger.debug("delete_message skipped device=%s: %s", device, e)
-
 
 async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str):
     decoded = menu_builder.decode_device_action(data)
@@ -258,6 +293,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             # send_photo می‌زد و کاربر «سرویس موقتاً در دسترس نیست» می‌دید.
             await _show_text_action(
                 query, context, chat_id, device_info, reply_markup, device, action,
+                use_rich=False,
             )
             return
 
@@ -265,10 +301,13 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             context, chat_id, device_info, device_photo, reply_markup, device,
         )
         if not ok:
-            try:
-                await context.bot.send_message(chat_id=chat_id, text=messages.GENERIC_UNAVAILABLE)
-            except Exception as e:
-                logger.debug("soft notice failed device=%s: %s", device, e)
+            # خرابی/انقضای file_id نباید کل معرفی را از دسترس خارج کند؛ متن
+            # معرفی را با Markdown قدیمی یا متن ساده نمایش می‌دهیم.
+            logger.info("definition photo unavailable; falling back to text device=%s", device)
+            await _show_text_action(
+                query, context, chat_id, device_info or "", reply_markup, device, action,
+                use_rich=False,
+            )
             return
 
         try:
@@ -308,6 +347,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
     await _safe_answer(query)
     await _show_text_action(
         query, context, chat_id, device_info, reply_markup, device, action,
+        use_rich=True,
     )
 
 

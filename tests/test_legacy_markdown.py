@@ -41,3 +41,18 @@ def test_split_hard_cut_long_line():
 
 def test_short_text_single_part():
     assert split_legacy("abc") == ["abc"]
+
+
+def test_split_legacy_respects_utf16_limit_for_astral_emoji():
+    parts = split_legacy("😀" * 3000)
+    assert len(parts) == 2
+    assert all(len(part.encode("utf-16-le")) // 2 <= 4096 for part in parts)
+
+
+def test_rich_to_plain_removes_formatting_but_keeps_table_content():
+    from bme_bot.utils.legacy_markdown import rich_to_plain
+
+    text = "## عنوان\n\n| نوع | ویژگی |\n|---|---|\n| **الف** | توضیح |"
+    plain = rich_to_plain(text)
+    assert "عنوان" in plain and "الف" in plain and "توضیح" in plain
+    assert "**" not in plain and "##" not in plain and "|" not in plain

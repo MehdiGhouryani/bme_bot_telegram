@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from .text_chunking import split_into_chunks, utf16_len
+
 LEGACY_LIMIT = 4096
 _HEADING = re.compile(r"^#{1,6}\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
@@ -59,23 +61,21 @@ def rich_to_legacy(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 
+def legacy_to_plain(text: str) -> str:
+    """نشانه‌گذاری Markdown قدیمی را تا حد ممکن به متن قابل‌خواندن تبدیل می‌کند."""
+    text = re.sub(r"\\\\([_\x60\[])", r"\1", text)
+    text = re.sub(r"\\*([^*\n]+)\\*", r"\1", text)
+    text = text.replace("\\x60", "")
+    return text
+
+
+def rich_to_plain(text: str) -> str:
+    """Rich Markdown را به متن ساده با حفظ تبدیل جدول‌ها/فهرست‌ها تبدیل می‌کند."""
+    return legacy_to_plain(rich_to_legacy(text))
+
+
 def split_legacy(text: str, limit: int = LEGACY_LIMIT) -> list[str]:
-    """تکه‌تکه‌کردن در مرز خط/پاراگراف؛ هر تکه ≤ limit."""
-    if len(text) <= limit:
+    """تکه‌تکه‌کردن بدون شکستن surrogate و با رعایت سقف UTF-16 تلگرام."""
+    if utf16_len(text) <= limit:
         return [text]
-    parts: list[str] = []
-    cur = ""
-    for para in text.split("\n"):
-        while len(para) > limit:  # خط بلندتر از حد: برش سخت
-            if cur:
-                parts.append(cur.rstrip())
-                cur = ""
-            parts.append(para[:limit])
-            para = para[limit:]
-        if len(cur) + len(para) + 1 > limit:
-            parts.append(cur.rstrip())
-            cur = ""
-        cur += para + "\n"
-    if cur.strip():
-        parts.append(cur.rstrip())
-    return parts
+    return split_into_chunks(text, limit)

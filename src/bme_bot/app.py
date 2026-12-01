@@ -153,13 +153,15 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     data = query.data
 
+    # مسیریابی تجهیزات پیش از answer عمومی انجام می‌شود تا هندلر خودش بتواند
+    # هشدار خطا/محتوای مفقود را به‌صورت callback alert برگرداند.
+    if await equipment_callbacks.route(update, context, data):
+        return
+
     try:
         await query.answer()
     except Exception:
         pass
-
-    if await equipment_callbacks.route(update, context, data):
-        return
 
     if data.startswith("maint_view_"):
         await maintenance_callbacks.route(update, context, data)
