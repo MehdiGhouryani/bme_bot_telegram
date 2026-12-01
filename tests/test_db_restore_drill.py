@@ -11,6 +11,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from tools.verify_db_backups import (  # noqa: E402
     USERS_REQUIRED_SCHEMA,
     _equipment_required_schema,
+    main,
     verify_database_backup,
 )
 
@@ -75,6 +76,40 @@ def test_restore_drill_reports_missing_critical_index_without_modifying_backup(t
     assert result["ok"] is False
     assert "missing_unique_index:admin_actions.operation_id" in result["errors"]
     assert archive.read_bytes() == original
+
+
+def test_restore_drill_rejects_unique_index_with_wrong_column(tmp_path):
+    source = tmp_path / "users.db"
+    _create_schema_db(source, USERS_REQUIRED_SCHEMA, admin_index=False)
+    with sqlite3.connect(source) as conn:
+        # The index has the expected name and is unique, but protects the wrong
+        # column. The restore drill must not accept it as operation-id dedupe.
+        conn.execute(
+            "CREATE UNIQUE INDEX idx_admin_actions_operation_id "
+            "ON admin_actions(admin_id)"
+        )
+    archive = _archive(source, tmp_path / "users-backup.db.gz")
+
+    result = verify_database_backup(str(archive), "users")
+
+    assert result["ok"] is False
+    assert "missing_unique_index:admin_actions.operation_id" in result["errors"]
+
+
+def test_restore_drill_refuses_report_path_that_would_overwrite_input_backup(tmp_path):
+    source = tmp_path / "users.db"
+    _create_schema_db(source, USERS_REQUIRED_SCHEMA, admin_index=True)
+    archive = _archive(source, tmp_path / "users-backup.db.gz")
+    original_archive = archive.read_bytes()
+
+    with pytest.raises(SystemExit) as exc_info:
+        main([
+            "--users-backup", str(archive),
+            "--json-output", str(archive),
+        ])
+
+    assert exc_info.value.code == 2
+    assert archive.read_bytes() == original_archive
 
 
 def test_restore_drill_reports_missing_schema_column(tmp_path):
