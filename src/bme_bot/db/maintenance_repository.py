@@ -28,7 +28,7 @@
 
 from __future__ import annotations
 
-from . import equipment_connection
+from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog
 
 
@@ -53,6 +53,7 @@ async def setup_tables() -> None:
             "CREATE INDEX IF NOT EXISTS idx_maintenance_items_lookup "
             "ON device_maintenance_items(device_name, item_key)"
         )
+        await equipment_operation_ledger.ensure_operation_ledger(conn)
         await conn.commit()
 
 
