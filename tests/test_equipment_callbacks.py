@@ -562,3 +562,20 @@ async def test_invalid_markdown_uses_plain_text_fallback(temp_equipment_db):
     assert plain_calls
     assert plain_calls[-1][1] == "ساختار و متن"
     assert query.deleted is True
+
+
+@pytest.mark.asyncio
+async def test_device_click_reports_maintenance_lookup_failure(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        equipment_callbacks.maintenance_callbacks, "with_maintenance_button",
+        AsyncMock(side_effect=RuntimeError("maintenance DB unavailable")),
+    )
+    query = FakeQuery("xray")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_click(update, context, "xray")
+
+    assert query.answers and query.answers[0][1] is True
+    assert "دوباره تلاش کنید" in query.answers[0][0]

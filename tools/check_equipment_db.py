@@ -286,13 +286,13 @@ def fix_database(src_path: str, dest_path: str) -> dict:
     changed = {"definitions": 0, "photos": 0, "headings": 0, "fields": 0}
     try:
         for row_id, text, photo in conn.execute("SELECT id, definition, photo FROM information").fetchall():
-            if text and "**" in text:
+            if isinstance(text, str) and "**" in text:
                 conn.execute("UPDATE information SET definition = ? WHERE id = ?",
                              (text.replace("**", "*"), row_id))
                 changed["definitions"] += 1
             for col in RICH_COLUMNS:
                 (val,) = conn.execute(f"SELECT {col} FROM information WHERE id = ?", (row_id,)).fetchone()
-                if not val:
+                if not isinstance(val, str) or not val:
                     continue
                 fixed = promote_headings(val)
                 if fixed != val:
@@ -300,7 +300,9 @@ def fix_database(src_path: str, dest_path: str) -> dict:
                         1 for ln in val.split("\n") if ln.startswith("## "))
                     changed["fields"] += 1
                     conn.execute(f"UPDATE information SET {col} = ? WHERE id = ?", (fixed, row_id))
-            if photo and _is_webp(bytes(photo[:12])):
+            # رشته‌ی غیرخالی می‌تواند Telegram file_id/URL باشد؛ فقط BLOB را
+            # برای تبدیل WebP بررسی می‌کنیم.
+            if isinstance(photo, (bytes, bytearray, memoryview)) and _is_webp(bytes(photo[:12])):
                 conn.execute("UPDATE information SET photo = ? WHERE id = ?",
                              (_webp_to_jpeg(bytes(photo)), row_id))
                 changed["photos"] += 1

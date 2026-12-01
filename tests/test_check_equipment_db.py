@@ -201,3 +201,19 @@ def test_binary_text_column_is_normalized_and_reported_as_warning(tmp_path):
     result = _check(db)
     assert result["errors"] == []
     assert any("dev_a.structure" in w and "bytes" in w for w in result["warnings"])
+
+
+def test_fix_database_skips_file_id_strings_without_crashing(tmp_path):
+    src, dst = tmp_path / "src_file_id.db", tmp_path / "dst_file_id.db"
+    _make_db(src, [
+        {"name": "dev_a", "photo": "telegram-file-id", "definition": "*تعریف*"},
+        {"name": "dev_b"},
+    ])
+
+    changed = tool.fix_database(str(src), str(dst))
+
+    assert changed["photos"] == 0
+    conn = sqlite3.connect(dst)
+    photo = conn.execute("SELECT photo FROM information WHERE name='dev_a'").fetchone()[0]
+    conn.close()
+    assert photo == "telegram-file-id"

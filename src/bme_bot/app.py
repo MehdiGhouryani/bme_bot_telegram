@@ -155,7 +155,27 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # مسیریابی تجهیزات پیش از answer عمومی انجام می‌شود تا هندلر خودش بتواند
     # هشدار خطا/محتوای مفقود را به‌صورت callback alert برگرداند.
-    if await equipment_callbacks.route(update, context, data):
+    try:
+        if await equipment_callbacks.route(update, context, data):
+            return
+    except Exception as e:
+        logger.exception("equipment_callback_unexpected_failure type=%s", type(e).__name__)
+        try:
+            await query.answer(
+                "در باز کردن اطلاعات دستگاه مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+                show_alert=True,
+            )
+        except Exception:
+            try:
+                chat_id = update.effective_chat.id if update.effective_chat else query.message.chat_id
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text="در باز کردن اطلاعات دستگاه مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+                )
+            except Exception as send_error:
+                logger.warning(
+                    "equipment_callback_failure_notice_failed type=%s", type(send_error).__name__,
+                )
         return
 
     try:

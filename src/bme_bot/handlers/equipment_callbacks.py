@@ -57,14 +57,14 @@ async def handle_menu_click(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
 async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str):
     query = update.callback_query
-    line = menu_builder.get_device_line(device)
-    reply_markup = menu_builder.get_device_detail_markup(device, line)
-    # فاز M2: دکمه‌ی «تعمیرات و نگهداری» — ادمین همیشه، کاربر عادی فقط اگر
-    # این دستگاه فعال و محتوادار باشد (maintenance_callbacks.with_maintenance_button).
-    reply_markup = await maintenance_callbacks.with_maintenance_button(
-        reply_markup, device, update.effective_user.id,
-    )
     try:
+        line = menu_builder.get_device_line(device)
+        reply_markup = menu_builder.get_device_detail_markup(device, line)
+        # فاز M2: دکمه‌ی «تعمیرات و نگهداری» — ادمین همیشه، کاربر عادی فقط اگر
+        # این دستگاه فعال و محتوادار باشد (maintenance_callbacks.with_maintenance_button).
+        reply_markup = await maintenance_callbacks.with_maintenance_button(
+            reply_markup, device, update.effective_user.id,
+        )
         await async_retry(
             lambda: query.edit_message_reply_markup(reply_markup=reply_markup),
             label=f"device_click:{device}",

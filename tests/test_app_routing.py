@@ -310,3 +310,27 @@ async def test_equipment_callback_route_runs_before_global_ack(monkeypatch):
 
     route.assert_awaited_once_with(update, context, query.data)
     query.answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_equipment_callback_unexpected_exception_is_shown_to_user(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(
+        data="xray:structure:imaging_devices", answer=AsyncMock(),
+        message=SimpleNamespace(chat_id=111),
+    )
+    route = AsyncMock(side_effect=RuntimeError("database unavailable"))
+    monkeypatch.setattr(app.equipment_callbacks, "route", route)
+    update = SimpleNamespace(
+        callback_query=query, effective_user=SimpleNamespace(id=4242),
+        effective_chat=SimpleNamespace(id=111),
+    )
+    context = SimpleNamespace(user_data={}, bot=SimpleNamespace(send_message=AsyncMock()))
+
+    await app.callback_handler(update, context)
+
+    query.answer.assert_awaited_once()
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    assert "دوباره تلاش کنید" in query.answer.await_args.args[0]
