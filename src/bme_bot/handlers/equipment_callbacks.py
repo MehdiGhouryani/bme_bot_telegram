@@ -12,7 +12,7 @@ from telegram.ext import ContextTypes
 
 from ..db import equipment_repository, feature_usage_repository
 from ..keyboards import menu_builder
-from ..utils import messages
+from ..utils import error_reporting, messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
 from ..utils.equipment_content import prepare_equipment_text
@@ -72,6 +72,17 @@ async def handle_device_click(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "maintenance button unavailable device=%s error_type=%s; preserving core menu",
                 device, type(maintenance_error).__name__,
             )
+            try:
+                await error_reporting.report_service_issue(
+                    context, type(maintenance_error).__name__,
+                    context_label="equipment.menu.maintenance_button",
+                    failure_feature="equipment", user_id=update.effective_user.id,
+                )
+            except Exception as report_error:
+                logger.warning(
+                    "maintenance degradation report failed type=%s",
+                    type(report_error).__name__,
+                )
         await async_retry(
             lambda: query.edit_message_reply_markup(reply_markup=reply_markup),
             label=f"device_click:{device}",
@@ -111,6 +122,7 @@ async def _notify_delivery_problem(
     *,
     device: str,
     operation: str,
+    user_id: int | None = None,
 ) -> None:
     """Tell the user what is known; never trigger a second content send."""
     if result.status is DeliveryStatus.RATE_LIMITED:
@@ -126,6 +138,18 @@ async def _notify_delivery_problem(
         )
     else:
         text = messages.GENERIC_UNAVAILABLE
+
+    try:
+        await error_reporting.report_service_issue(
+            context, f"{operation}:{result.status.value}:{result.error_type or 'unknown'}",
+            context_label="equipment.content_delivery",
+            failure_feature="equipment", user_id=user_id,
+        )
+    except Exception as report_error:
+        logger.warning(
+            "equipment delivery failure report failed device=%s type=%s",
+            device, type(report_error).__name__,
+        )
 
     notice = await call_telegram_once(
         lambda: context.bot.send_message(chat_id=chat_id, text=text),
@@ -255,6 +279,7 @@ async def _show_text_action(
     action: str,
     *,
     use_rich: bool = True,
+    user_id: int | None = None,
 ) -> None:
     """Use one normalized content contract for every equipment text action."""
     prepared = prepare_equipment_text(device_info)
@@ -262,7 +287,7 @@ async def _show_text_action(
         await _notify_delivery_problem(
             context, chat_id,
             DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyContent"),
-            device=device, operation=action,
+            device=device, operation=action, user_id=user_id,
         )
         return
 
@@ -275,7 +300,7 @@ async def _show_text_action(
             return
         if rich_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
-                context, chat_id, rich_result, device=device, operation=action,
+                context, chat_id, rich_result, device=device, operation=action, user_id=user_id,
             )
             return
 
@@ -381,7 +406,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             # send_photo می‌زد و کاربر «سرویس موقتاً در دسترس نیست» می‌دید.
             await _show_text_action(
                 query, context, chat_id, device_info, reply_markup, device, action,
-                use_rich=True,
+                use_rich=True, user_id=update.effective_user.id,
             )
             return
 
@@ -399,7 +424,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                 )
             else:
                 await _notify_delivery_problem(
-                    context, chat_id, photo_result, device=device, operation="definition_photo",
+                    context, chat_id, photo_result, device=device, operation="definition_photo", user_id=update.effective_user.id,
                 )
             return
 
