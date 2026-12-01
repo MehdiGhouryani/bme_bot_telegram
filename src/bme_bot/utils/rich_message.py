@@ -9,6 +9,8 @@
 import logging
 
 from .telegram_delivery import (
+    DeliveryOutcomeUnknown,
+    DeliveryRateLimited,
     DeliveryResult,
     DeliveryStatus,
     call_telegram_once,
