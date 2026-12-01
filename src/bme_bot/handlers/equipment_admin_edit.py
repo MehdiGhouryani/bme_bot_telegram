@@ -22,6 +22,7 @@
 # دستگاه/اکشن جزئیات پردازش می‌کند و دکمه‌ی ✏️ عملاً کار نمی‌کند.
 
 import logging
+import uuid
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -36,7 +37,8 @@ from telegram.ext import (
     filters,
 )
 
-from ..db import admin_actions_repository, equipment_repository
+from ..db import equipment_repository
+from ..db.equipment_operation_ledger import flush_pending_admin_audits
 from ..keyboards import menu_builder, reply_keyboards
 from ..utils.admin import is_admin
 from ..utils.entities_to_markdown import FLAVOR_LEGACY, FLAVOR_RICH, entities_to_markdown
@@ -226,53 +228,83 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("برای ذخیره‌ی همین متن تایید کنید:", reply_markup=confirm_markup)
 
     edit_state["pending_text"] = new_text
+    update_id = getattr(update, "update_id", None)
+    if update_id is not None:
+        edit_state["operation_id"] = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"equipment-text-edit:{update_id}:{update.effective_user.id}",
+        ).hex
+    else:
+        edit_state["operation_id"] = uuid.uuid4().hex
     return AWAITING_CONFIRMATION
 
 
 async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """دکمه‌ی «✅ تایید و جایگزینی» — تنها جایی که واقعاً به دیتابیس
-    می‌نویسه."""
+    """دکمه‌ی تایید — تغییر و ثبت Audit با یک operation_id پایدار و قابل replay."""
     query = update.callback_query
     edit_state = context.user_data.get("equipment_edit")
     if not edit_state or "pending_text" not in edit_state:
-        # مثلاً کانورسیشن قبلاً timeout/cancel شده ولی دکمه‌ی قدیمی هنوز
-        # رو صفحه‌ست — محافظ دفاعی، نباید عملاً پیش بیاید.
         await query.answer("این تاییدیه دیگه معتبر نیست — از روی ✏️ دوباره شروع کنید.", show_alert=True)
         return ConversationHandler.END
 
     await query.answer()
     device, action, line = edit_state["device"], edit_state["action"], edit_state["line"]
     new_text = edit_state["pending_text"]
+    operation_id = edit_state.setdefault("operation_id", uuid.uuid4().hex)
 
-    await equipment_repository.update_action_text(device, action, new_text)
-    await admin_actions_repository.log_action(
-        update.effective_user.id, "edit_equipment_field", target=f"{device}:{action}",
-    )
+    try:
+        # The equipment mutation and its audit-outbox entry commit together.
+        # Repeated confirm callbacks with this same ID do not apply the update twice.
+        applied = await equipment_repository.update_action_text(
+            device, action, new_text,
+            operation_id=operation_id,
+            admin_id=update.effective_user.id,
+        )
+        audit_result = await flush_pending_admin_audits()
+    except Exception as e:
+        logger.exception(
+            "equipment edit could not be committed device=%s action=%s operation_id=%s",
+            device, action, operation_id,
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=query.message.chat_id,
+                text="❌ ذخیره تأیید نشد. اطلاعات ویرایش هنوز نگه داشته شده؛ دوباره دکمه تأیید را بزنید.",
+            )
+        except Exception as notice_error:
+            logger.warning("equipment edit failure notice failed type=%s", type(notice_error).__name__)
+        return AWAITING_CONFIRMATION
+
     context.user_data.pop("equipment_edit", None)
+    if audit_result["pending"]:
+        confirmation = "✅ ذخیره شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند و بعداً دوباره تلاش می‌شود."
+    elif applied:
+        confirmation = "✅ ذخیره شد."
+    else:
+        confirmation = "✅ این تغییر قبلاً ذخیره شده بود؛ از ایجاد عملیات تکراری جلوگیری شد."
 
-    await query.edit_message_text("✅ ذخیره شد.")
+    try:
+        await query.edit_message_text(confirmation)
+    except Exception as e:
+        logger.warning("equipment edit confirmation message failed type=%s", type(e).__name__)
+        try:
+            await context.bot.send_message(chat_id=query.message.chat_id, text=confirmation)
+        except Exception as notice_error:
+            logger.warning("equipment edit confirmation fallback failed type=%s", type(notice_error).__name__)
 
-    # تلاش برای زنده‌کردن همان پیامی که ادمین رویش ✏️ زده بود — اگر شکست
-    # بخورد (پیام خیلی قدیمی/حذف‌شده/۴۸ ساعت گذشته و تلگرام دیگر اجازه‌ی ویرایش
-    # نمی‌دهد)، اهمیتی ندارد: پیام تاییدیه‌ی بالا already ارسال شده، ادمین
-    # می‌داند ذخیره موفق بوده، فقط منظره‌ی صفحه‌ی قبلی به‌روز نمی‌شود.
+    # تلاش برای زنده‌کردن همان پیامی که ادمین رویش ✏️ زده بود. این بخش
+    # صرفاً refresh رابط کاربری است و هرگز نتیجه‌ی ذخیره‌ی دیتابیس را تغییر نمی‌دهد.
     try:
         reply_markup = equipment_callbacks.with_admin_edit_button(
             menu_builder.get_device_detail_markup(device, line, hide_definition_row=(action == "definition")),
             device, action, update.effective_user.id,
         )
         if action == "definition":
-            # editMessageCaption پارامتر rich_message نگرفته (فقط
-            # editMessageText) — کپشن عکس همیشه با Markdown قدیمی می‌مونه.
             await context.bot.edit_message_caption(
                 chat_id=edit_state["chat_id"], message_id=edit_state["message_id"],
                 caption=new_text, reply_markup=reply_markup,
             )
         else:
-            # اول Rich (تیتر/بولد واقعی، در جای همون پیام — رجوع به یادداشت
-            # rich_message.edit_rich_message برای این‌که چرا این دیگه نیاز
-            # به حذف+ارسال دوباره نداره)؛ اگه شکست خورد، fallback به ادیت
-            # ساده‌ی قدیمی (بدون تیتر بزرگ، ولی حداقل به‌روز می‌شه).
             refreshed = await edit_rich_message(
                 context.bot, edit_state["chat_id"], edit_state["message_id"], new_text,
                 reply_markup=reply_markup,
@@ -283,7 +315,7 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
                     text=new_text, reply_markup=reply_markup,
                 )
     except Exception as e:
-        logger.warning(f"Could not refresh original message after equipment edit: {e}")
+        logger.warning("Could not refresh original message after equipment edit: %s", e)
 
     return ConversationHandler.END
 
