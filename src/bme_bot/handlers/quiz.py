@@ -62,7 +62,8 @@ _SUPPORTED_EXTENSIONS = frozenset({"docx", "txt"})
 _QUESTION_COUNT_PROMPT = "چند تا سوال می‌خوای؟ 🔢\nبرای لغو، /cancel را بفرستید."
 _PROMPT_FOR_TEXT_MESSAGE = (
     "لطفاً متن درسی‌ای که می‌خواید ازش کوییز بسازم رو بفرستید،\n"
-    "یا یه فایل Word (.docx) یا متنی (.txt) آپلود کنید 🧠"
+    "یا یه فایل Word (.docx) یا متنی (.txt) آپلود کنید 🧠\n"
+    "برای لغو، /cancel را بفرستید."
 )
 _PROCESSING_MESSAGE = "⏳ در حال طراحی کوییز..."
 _GENERIC_ERROR_MESSAGE = "متاسفانه در ساخت کوییز مشکلی پیش اومد. لطفاً دوباره امتحان کنید."
