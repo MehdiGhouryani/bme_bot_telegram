@@ -185,6 +185,12 @@ WIT_AI_TOKEN = os.getenv("WIT_AI_TOKEN")
 # ترتیب لایه‌های زنجیره‌ی STT. نام‌ها باید دقیقاً یکی از کلیدهای شناخته‌شده‌ی
 # stt_service._PROVIDER_FUNCS باشند. قابل بازنویسی/تغییر ترتیب از .env
 # بدون لمس کد (همان الگوی OCR_PROVIDER_ORDER).
+# سقف زمان کل زنجیره STT (تمام providerها، شامل تبدیل و poll).
+STT_CHAIN_TIMEOUT_SECONDS = max(
+    1,
+    int(os.getenv("STT_CHAIN_TIMEOUT_SECONDS", "240")),
+)
+
 STT_PROVIDER_ORDER = [
     p.strip()
     for p in os.getenv(

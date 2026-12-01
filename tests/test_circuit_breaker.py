@@ -67,3 +67,19 @@ def test_call_with_breaker():
         asyncio.run(call_with_breaker(b, boom))
     with pytest.raises(RuntimeError):
         asyncio.run(call_with_breaker(b, ok))
+
+
+
+def test_cancelled_half_open_probe_releases_probe_slot():
+    b, clock = make(threshold=1)
+    b.record_failure()
+    clock.t = 61
+
+    async def cancelled():
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(call_with_breaker(b, cancelled))
+
+    assert b.state == "half-open"
+    assert b.allow() is True

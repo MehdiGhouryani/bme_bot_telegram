@@ -8,6 +8,7 @@
 # monkeypatch مستقیم روی همان توابع کمکی تست می‌شوند، نه با اجرای واقعی
 # ffmpeg/شبکه.
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -149,6 +150,24 @@ async def test_stt_circuit_breaker_skips_provider_after_repeated_failures(monkey
     assert "circuit open" in str(exc_info.value.__cause__)
 
     assert calls == 3
+
+
+@pytest.mark.asyncio
+async def test_transcribe_enforces_total_chain_deadline(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["groq"])
+    monkeypatch.setattr(config, "STT_CHAIN_TIMEOUT_SECONDS", 0.01)
+
+    async def slow_provider(_audio_bytes, _filename):
+        await asyncio.sleep(1)
+        return "این پاسخ نباید برگردد"
+
+    monkeypatch.setitem(stt_service._PROVIDER_FUNCS, "groq", slow_provider)
+
+    with pytest.raises(stt_service.SttProviderError, match="مهلت زمانی") as exc_info:
+        await stt_service.transcribe(b"fake-audio")
+
+    assert isinstance(exc_info.value.__cause__, TimeoutError)
 
 
 @pytest.mark.asyncio

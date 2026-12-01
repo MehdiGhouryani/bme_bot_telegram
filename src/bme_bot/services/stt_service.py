@@ -446,7 +446,7 @@ _PROVIDER_FUNCS = {
 }
 
 
-async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResult:
+async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResult:
     """اولین متن غیرخالی از زنجیره را برمی‌گرداند.
 
     filename: نام/پسوند واقعی فایل (پیش‌فرض voice.ogg برای ویس‌نوت تلگرام،
@@ -501,6 +501,23 @@ async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResu
         raise SttProviderError("سرویس تبدیل ویس به متن با خطا مواجه شد؛ نتیجه نامعتبر است.") from last_error
 
     return SttResult(text="", provider=None)
+
+
+
+async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResult:
+    """Run the entire STT provider chain under one deadline, including retries and polling."""
+    try:
+        async with asyncio.timeout(config.STT_CHAIN_TIMEOUT_SECONDS):
+            return await _transcribe_from_providers(audio_bytes, filename)
+    except TimeoutError as exc:
+        logger.warning(
+            "STT provider chain exceeded total timeout of %ss",
+            config.STT_CHAIN_TIMEOUT_SECONDS,
+        )
+        raise SttProviderError(
+            f"مهلت زمانی {config.STT_CHAIN_TIMEOUT_SECONDS} ثانیه‌ای زنجیره تبدیل ویس به متن تمام شد."
+        ) from exc
+
 
 
 def _make_test_wav_bytes() -> bytes:

@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -45,6 +46,10 @@ class CircuitBreaker:
         self._opened_at = None
         self._probing = False
 
+    def release_probe(self) -> None:
+        """Release an abandoned half-open probe without counting cancellation as provider failure."""
+        self._probing = False
+
     def record_failure(self) -> None:
         self._probing = False
         self._failures += 1
@@ -68,6 +73,9 @@ async def call_with_breaker(breaker: CircuitBreaker, fn):
         raise RuntimeError(f"circuit open: {breaker.name}")
     try:
         result = await fn()
+    except asyncio.CancelledError:
+        breaker.release_probe()
+        raise
     except Exception:
         breaker.record_failure()
         raise
