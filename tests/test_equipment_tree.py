@@ -177,3 +177,24 @@ def test_callback_length_rejects_admin_edit_overflow():
     # 40 + ":definition" زیر سقف است، ولی admin_edit_field:... = 68 بایت می‌شود.
     with pytest.raises(ValueError, match="بایت"):
         equipment_tree._validate_callback_lengths(_tree_with_device("d" * 40))
+
+
+
+def test_all_76_menu_devices_round_trip_all_seven_action_callbacks():
+    devices = equipment_tree._load_tree()["device_line"]
+    actions = equipment_tree.get_allowed_actions()
+
+    assert len(devices) == 76
+    assert len(actions) == 7
+
+    checked = 0
+    for device, line in devices.items():
+        for action in actions:
+            callback_data = equipment_tree.encode_device_action(device, action)
+            assert equipment_tree.decode_device_action(callback_data) == (
+                device, action, line,
+            )
+            assert len(callback_data.encode("utf-8")) <= equipment_tree.CALLBACK_MAX_BYTES
+            checked += 1
+
+    assert checked == 532
