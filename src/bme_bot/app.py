@@ -184,7 +184,28 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pass
 
     if data.startswith("maint_view_"):
-        await maintenance_callbacks.route(update, context, data)
+        try:
+            await maintenance_callbacks.route(update, context, data)
+        except Exception as e:
+            logger.exception(
+                "maintenance viewer callback failed type=%s", type(e).__name__,
+            )
+            await error_reporting.report_error(
+                context, e, context_label="callback.maintenance_view",
+                failure_feature="equipment",
+                user_id=update.effective_user.id if update.effective_user else None,
+            )
+            if update.effective_chat:
+                try:
+                    await context.bot.send_message(
+                        chat_id=update.effective_chat.id,
+                        text="بخش تعمیرات و نگهداری موقتاً در دسترس نیست؛ اطلاعات اصلی دستگاه همچنان قابل استفاده است.",
+                    )
+                except Exception as notice_error:
+                    logger.warning(
+                        "maintenance failure notice failed type=%s",
+                        type(notice_error).__name__,
+                    )
         return
 
     if data.startswith("quiz_count:"):
