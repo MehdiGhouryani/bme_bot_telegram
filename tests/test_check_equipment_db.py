@@ -14,6 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT / "tools"))
 
 import check_equipment_db as tool  # noqa: E402
+import compare_equipment_db as compare_tool  # noqa: E402
 
 ACTIONS = {"types", "definition", "structure", "operation",
            "advantages_disadvantages", "safety", "related_technologies"}
@@ -266,7 +267,7 @@ def test_compare_databases_reports_changed_fields_without_raw_text(tmp_path):
         "safety": "ایمنی", "related_technologies": "مشابه", "photo": JPEG,
     }])
 
-    report = tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+    report = compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
 
     assert report["summary"]["changed_value_count"] == 1
     assert report["changed_values"][0]["field"] == "definition"
@@ -287,7 +288,7 @@ def test_compare_databases_finds_missing_devices_and_type_drift(tmp_path):
         {"name": "dev_a", "definition": "تعریف", "types": b"انواع", "photo": "telegram-file-id"},
     ])
 
-    report = tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+    report = compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
 
     assert report["server"]["reachable_devices_missing"] == ["dev_b"]
     changed = {(item["device"], item["field"]) for item in report["changed_values"]}
@@ -303,6 +304,6 @@ def test_compare_databases_does_not_modify_input_databases(tmp_path):
     _make_comparison_db(server, [{"name": "dev_a", "definition": "تعریف", "photo": JPEG}])
     before = server.read_bytes()
 
-    tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+    compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
 
     assert server.read_bytes() == before
