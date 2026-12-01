@@ -7,6 +7,7 @@ import logging
 
 from telegram import InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from ..db import equipment_repository, feature_usage_repository
@@ -160,7 +161,7 @@ async def _send_new_text_message(
                     ),
                     label=f"send_text_markdown:{device}:{action}:{i}",
                 )
-            except Exception as markdown_error:
+            except BadRequest as markdown_error:
                 logger.info(
                     "legacy markdown rejected device=%s action=%s chunk=%s error_type=%s",
                     device, action, i, type(markdown_error).__name__,
