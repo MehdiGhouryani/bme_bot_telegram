@@ -29,6 +29,20 @@ logger = logging.getLogger(__name__)
 ALLOWED_ACTIONS = equipment_tree.get_allowed_actions()
 
 
+class DuplicateEquipmentRowsError(RuntimeError):
+    """Raised when a device key resolves to more than one database row."""
+
+
+async def _fetch_unique_row(cursor, *, device: str):
+    row = await cursor.fetchone()
+    if row is not None and await cursor.fetchone() is not None:
+        logger.error("duplicate equipment rows detected device=%s", device)
+        raise DuplicateEquipmentRowsError(
+            f"multiple information rows exist for equipment device {device!r}"
+        )
+    return row
+
+
 def _normalize_text(value, *, device: str, action: str) -> str | None:
     """SQLite ستون‌های پویا ممکن است برخلاف affinity متن، BLOB/عدد برگردانند.
 
@@ -69,7 +83,7 @@ async def get_definition_with_photo(device: str):
         async with conn.execute(
             "SELECT definition, photo FROM information WHERE name = ?", (device,)
         ) as cursor:
-            row = await cursor.fetchone()
+            row = await _fetch_unique_row(cursor, device=device)
 
     if row is None:
         return None
@@ -91,9 +105,9 @@ async def get_action_text(device: str, action: str):
 
     async with equipment_connection.get_connection() as conn:
         async with conn.execute(
-            f"SELECT {action} FROM information WHERE name = ?", (device,)
+            f"SELECT {action} FROM information WHERE name = ? LIMIT 2", (device,)
         ) as cursor:
-            row = await cursor.fetchone()
+            row = await _fetch_unique_row(cursor, device=device)
             return _normalize_text(row[0], device=device, action=action) if row else None
 
 
@@ -127,15 +141,25 @@ async def update_action_text(device: str, action: str, new_text: str) -> None:
         raise ValueError(f"'{action}' یک اکشن مجاز نیست.")
 
     async with equipment_connection.get_connection() as conn:
-        async with conn.execute("SELECT 1 FROM information WHERE name = ?", (device,)) as cursor:
-            exists = await cursor.fetchone() is not None
+        # Serialize the existence check + write. The production schema is not
+        # guaranteed to have UNIQUE(name), so an ordinary SELECT-then-INSERT
+        # allows two concurrent admins to create duplicate device rows.
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            async with conn.execute(
+                "SELECT 1 FROM information WHERE name = ? LIMIT 2", (device,)
+            ) as cursor:
+                row = await _fetch_unique_row(cursor, device=device)
 
-        if exists:
-            await conn.execute(
-                f"UPDATE information SET {action} = ? WHERE name = ?", (new_text, device)
-            )
-        else:
-            await conn.execute(
-                f"INSERT INTO information (name, {action}) VALUES (?, ?)", (device, new_text)
-            )
-        await conn.commit()
+            if row is not None:
+                await conn.execute(
+                    f"UPDATE information SET {action} = ? WHERE name = ?", (new_text, device)
+                )
+            else:
+                await conn.execute(
+                    f"INSERT INTO information (name, {action}) VALUES (?, ?)", (device, new_text)
+                )
+            await conn.commit()
+        except Exception:
+            await conn.rollback()
+            raise
