@@ -64,6 +64,42 @@ def test_backup_includes_uncheckpointed_wal_data_while_source_connection_open(tm
     assert _restore(path, tmp_path) == 4
 
 
+def test_create_backup_verifies_compressed_round_trip(tmp_path):
+    src = tmp_path / "users.db"
+    _make_db(str(src), rows=4).close()
+
+    path = db_backup.create_backup(str(src), str(tmp_path / "backups"), keep=2)
+
+    digest = db_backup.verify_backup_archive(path)
+    assert len(digest) == 64
+    assert _restore(path, tmp_path) == 4
+
+
+def test_create_backup_does_not_publish_when_archive_verification_fails(tmp_path, monkeypatch):
+    src = tmp_path / "users.db"
+    _make_db(str(src), rows=2).close()
+    dest = tmp_path / "backups"
+    monkeypatch.setattr(db_backup, "verify_backup_archive", lambda _path: "wrong-digest")
+
+    with pytest.raises(RuntimeError, match="round-trip verification"):
+        db_backup.create_backup(str(src), str(dest), keep=2)
+
+    assert not list(dest.glob("users-*.db.gz"))
+    assert not list(dest.glob("*.tmp"))
+    assert not list(dest.glob(".*.tmp.db"))
+
+
+def test_verify_backup_archive_rejects_truncated_gzip(tmp_path):
+    src = tmp_path / "users.db"
+    _make_db(str(src), rows=2).close()
+    path = db_backup.create_backup(str(src), str(tmp_path / "backups"), keep=2)
+    archive = Path(path)
+    archive.write_bytes(archive.read_bytes()[:-8])
+
+    with pytest.raises((OSError, EOFError)):
+        db_backup.verify_backup_archive(path)
+
+
 def test_create_backup_missing_source_raises_and_leaves_no_files(tmp_path):
     dest = tmp_path / "bk"
     with pytest.raises(FileNotFoundError):

@@ -391,9 +391,11 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
 
     await app._post_init(fake_application)
 
-    run_repeating_mock.assert_called_once_with(
-        app._flush_admin_audit_outbox_job,
-        interval=300,
-        first=300,
-        name="equipment_admin_audit_outbox",
-    )
+    calls = {call.kwargs["name"]: call for call in run_repeating_mock.call_args_list}
+    assert calls["equipment_admin_audit_outbox"].args[0] is app._flush_admin_audit_outbox_job
+    assert calls["equipment_admin_audit_outbox"].kwargs["interval"] == 300
+    assert calls["equipment_admin_audit_outbox"].kwargs["first"] == 300
+
+    assert calls["system_health_monitor"].args[0] is app.system_health.run_system_health_check
+    assert calls["system_health_monitor"].kwargs["interval"] == 6 * 60 * 60
+    assert calls["system_health_monitor"].kwargs["first"] == 60
