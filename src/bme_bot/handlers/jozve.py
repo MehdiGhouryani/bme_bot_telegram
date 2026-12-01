@@ -214,7 +214,15 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     # محتوای بزرگ‌تر از سقف مجاز send_rich_message)، فایل .md پایین‌تر در
     # هر حال ارسال می‌شود، چون تنها مسیریه که قبلاً هم بدون قید و شرط کار
     # می‌کرده و نباید به این قابلیت اضافه‌ی جدید وابسته بشه.
-    await send_rich_message(context.bot, chat_id, structured_md)
+    try:
+        # The Markdown document below is the durable fallback/artifact and is
+        # sent regardless. An uncertain Rich preview must not abort that path.
+        await send_rich_message(context.bot, chat_id, structured_md)
+    except Exception as delivery_error:
+        logger.warning(
+            "jozve rich preview not confirmed user=%s error_type=%s",
+            user_id, type(delivery_error).__name__,
+        )
 
     md_bytes = structured_md.encode("utf-8")
     await context.bot.send_document(

@@ -23,10 +23,12 @@ import asyncio
 import datetime
 import glob
 import gzip
+import hashlib
 import logging
 import os
 import shutil
 import sqlite3
+from pathlib import Path
 
 from telegram.ext import ContextTypes
 
@@ -48,9 +50,11 @@ def create_backup(
     now: datetime.datetime | None = None,
     prefix: str = _BACKUP_PREFIX,
 ) -> str:
-    """(sync) از src_path یک بکاپ فشرده در dest_dir می‌سازد، قدیمی‌ها را
-    می‌چرخاند و مسیر فایل نهایی را برمی‌گرداند. روی هر مشکل exception می‌دهد
-    و فایل موقت را پاک می‌کند."""
+    """(sync) snapshot می‌گیرد، SQLite را بررسی و gzip را round-trip verify می‌کند.
+
+    فایل نهایی فقط بعد از موفقیت integrity_check و تطبیق SHA-256 محتوای
+    decompressشده با snapshot اصلی منتشر می‌شود؛ روی خطا فایل موقت پاک می‌شود.
+    """
     if not os.path.isfile(src_path):
         raise FileNotFoundError(f"دیتابیس برای بکاپ پیدا نشد: {src_path}")
 
@@ -79,8 +83,13 @@ def create_backup(
         finally:
             src.close()
 
+        expected_digest = _sha256_file(tmp_db)
         with open(tmp_db, "rb") as f_in, gzip.open(tmp_gz, "wb", compresslevel=6) as f_out:
             shutil.copyfileobj(f_in, f_out)
+
+        actual_digest = verify_backup_archive(tmp_gz)
+        if actual_digest != expected_digest:
+            raise RuntimeError("backup gzip round-trip verification failed: snapshot hash mismatch")
         os.replace(tmp_gz, final_path)
     finally:
         for leftover in (tmp_db, tmp_gz):
@@ -101,6 +110,28 @@ def _rotate(dest_dir: str, keep: int, prefix: str = _BACKUP_PREFIX) -> None:
             os.remove(old)
         except OSError as e:
             logger.warning("could not remove old backup %s: %s", old, e)
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_backup_archive(path: str) -> str:
+    """Read the entire gzip stream (including CRC/footer) and return its payload SHA-256.
+
+    create_backup compares this digest with the already integrity-checked
+    SQLite snapshot before publishing the archive. This is a streaming check:
+    it does not allocate the uncompressed database in memory or on disk.
+    """
+    digest = hashlib.sha256()
+    with gzip.open(path, "rb") as archive:
+        for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _format_size(num_bytes: int) -> str:
@@ -140,7 +171,7 @@ async def run_weekly_backup(context: ContextTypes.DEFAULT_TYPE) -> None:
         logger.warning("backup created but no admin to send it to: %s", path)
         return
 
-    data = await asyncio.to_thread(lambda: open(path, "rb").read())
+    data = await asyncio.to_thread(Path(path).read_bytes)
     caption = (
         "🗄 بکاپ هفتگی users.db\n"
         f"📅 {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}\n"

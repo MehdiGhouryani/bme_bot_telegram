@@ -22,6 +22,14 @@ from bme_bot.handlers import admin  # noqa: E402
 from bme_bot.keyboards import reply_keyboards  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _keep_startup_tests_off_the_real_equipment_outbox(monkeypatch):
+    monkeypatch.setattr(
+        app, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 0, "pending": 0}),
+    )
+
+
 def _all_rendered_button_texts():
     """تمام متن‌هایی که واقعاً در یکی از کیبوردهای ریپلای رندر می‌شوند."""
     texts = set()
@@ -334,3 +342,60 @@ async def test_equipment_callback_unexpected_exception_is_shown_to_user(monkeypa
     query.answer.assert_awaited_once()
     assert query.answer.await_args.kwargs["show_alert"] is True
     assert "دوباره تلاش کنید" in query.answer.await_args.args[0]
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(
+        app, "setup_maintenance_tables",
+        AsyncMock(side_effect=RuntimeError("equipment database unavailable")),
+    )
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    report = AsyncMock()
+    monkeypatch.setattr(app.error_reporting, "report_service_issue", report)
+
+    run_daily_mock = Mock()
+    fake_application = SimpleNamespace(
+        job_queue=SimpleNamespace(run_daily=run_daily_mock),
+        bot=object(),
+    )
+
+    await app._post_init(fake_application)
+
+    app.admin_utils.load_dynamic_admins.assert_awaited_once()
+    report.assert_awaited_once()
+    assert admin.send_daily_summary in [call.args[0] for call in run_daily_mock.call_args_list]
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+
+    run_daily_mock = Mock()
+    run_repeating_mock = Mock()
+    fake_application = SimpleNamespace(
+        job_queue=SimpleNamespace(
+            run_daily=run_daily_mock,
+            run_repeating=run_repeating_mock,
+        )
+    )
+
+    await app._post_init(fake_application)
+
+    calls = {call.kwargs["name"]: call for call in run_repeating_mock.call_args_list}
+    assert calls["equipment_admin_audit_outbox"].args[0] is app._flush_admin_audit_outbox_job
+    assert calls["equipment_admin_audit_outbox"].kwargs["interval"] == 300
+    assert calls["equipment_admin_audit_outbox"].kwargs["first"] == 300
+
+    assert calls["system_health_monitor"].args[0] is app.system_health.run_system_health_check
+    assert calls["system_health_monitor"].kwargs["interval"] == 6 * 60 * 60
+    assert calls["system_health_monitor"].kwargs["first"] == 60

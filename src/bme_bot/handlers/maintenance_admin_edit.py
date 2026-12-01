@@ -36,6 +36,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
@@ -49,7 +50,8 @@ from telegram.ext import (
 )
 
 from .. import maintenance_catalog
-from ..db import admin_actions_repository, maintenance_repository
+from ..db import maintenance_repository
+from ..db.equipment_operation_ledger import flush_pending_admin_audits
 from ..keyboards import menu_builder
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
@@ -78,7 +80,7 @@ def _not_found_alert(query):
 
 
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
-    enabled = await maintenance_repository.is_enabled(device)
+    enabled, status_version = await maintenance_repository.get_enabled_state(device)
     counts = await maintenance_repository.get_item_counts(device)
 
     status_text = "فعال ✅" if enabled else "غیرفعال ❌"
@@ -87,7 +89,7 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
     rows = [[
         InlineKeyboardButton(
             "غیرفعال‌کردن" if enabled else "فعال‌کردن",
-            callback_data=f"maint_admin_toggle:{device}",
+            callback_data=f"maint_admin_set_enabled:{device}:{int(not enabled)}:{status_version}",
         )
     ]]
     for item_key, label in maintenance_catalog.MAINTENANCE_ITEMS:
@@ -153,21 +155,55 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Set the desired state encoded in the menu and reject stale menu versions."""
     query = update.callback_query
-    _, device = query.data.split(":", 1)
-    if not menu_builder.is_device(device):
+    parts = query.data.split(":")
+    if len(parts) != 4 or parts[0] != "maint_admin_set_enabled":
+        # Old toggle buttons carried no expected version and could reverse a
+        # state twice after a double click. Refresh instead of applying them.
+        if len(parts) == 2 and parts[0] == "maint_admin_toggle" and menu_builder.is_device(parts[1]):
+            await query.answer("این دکمه قدیمی است؛ منو را دوباره باز کنید.")
+            text, markup = await _render_device_menu_text(parts[1])
+            await query.edit_message_text(text=text, reply_markup=markup)
+            return MENU
         await _not_found_alert(query)
         return ConversationHandler.END
 
-    currently_enabled = await maintenance_repository.is_enabled(device)
-    await maintenance_repository.set_enabled(device, not currently_enabled)
-    await admin_actions_repository.log_action(
-        update.effective_user.id,
-        "toggle_maintenance",
-        target=f"{device}:{'off' if currently_enabled else 'on'}",
-    )
+    _, device, desired_value, version_value = parts
+    if (
+        not menu_builder.is_device(device)
+        or desired_value not in {"0", "1"}
+        or not version_value.isdigit()
+    ):
+        await _not_found_alert(query)
+        return ConversationHandler.END
 
-    await query.answer("✅ به‌روزرسانی شد.")
+    desired_enabled = desired_value == "1"
+    expected_version = int(version_value)
+    query_id = getattr(query, "id", None)
+    operation_id = (
+        uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-enabled:{query_id}:{update.effective_user.id}").hex
+        if query_id else uuid.uuid4().hex
+    )
+    applied = await maintenance_repository.set_enabled(
+        device, desired_enabled,
+        operation_id=operation_id,
+        admin_id=update.effective_user.id,
+        expected_version=expected_version,
+    )
+    audit_result = await flush_pending_admin_audits()
+    current_enabled, current_version = await maintenance_repository.get_enabled_state(device)
+
+    if audit_result["pending"]:
+        answer = "✅ وضعیت ذخیره شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
+    elif applied:
+        answer = "✅ به‌روزرسانی شد."
+    elif current_version != expected_version:
+        answer = "این منو قدیمی است؛ وضعیت جدید بارگذاری شد."
+    else:
+        answer = "✅ این تغییر قبلاً اعمال شده بود."
+
+    await query.answer(answer)
     text, markup = await _render_device_menu_text(device)
     await query.edit_message_text(text=text, reply_markup=markup)
     return MENU
@@ -215,12 +251,21 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         text=f"در حال افزودن آیتم برای «{device} / {label}».\n\n{_ADD_PROMPTS[content_type]}"
     )
 
+    query_id = getattr(query, "id", None)
+    operation_id = (
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"maintenance-add:{query_id}:{update.effective_user.id}:{device}:{item_key}:{content_type}",
+        ).hex
+        if query_id else uuid.uuid4().hex
+    )
     context.user_data["maint_admin_pending"] = {
         "device": device,
         "item_key": item_key,
         "content_type": content_type,
         "chat_id": query.message.chat_id,
         "message_id": query.message.message_id,
+        "operation_id": operation_id,
     }
     return {"text": AWAITING_TEXT, "photo": AWAITING_PHOTO, "video": AWAITING_VIDEO}[content_type]
 
@@ -234,13 +279,34 @@ async def _save_and_return_to_item_menu(
         return ConversationHandler.END
 
     device, item_key, content_type = pending["device"], pending["item_key"], pending["content_type"]
-    await maintenance_repository.add_item(device, item_key, content_type, text_content, file_id)
-    await admin_actions_repository.log_action(
-        update.effective_user.id, "add_maintenance_item", target=f"{device}:{item_key}:{content_type}",
-    )
-    context.user_data.pop("maint_admin_pending", None)
+    operation_id = pending.setdefault("operation_id", uuid.uuid4().hex)
+    try:
+        applied = await maintenance_repository.add_item(
+            device, item_key, content_type, text_content, file_id,
+            operation_id=operation_id,
+            admin_id=update.effective_user.id,
+        )
+        audit_result = await flush_pending_admin_audits()
+    except Exception as e:
+        logger.exception(
+            "maintenance add could not be committed device=%s item_key=%s operation_id=%s",
+            device, item_key, operation_id,
+        )
+        await update.message.reply_text(
+            "❌ ذخیره انجام نشد. درخواست شما نگه داشته شده؛ یک بار دیگر همان متن/رسانه را ارسال کنید."
+        )
+        return {
+            "text": AWAITING_TEXT, "photo": AWAITING_PHOTO, "video": AWAITING_VIDEO,
+        }[content_type]
 
-    await update.message.reply_text("✅ ذخیره شد.")
+    context.user_data.pop("maint_admin_pending", None)
+    if audit_result["pending"]:
+        confirmation = "✅ ذخیره شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
+    elif applied:
+        confirmation = "✅ ذخیره شد."
+    else:
+        confirmation = "✅ این آیتم قبلاً ذخیره شده بود؛ از درج تکراری جلوگیری شد."
+    await update.message.reply_text(confirmation)
 
     text, markup = await _render_item_menu_text(device, item_key)
     try:
@@ -249,7 +315,10 @@ async def _save_and_return_to_item_menu(
         )
     except Exception as e:
         logger.warning("Could not refresh item menu after add: %s", e)
-        await context.bot.send_message(chat_id=pending["chat_id"], text=text, reply_markup=markup)
+        try:
+            await context.bot.send_message(chat_id=pending["chat_id"], text=text, reply_markup=markup)
+        except Exception as notice_error:
+            logger.warning("maintenance menu refresh fallback failed type=%s", type(notice_error).__name__)
 
     return MENU
 
@@ -327,12 +396,26 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await _not_found_alert(query)
         return ConversationHandler.END
 
-    await maintenance_repository.clear_item(device, item_key)
-    await admin_actions_repository.log_action(
-        update.effective_user.id, "clear_maintenance_item", target=f"{device}:{item_key}",
+    query_id = getattr(query, "id", None)
+    operation_id = (
+        uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-clear:{query_id}:{update.effective_user.id}").hex
+        if query_id else uuid.uuid4().hex
     )
+    applied = await maintenance_repository.clear_item(
+        device, item_key,
+        operation_id=operation_id,
+        admin_id=update.effective_user.id,
+    )
+    audit_result = await flush_pending_admin_audits()
 
-    await query.answer("✅ پاک شد.")
+    if audit_result["pending"]:
+        answer = "✅ پاک‌سازی انجام شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
+    elif applied:
+        answer = "✅ پاک شد."
+    else:
+        answer = "✅ این پاک‌سازی قبلاً انجام شده بود."
+
+    await query.answer(answer)
     text, markup = await _render_item_menu_text(device, item_key)
     await query.edit_message_text(text=text, reply_markup=markup)
     return MENU
@@ -405,6 +488,7 @@ maintenance_admin_conversation = ConversationHandler(
     states={
         MENU: [
             CallbackQueryHandler(start_admin_menu, pattern=r"^maint_admin_open:"),
+            CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
             CallbackQueryHandler(show_item_menu, pattern=r"^maint_admin_item:"),
             CallbackQueryHandler(start_add_item, pattern=r"^maint_admin_add:"),

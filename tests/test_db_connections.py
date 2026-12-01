@@ -74,6 +74,7 @@ async def test_app_and_equipment_connections_point_to_different_configured_paths
     equip_path = tmp_path / "medical_device.db"
     monkeypatch.setattr(config, "USERS_DB_PATH", str(users_path))
     monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(equip_path))
+    equip_path.touch()  # reference DB must already exist; its connection must not create it.
 
     async with app_connection.get_connection() as conn:
         await conn.execute("CREATE TABLE only_in_users (x INTEGER)")
@@ -199,7 +200,9 @@ async def test_users_db_uses_wal_and_equipment_db_does_not(tmp_path, monkeypatch
 
     monkeypatch.setattr(factory, "_wal_enabled_paths", set())
     monkeypatch.setattr(config, "USERS_DB_PATH", str(tmp_path / "u.db"))
-    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(tmp_path / "e.db"))
+    equip_path = tmp_path / "e.db"
+    equip_path.touch()
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(equip_path))
 
     async with app_connection.get_connection() as conn:
         await conn.execute("CREATE TABLE t (x INTEGER)")
@@ -231,3 +234,28 @@ async def test_concurrent_reader_does_not_block_writer_in_wal(tmp_path):
             await writer.execute("INSERT INTO t VALUES (2)")
             await writer.commit()
         await reader.rollback()
+
+
+
+@pytest.mark.asyncio
+async def test_must_exist_connection_does_not_create_missing_database(tmp_path):
+    db_path = tmp_path / "missing-reference.db"
+    getter = make_connection_getter(lambda: str(db_path), must_exist=True)
+
+    with pytest.raises(aiosqlite.OperationalError):
+        async with getter():
+            pass
+
+    assert not db_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_equipment_connection_refuses_to_create_missing_reference_db(tmp_path, monkeypatch):
+    db_path = tmp_path / "medical_device.db"
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
+
+    with pytest.raises(aiosqlite.OperationalError):
+        async with equipment_connection.get_connection():
+            pass
+
+    assert not db_path.exists()

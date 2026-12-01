@@ -147,7 +147,7 @@ async def test_valid_open_shows_disabled_status_and_empty_counts(temp_equipment_
     button_texts = _button_texts(query.edited_reply_markup)
     assert any("خالی" in t for t in button_texts)
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_toggle:xray" in callback_datas
+    assert "maint_admin_set_enabled:xray:1:0" in callback_datas
     assert "maint_admin_item:xray:common_failures" in callback_datas
     assert "maint_admin_exit:xray" in callback_datas
 
@@ -169,18 +169,21 @@ async def test_valid_open_shows_enabled_status_and_item_counts(temp_equipment_db
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_mock):
-    query = FakeQuery("maint_admin_toggle:xray")
+    query = FakeQuery("maint_admin_set_enabled:xray:1:0")
     result = await mae.toggle_enabled(_callback_update(query), _context())
 
     assert result == mae.MENU
     assert await mr.is_enabled("xray") is True
-    _log_action_mock.assert_awaited_once_with(42, "toggle_maintenance", target="xray:on")
+    _log_action_mock.assert_awaited_once()
+    assert _log_action_mock.await_args.args == (42, "set_maintenance_enabled")
+    assert _log_action_mock.await_args.kwargs["target"] == "xray:on"
+    assert _log_action_mock.await_args.kwargs["operation_id"]
 
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_turns_off_when_already_on(temp_equipment_db):
     await mr.set_enabled("xray", True)
-    query = FakeQuery("maint_admin_toggle:xray")
+    query = FakeQuery("maint_admin_set_enabled:xray:0:1")
 
     await mae.toggle_enabled(_callback_update(query), _context())
 
@@ -189,7 +192,7 @@ async def test_toggle_enabled_turns_off_when_already_on(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_rejects_fabricated_device(temp_equipment_db):
-    query = FakeQuery("maint_admin_toggle:not_real")
+    query = FakeQuery("maint_admin_set_enabled:not_real:1:0")
     result = await mae.toggle_enabled(_callback_update(query), _context())
     assert result == ConversationHandler.END
 
@@ -243,10 +246,12 @@ async def test_start_add_item_text_stores_pending_and_moves_to_awaiting_text(tem
     result = await mae.start_add_item(_callback_update(query), context)
 
     assert result == mae.AWAITING_TEXT
-    assert context.user_data["maint_admin_pending"] == {
+    pending = context.user_data["maint_admin_pending"]
+    assert {key: pending[key] for key in ("device", "item_key", "content_type", "chat_id", "message_id")} == {
         "device": "xray", "item_key": "common_failures", "content_type": "text",
         "chat_id": 111, "message_id": 555,
     }
+    assert pending["operation_id"]
     assert "متن این آیتم" in query.edited_text
 
 
@@ -294,7 +299,10 @@ async def test_receive_text_item_saves_and_confirms(temp_equipment_db, _log_acti
     assert result == mae.MENU
     items = await mr.get_items("xray", "common_failures")
     assert items == [("text", "متن جدید آیتم", None)]
-    _log_action_mock.assert_awaited_once_with(42, "add_maintenance_item", target="xray:common_failures:text")
+    _log_action_mock.assert_awaited_once()
+    assert _log_action_mock.await_args.args == (42, "add_maintenance_item")
+    assert _log_action_mock.await_args.kwargs["target"] == "xray:common_failures:text"
+    assert _log_action_mock.await_args.kwargs["operation_id"]
     assert "maint_admin_pending" not in context.user_data
     update.message.reply_text.assert_awaited_once_with("✅ ذخیره شد.")
     assert bot.edited_texts  # صفحه‌ی زیربخش دوباره رفرش شد
@@ -388,7 +396,10 @@ async def test_do_clear_removes_items_and_logs(temp_equipment_db, _log_action_mo
 
     assert result == mae.MENU
     assert await mr.get_items("xray", "common_failures") == []
-    _log_action_mock.assert_awaited_once_with(42, "clear_maintenance_item", target="xray:common_failures")
+    _log_action_mock.assert_awaited_once()
+    assert _log_action_mock.await_args.args == (42, "clear_maintenance_item")
+    assert _log_action_mock.await_args.kwargs["target"] == "xray:common_failures"
+    assert _log_action_mock.await_args.kwargs["operation_id"]
 
 
 @pytest.mark.asyncio
@@ -450,3 +461,19 @@ async def test_handle_timeout_clears_pending_and_notifies():
     assert "maint_admin_pending" not in context.user_data
     assert bot.sent_messages
     assert bot.sent_messages[0][0] == 111
+
+
+
+@pytest.mark.asyncio
+async def test_stale_maintenance_status_button_cannot_overwrite_newer_state(temp_equipment_db):
+    first_query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+    await mae.toggle_enabled(_callback_update(first_query), _context())
+    assert await mr.get_enabled_state("xray") == (True, 1)
+
+    # A separate rapid tap from the old menu carries the same expected
+    # version but a different callback query ID; it must not toggle back.
+    stale_query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+    await mae.toggle_enabled(_callback_update(stale_query), _context())
+
+    assert await mr.get_enabled_state("xray") == (True, 1)
+    assert "قدیمی" in stale_query.answers[0][0]

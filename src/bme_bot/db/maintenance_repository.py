@@ -22,13 +22,13 @@
 # می‌کند و ادمین از نو می‌فرستد.
 #
 # --- display_order ---
-# چون تنها راه حذف، پاک‌کردن کامل زیربخش است (نه حذف تک آیتم)، هیچ‌وقت gap
-# در شماره‌ها ایجاد نمی‌شود؛ پس add_item می‌تواند از COUNT(*) فعلی به‌عنوان
-# display_order بعدی استفاده کند، بدون نیاز به MAX(display_order)+1.
+# چون تنها راه حذف، پاک‌کردن کامل زیربخش است (نه حذف تک آیتم)، بعد از پاک‌کردن
+# کامل order از صفر شروع می‌شود. در افزودن‌های هم‌زمان، BEGIN IMMEDIATE و
+# MAX(display_order)+1 شماره‌ی یکتا و ترتیب پایدار را تضمین می‌کنند.
 
 from __future__ import annotations
 
-from . import equipment_connection
+from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog
 
 
@@ -39,7 +39,9 @@ async def setup_tables() -> None:
     async with equipment_connection.get_connection() as conn:
         await conn.execute('''CREATE TABLE IF NOT EXISTS device_maintenance_status
                           (device_name TEXT PRIMARY KEY,
-                           enabled INTEGER NOT NULL DEFAULT 0)''')
+                           enabled INTEGER NOT NULL DEFAULT 0,
+                           version INTEGER NOT NULL DEFAULT 0)''')
+        await _ensure_status_version_column(conn)
         await conn.execute('''CREATE TABLE IF NOT EXISTS device_maintenance_items
                           (id INTEGER PRIMARY KEY AUTOINCREMENT,
                            device_name TEXT NOT NULL,
@@ -53,27 +55,94 @@ async def setup_tables() -> None:
             "CREATE INDEX IF NOT EXISTS idx_maintenance_items_lookup "
             "ON device_maintenance_items(device_name, item_key)"
         )
+        await equipment_operation_ledger.ensure_operation_ledger(conn)
         await conn.commit()
 
 
-async def is_enabled(device_name: str) -> bool:
+async def _ensure_status_version_column(conn) -> None:
+    async with conn.execute("PRAGMA table_info(device_maintenance_status)") as cursor:
+        columns = {row[1] for row in await cursor.fetchall()}
+    if "version" not in columns:
+        await conn.execute(
+            "ALTER TABLE device_maintenance_status "
+            "ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
+        )
+
+
+async def get_enabled_state(device_name: str) -> tuple[bool, int]:
+    """Return (enabled, version); version invalidates stale admin menus."""
     async with equipment_connection.get_connection() as conn:
+        await _ensure_status_version_column(conn)
         async with conn.execute(
-            "SELECT enabled FROM device_maintenance_status WHERE device_name = ?",
+            "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
             (device_name,),
         ) as cursor:
             row = await cursor.fetchone()
-            return bool(row and row[0])
-
-
-async def set_enabled(device_name: str, enabled: bool) -> None:
-    async with equipment_connection.get_connection() as conn:
-        await conn.execute(
-            "INSERT INTO device_maintenance_status (device_name, enabled) VALUES (?, ?) "
-            "ON CONFLICT(device_name) DO UPDATE SET enabled = excluded.enabled",
-            (device_name, int(enabled)),
-        )
         await conn.commit()
+        return (bool(row[0]), int(row[1])) if row else (False, 0)
+
+
+async def is_enabled(device_name: str) -> bool:
+    enabled, _version = await get_enabled_state(device_name)
+    return enabled
+
+
+async def set_enabled(
+    device_name: str, enabled: bool, *,
+    operation_id: str | None = None, admin_id: int | None = None,
+    expected_version: int | None = None,
+) -> bool:
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            await _ensure_status_version_column(conn)
+            async with conn.execute(
+                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
+                (device_name,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            current_version = int(row[1]) if row else 0
+
+            # A stale menu must not overwrite a newer state. This is separate
+            # from operation-id dedupe because two distinct rapid taps have
+            # different Telegram callback IDs.
+            if expected_version is not None and current_version != expected_version:
+                await conn.commit()
+                return False
+
+            if operation_id is not None:
+                if admin_id is None:
+                    raise ValueError("admin_id is required when operation_id is provided")
+                is_new_operation = await equipment_operation_ledger.register_operation(
+                    conn,
+                    operation_id=operation_id,
+                    operation_type="set_maintenance_enabled",
+                    target=device_name,
+                    payload={
+                        "device": device_name,
+                        "enabled": bool(enabled),
+                        "expected_version": expected_version,
+                    },
+                    admin_id=admin_id,
+                    audit_action="set_maintenance_enabled",
+                    audit_target=f"{device_name}:{'on' if enabled else 'off'}",
+                )
+                if not is_new_operation:
+                    await conn.commit()
+                    return False
+
+            await conn.execute(
+                "INSERT INTO device_maintenance_status (device_name, enabled, version) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(device_name) DO UPDATE SET "
+                "enabled = excluded.enabled, version = excluded.version",
+                (device_name, int(enabled), current_version + 1),
+            )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
 
 
 async def get_item_counts(device_name: str) -> dict:
@@ -121,7 +190,8 @@ async def get_items(device_name: str, item_key: str) -> list:
 
 async def add_item(
     device_name: str, item_key: str, content_type: str, text_content: str | None, file_id: str | None,
-) -> None:
+    *, operation_id: str | None = None, admin_id: int | None = None,
+) -> bool:
     """یک آیتم جدید به انتهای زیربخش اضافه می‌کند. item_key باید از قبل در
     maintenance_catalog.ITEM_KEYS معتبر شده باشد (فراخواننده مسئول است —
     همان الگوی equipment_repository.update_action_text که allow-list را قبل
@@ -130,28 +200,84 @@ async def add_item(
     بند ۳.۱ اصلاً مصداق ندارد؛ اعتبارسنجی صرفاً برای رد callback_data
     دستکاری‌شده لازم است، نه امنیت کوئری)."""
     async with equipment_connection.get_connection() as conn:
-        async with conn.execute(
-            "SELECT COUNT(*) FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
-            (device_name, item_key),
-        ) as cursor:
-            row = await cursor.fetchone()
-            next_order = row[0] if row else 0
+        # Serialize order allocation + insert. COUNT(*) outside a write
+        # transaction can assign the same display_order to concurrent admins.
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            if operation_id is not None:
+                if admin_id is None:
+                    raise ValueError("admin_id is required when operation_id is provided")
+                is_new_operation = await equipment_operation_ledger.register_operation(
+                    conn,
+                    operation_id=operation_id,
+                    operation_type="add_maintenance_item",
+                    target=f"{device_name}:{item_key}",
+                    payload={
+                        "device": device_name, "item_key": item_key,
+                        "content_type": content_type, "text_content": text_content,
+                        "file_id": file_id,
+                    },
+                    admin_id=admin_id,
+                    audit_action="add_maintenance_item",
+                    audit_target=f"{device_name}:{item_key}:{content_type}",
+                )
+                if not is_new_operation:
+                    await conn.commit()
+                    return False
 
-        await conn.execute(
-            "INSERT INTO device_maintenance_items "
-            "(device_name, item_key, content_type, text_content, file_id, display_order) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (device_name, item_key, content_type, text_content, file_id, next_order),
-        )
-        await conn.commit()
+            async with conn.execute(
+                "SELECT COALESCE(MAX(display_order), -1) + 1 "
+                "FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                row = await cursor.fetchone()
+                next_order = row[0] if row else 0
+
+            await conn.execute(
+                "INSERT INTO device_maintenance_items "
+                "(device_name, item_key, content_type, text_content, file_id, display_order) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (device_name, item_key, content_type, text_content, file_id, next_order),
+            )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
 
 
-async def clear_item(device_name: str, item_key: str) -> None:
+async def clear_item(
+    device_name: str, item_key: str, *,
+    operation_id: str | None = None, admin_id: int | None = None,
+) -> bool:
     """همه‌ی آیتم‌های یک زیربخش را یکجا پاک می‌کند (تصمیم شما: نسخه‌ی ساده،
     نه حذف تک‌تک)."""
     async with equipment_connection.get_connection() as conn:
-        await conn.execute(
-            "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
-            (device_name, item_key),
-        )
-        await conn.commit()
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            if operation_id is not None:
+                if admin_id is None:
+                    raise ValueError("admin_id is required when operation_id is provided")
+                is_new_operation = await equipment_operation_ledger.register_operation(
+                    conn,
+                    operation_id=operation_id,
+                    operation_type="clear_maintenance_item",
+                    target=f"{device_name}:{item_key}",
+                    payload={"device": device_name, "item_key": item_key},
+                    admin_id=admin_id,
+                    audit_action="clear_maintenance_item",
+                    audit_target=f"{device_name}:{item_key}",
+                )
+                if not is_new_operation:
+                    await conn.commit()
+                    return False
+
+            await conn.execute(
+                "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise

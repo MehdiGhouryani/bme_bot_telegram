@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import BadRequest, NetworkError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -221,3 +222,53 @@ async def test_view_item_sends_trailing_back_button(temp_equipment_db):
     last_message = bot.sent_messages[-1]
     assert last_message[0] == 111
     assert _flatten(last_message[2]) == ["xray"]
+
+
+
+@pytest.mark.asyncio
+async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_partial_result(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "photo", None, "bad-file-id")
+    await mr.add_item("xray", "common_failures", "video", "ویدیوی بعدی", "video-ok")
+
+    class _PartiallyFailingBot(FakeBot):
+        async def send_photo(self, chat_id, photo, caption=None):
+            raise BadRequest("wrong file identifier")
+    bot = _PartiallyFailingBot()
+    query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert bot.sent_videos == [(111, "video-ok", "ویدیوی بعدی")]
+    assert any("1 مورد از 2 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
+    assert any(_flatten(markup) == ["xray"] for _, _, markup in bot.sent_messages if markup)
+
+
+@pytest.mark.asyncio
+async def test_long_maintenance_caption_is_sent_as_follow_up_text(temp_equipment_db):
+    long_caption = "😀" * 600
+    await mr.add_item("xray", "common_failures", "photo", long_caption, "photo-ok")
+    bot = FakeBot()
+    query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert bot.sent_photos == [(111, "photo-ok", None)]
+    assert long_caption[:100] in bot.sent_messages[0][1]
+
+
+
+@pytest.mark.asyncio
+async def test_unknown_maintenance_menu_edit_does_not_send_duplicate_menu(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن", None)
+
+    class _UnknownEditQuery(FakeQuery):
+        async def edit_message_text(self, text, reply_markup=None):
+            raise NetworkError("read timed out after Telegram may have applied the edit")
+
+    bot = FakeBot()
+    query = _UnknownEditQuery("maint_view_open:xray", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert query.answers == [(None, False)]
+    assert bot.sent_messages == []

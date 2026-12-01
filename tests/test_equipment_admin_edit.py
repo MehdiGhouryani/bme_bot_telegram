@@ -435,7 +435,10 @@ async def test_confirm_edit_saves_logs_and_refreshes_original_message(temp_equip
     assert result == ConversationHandler.END
     stored = await equipment_repository.get_action_text("xray", "structure")
     assert stored == "ساختار تازه و به‌روز"
-    log_action_mock.assert_awaited_once_with(42, "edit_equipment_field", target="xray:structure")
+    log_action_mock.assert_awaited_once()
+    assert log_action_mock.await_args.args == (42, "edit_equipment_field")
+    assert log_action_mock.await_args.kwargs["target"] == "xray:structure"
+    assert log_action_mock.await_args.kwargs["operation_id"]
     assert "equipment_edit" not in context.user_data
     assert query.answers == [(None, False)]
     assert query.edited_texts == ["✅ ذخیره شد."]

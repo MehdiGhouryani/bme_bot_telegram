@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import OrderedDict
 import traceback
 
 from telegram.constants import ParseMode
@@ -17,7 +18,8 @@ from ..db import error_log_repository, feature_usage_repository
 logger = logging.getLogger(__name__)
 
 _ALERT_THROTTLE_SECONDS = 600
-_last_alert_at: dict[str, float] = {}
+_ALERT_CACHE_MAX_ENTRIES = 512
+_last_alert_at: OrderedDict[str, float] = OrderedDict()
 
 # برای escape کردن کاراکترهای خاص Markdown (legacy، نه MarkdownV2) قبل از
 # قرار گرفتن تو یه پیام که parse_mode=MARKDOWN داره — چون context_label و
@@ -34,11 +36,24 @@ def _escape_markdown(text: str) -> str:
 
 
 def _should_send_alert(key: str) -> bool:
+    """Throttle notifications without retaining unbounded user/error-derived keys."""
     now = time.monotonic()
+    expired = [
+        cached_key for cached_key, sent_at in _last_alert_at.items()
+        if now - sent_at >= _ALERT_THROTTLE_SECONDS
+    ]
+    for cached_key in expired:
+        _last_alert_at.pop(cached_key, None)
+
     last = _last_alert_at.get(key)
     if last is not None and (now - last) < _ALERT_THROTTLE_SECONDS:
+        _last_alert_at.move_to_end(key)
         return False
+
     _last_alert_at[key] = now
+    _last_alert_at.move_to_end(key)
+    while len(_last_alert_at) > _ALERT_CACHE_MAX_ENTRIES:
+        _last_alert_at.popitem(last=False)
     return True
 
 

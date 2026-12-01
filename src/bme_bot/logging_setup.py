@@ -45,8 +45,9 @@ from logging.handlers import RotatingFileHandler
 
 from . import config
 from .utils.telegram_error_handler import TelegramAdminErrorHandler
+from .utils.log_context import CorrelationIdFilter
 
-_LOG_FORMAT = "%(asctime)s|%(levelname).1s|%(name)s|%(message)s"
+_LOG_FORMAT = "%(asctime)s|%(levelname).1s|%(correlation_id)s|%(name)s|%(message)s"
 _DATE_FORMAT = "%m-%d %H:%M:%S"
 
 _MAX_BYTES_PER_FILE = 5 * 1024 * 1024  # سقف قطعی ۵MB - بدون تاریخچه
@@ -92,6 +93,9 @@ def configure_logging() -> None:
 
     telegram_handler = TelegramAdminErrorHandler()
     telegram_handler.setFormatter(formatter)
+
+    for handler in (file_handler, console_handler, telegram_handler):
+        handler.addFilter(CorrelationIdFilter())
 
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)

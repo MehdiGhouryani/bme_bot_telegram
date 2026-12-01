@@ -5,6 +5,7 @@
 # دستی نوشته‌شده (نه فراخوانی setup_tables) — همان قرارداد تست‌های موجود
 # این پروژه برای جدول‌های medical_device.db.
 
+import asyncio
 import sqlite3
 import sys
 from pathlib import Path
@@ -52,6 +53,7 @@ def temp_equipment_db(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_setup_tables_is_idempotent(tmp_path, monkeypatch):
     db_path = tmp_path / "fresh.db"
+    db_path.touch()  # Reference equipment DB must exist before maintenance schema setup.
     monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
 
     await mr.setup_tables()
@@ -217,3 +219,22 @@ async def test_add_item_after_clear_restarts_display_order_cleanly(temp_equipmen
 
     items = await mr.get_items("xray", "common_failures")
     assert items == [("text", "جدید", None)]
+
+
+
+@pytest.mark.asyncio
+async def test_concurrent_add_item_allocates_distinct_display_order(temp_equipment_db):
+    await asyncio.gather(
+        mr.add_item("xray", "common_failures", "text", "اول", None),
+        mr.add_item("xray", "common_failures", "text", "دوم", None),
+    )
+
+    async with mr.equipment_connection.get_connection() as conn:
+        async with conn.execute(
+            "SELECT display_order FROM device_maintenance_items "
+            "WHERE device_name = ? AND item_key = ? ORDER BY display_order",
+            ("xray", "common_failures"),
+        ) as cursor:
+            orders = [row[0] async for row in cursor]
+
+    assert orders == [0, 1]

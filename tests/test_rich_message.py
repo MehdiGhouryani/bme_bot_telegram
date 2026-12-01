@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
-from telegram.error import BadRequest, NetworkError
+from telegram.error import BadRequest, NetworkError, RetryAfter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -52,13 +52,13 @@ async def test_send_rich_message_returns_false_on_telegram_error_not_raises():
 
 
 @pytest.mark.asyncio
-async def test_send_rich_message_retries_transient_network_error_then_succeeds():
-    bot = FakeBot(side_effect=[NetworkError("timeout"), None])
+async def test_send_rich_message_does_not_retry_ambiguous_network_error():
+    bot = FakeBot(side_effect=NetworkError("timeout"))
 
-    result = await rich_message.send_rich_message(bot, 123, "متن")
+    with pytest.raises(rich_message.DeliveryOutcomeUnknown):
+        await rich_message.send_rich_message(bot, 123, "متن")
 
-    assert result is True
-    assert bot.do_api_request.await_count == 2
+    assert bot.do_api_request.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -112,7 +112,7 @@ async def test_edit_rich_message_omits_reply_markup_when_not_given():
 
 @pytest.mark.asyncio
 async def test_edit_rich_message_returns_false_on_telegram_error_not_raises():
-    bot = FakeBot(side_effect=BadRequest("message is not modified or too old to edit"))
+    bot = FakeBot(side_effect=BadRequest("message is too old to edit"))
 
     result = await rich_message.edit_rich_message(bot, 123, 555, "متن")
 
@@ -120,13 +120,13 @@ async def test_edit_rich_message_returns_false_on_telegram_error_not_raises():
 
 
 @pytest.mark.asyncio
-async def test_edit_rich_message_retries_transient_network_error_then_succeeds():
-    bot = FakeBot(side_effect=[NetworkError("timeout"), None])
+async def test_edit_rich_message_does_not_retry_ambiguous_network_error():
+    bot = FakeBot(side_effect=NetworkError("timeout"))
 
-    result = await rich_message.edit_rich_message(bot, 123, 555, "متن")
+    with pytest.raises(rich_message.DeliveryOutcomeUnknown):
+        await rich_message.edit_rich_message(bot, 123, 555, "متن")
 
-    assert result is True
-    assert bot.do_api_request.await_count == 2
+    assert bot.do_api_request.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -150,3 +150,38 @@ async def test_edit_rich_message_returns_false_when_bot_lacks_do_api_request():
     result = await rich_message.edit_rich_message(MinimalBot(), 123, 555, "متن")
 
     assert result is False
+
+
+
+@pytest.mark.asyncio
+async def test_send_rich_message_result_exposes_rate_limit_without_retry():
+    bot = FakeBot(side_effect=RetryAfter(17))
+
+    result = await rich_message.send_rich_message_result(bot, 123, "متن")
+
+    assert result.status is rich_message.DeliveryStatus.RATE_LIMITED
+    assert result.retry_after == 17
+    assert bot.do_api_request.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_send_rich_message_result_reports_unknown_network_outcome():
+    bot = FakeBot(side_effect=NetworkError("read timed out"))
+
+    result = await rich_message.send_rich_message_result(bot, 123, "متن")
+
+    assert result.status is rich_message.DeliveryStatus.UNKNOWN
+    assert result.error_type == "NetworkError"
+    assert bot.do_api_request.await_count == 1
+
+
+
+@pytest.mark.asyncio
+async def test_edit_rich_message_treats_message_not_modified_as_success():
+    bot = FakeBot(side_effect=BadRequest("Message is not modified"))
+
+    result = await rich_message.edit_rich_message_result(bot, 123, 555, "متن")
+
+    assert result.status is rich_message.DeliveryStatus.SENT
+    assert result.error_type == "MessageNotModified"
+    assert bot.do_api_request.await_count == 1

@@ -20,6 +20,7 @@ from telegram.ext import (
 from . import config, logging_setup
 from .db.app_connection import setup_users_database
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
+from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
     admin,
     ai_assistant,
@@ -40,7 +41,8 @@ from .handlers import (
 )
 from .keyboards import menu_builder, reply_keyboards
 from .utils import admin as admin_utils
-from .utils import db_backup, error_reporting, messages, telegram_error_handler
+from .utils import db_backup, error_reporting, messages, system_health, telegram_error_handler
+from .utils.log_context import with_update_correlation
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +118,7 @@ _BUTTON_HANDLERS = {
 }
 
 
+@with_update_correlation
 @membership.membership_required
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -148,6 +151,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+@with_update_correlation
 @membership.membership_required
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -160,6 +164,17 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
     except Exception as e:
         logger.exception("equipment_callback_unexpected_failure type=%s", type(e).__name__)
+        try:
+            await error_reporting.report_error(
+                context, e, context_label="callback.equipment",
+                failure_feature="equipment",
+                user_id=update.effective_user.id if update.effective_user else None,
+            )
+        except Exception as report_error:
+            logger.warning(
+                "equipment callback error reporting failed type=%s",
+                type(report_error).__name__,
+            )
         try:
             await query.answer(
                 "در باز کردن اطلاعات دستگاه مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
@@ -178,14 +193,38 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
         return
 
+    # The maintenance viewer owns its callback answer (some paths show an
+    # alert, others acknowledge before editing). Route it before the generic
+    # acknowledgement to avoid answering one callback twice.
+    if data.startswith("maint_view_"):
+        try:
+            await maintenance_callbacks.route(update, context, data)
+        except Exception as e:
+            logger.exception(
+                "maintenance viewer callback failed type=%s", type(e).__name__,
+            )
+            await error_reporting.report_error(
+                context, e, context_label="callback.maintenance_view",
+                failure_feature="equipment",
+                user_id=update.effective_user.id if update.effective_user else None,
+            )
+            if update.effective_chat:
+                try:
+                    await context.bot.send_message(
+                        chat_id=update.effective_chat.id,
+                        text="بخش تعمیرات و نگهداری موقتاً در دسترس نیست؛ اطلاعات اصلی دستگاه همچنان قابل استفاده است.",
+                    )
+                except Exception as notice_error:
+                    logger.warning(
+                        "maintenance failure notice failed type=%s",
+                        type(notice_error).__name__,
+                    )
+        return
+
     try:
         await query.answer()
     except Exception:
         pass
-
-    if data.startswith("maint_view_"):
-        await maintenance_callbacks.route(update, context, data)
-        return
 
     if data.startswith("quiz_count:"):
         await quiz.handle_quiz_count_callback(update, context, data)
@@ -248,6 +287,7 @@ async def _describe_update(update: object, error: Exception | None = None) -> st
     return "update:other"
 
 
+@with_update_correlation
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """شبکه ایمنی سراسری: گزارش به ادمین + پیام نرم به کاربر (بدون جزئیات فنی)."""
     error = context.error
@@ -273,9 +313,46 @@ async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYP
         logger.warning("user soft-notice failed: %s", e)
 
 
+async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Periodically recover audit rows left pending by an unavailable users.db."""
+    result = await flush_pending_admin_audits()
+    if result["pending"]:
+        logger.warning(
+            "equipment admin audit outbox remains pending count=%s",
+            result["pending"],
+        )
+
+
 async def _post_init(application: Application):
     await setup_users_database()
-    await setup_maintenance_tables()
+
+    # Equipment maintenance is an optional capability sharing the reference
+    # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
+    # bot features (education, AI, OCR, etc.) from starting.
+    try:
+        await setup_maintenance_tables()
+        audit_replay = await flush_pending_admin_audits()
+        if audit_replay["pending"]:
+            logger.warning(
+                "equipment admin audit outbox still has pending entries count=%s",
+                audit_replay["pending"],
+            )
+    except Exception as maintenance_error:
+        logger.exception(
+            "maintenance schema setup failed; maintenance capability will be unavailable"
+        )
+        try:
+            await error_reporting.report_service_issue(
+                application,
+                type(maintenance_error).__name__,
+                context_label="startup.maintenance_schema",
+                failure_feature="equipment",
+            )
+        except Exception as report_error:
+            logger.warning(
+                "maintenance startup failure report failed type=%s",
+                type(report_error).__name__,
+            )
     # باید بعد از setup_users_database بیاد (جدول admins رو می‌سازه) — کش
     # حافظه‌ای is_admin() رو یه‌بار موقع استارت از دیتابیس پر می‌کنه؛
     # افزودن/حذف بعدی از پنل (utils/admin.add_dynamic_admin/remove_dynamic_admin)
@@ -301,6 +378,23 @@ async def _post_init(application: Application):
             time=_tehran_time(config.EQUIPMENT_BACKUP_HOUR, 0),
             days=(config.EQUIPMENT_BACKUP_WEEKDAY,),
             name="weekly_equipment_backup",
+        )
+
+    # A startup replay alone cannot recover if users.db is temporarily
+    # unavailable during startup. Retry the durable outbox periodically.
+    if hasattr(application.job_queue, "run_repeating"):
+        application.job_queue.run_repeating(
+            _flush_admin_audit_outbox_job,
+            interval=300,
+            first=300,
+            name="equipment_admin_audit_outbox",
+        )
+        # Read-only database/backup/outbox monitoring; first run shortly after startup.
+        application.job_queue.run_repeating(
+            system_health.run_system_health_check,
+            interval=6 * 60 * 60,
+            first=60,
+            name="system_health_monitor",
         )
 
 

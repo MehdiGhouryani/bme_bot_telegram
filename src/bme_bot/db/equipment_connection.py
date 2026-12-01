@@ -14,4 +14,4 @@
 from ._connection_factory import make_connection_getter
 from .. import config
 
-get_connection = make_connection_getter(lambda: config.EQUIPMENT_DB_PATH)
+get_connection = make_connection_getter(lambda: config.EQUIPMENT_DB_PATH, must_exist=True)

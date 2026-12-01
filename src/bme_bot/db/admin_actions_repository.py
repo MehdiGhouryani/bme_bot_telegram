@@ -22,16 +22,31 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
-async def log_action(admin_id: int, action: str, target: str = None):
-    """یک اقدام ادمین را ثبت می‌کند. برخلاف feature_usage.log_usage، این تابع
-    عمداً خطای احتمالی را قورت نمی‌دهد و به فراخواننده اجازه می‌دهد تصمیم
-    بگیرد (برخلاف آمار عمومی، ثبت‌نشدن یک اقدام حساس باید قابل‌توجه باشد)."""
+async def log_action(
+    admin_id: int, action: str, target: str = None, *, operation_id: str | None = None,
+) -> bool:
+    """ثبت Audit با قابلیت dedupe.
+
+    operation_id برای عملیات دارای outbox الزامی نیست، اما وقتی ارائه شود
+    unique index اجازه نمی‌دهد replay پس از crash لاگ تکراری بسازد. اگر
+    operation_id قبلاً ثبت شده باشد False برمی‌گردد؛ عملیات معمول قدیمی بدون
+    شناسه مثل قبل هر بار یک لاگ مستقل می‌سازد.
+    """
     async with app_connection.get_connection() as conn:
-        await conn.execute(
-            "INSERT INTO admin_actions (admin_id, action, target, timestamp) VALUES (?, ?, ?, ?)",
-            (admin_id, action, target, _now_iso()),
-        )
+        if operation_id is None:
+            cursor = await conn.execute(
+                "INSERT INTO admin_actions (admin_id, action, target, timestamp) "
+                "VALUES (?, ?, ?, ?)",
+                (admin_id, action, target, _now_iso()),
+            )
+        else:
+            cursor = await conn.execute(
+                "INSERT OR IGNORE INTO admin_actions "
+                "(admin_id, action, target, timestamp, operation_id) VALUES (?, ?, ?, ?, ?)",
+                (admin_id, action, target, _now_iso(), operation_id),
+            )
         await conn.commit()
+        return cursor.rowcount == 1
 
 
 async def get_recent_actions(limit: int = 20) -> list:

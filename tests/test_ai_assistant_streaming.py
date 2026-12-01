@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 from telegram.constants import ChatType
+from telegram.error import BadRequest
+from telegram.error import BadRequest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -50,11 +52,10 @@ def _fake_update_and_context(chat_type, question_text="سوال تست"):
                 # یه مقدار falsy برگردوندن؛ real Bot API هم دقیقاً همین‌طور
                 # کار می‌کنه: send_rich_message فقط exception رو شکست
                 # می‌شمره، نه مقدار برگشتی do_api_request) تا اون تلاش
-                # بی‌صدا شکست بخوره و پیام نهایی از همون مسیر قدیمی
-                # send_message (که پایین‌تر تست می‌شه) بره؛ پوشش خودِ رفتار
+                # با رد قطعی API به مسیر قدیمی send_message برود؛ پوشش خودِ رفتار
                 # sendRichMessage در test_ai_assistant_rich_message.py است.
                 if endpoint == "sendRichMessage":
-                    raise Exception("این فایل مسیر rich message رو پوشش نمی‌ده")
+                    raise BadRequest("Rich Markdown rejected for this test")
                 return True
 
             self.do_api_request = AsyncMock(side_effect=_do_api_request_side_effect)
@@ -117,7 +118,12 @@ async def test_ask_command_final_message_sent_even_when_streaming_enabled():
 @pytest.mark.asyncio
 async def test_ask_command_final_message_sent_even_when_draft_api_fails():
     update, context, bot = _fake_update_and_context(ChatType.PRIVATE)
-    bot.do_api_request = AsyncMock(side_effect=Exception("TEXTDRAFT_PEER_INVALID"))
+    async def api_side_effect(endpoint, data=None, **kwargs):
+        if endpoint == "sendRichMessage":
+            raise BadRequest("Rich Markdown rejected")
+        raise Exception("TEXTDRAFT_PEER_INVALID")
+
+    bot.do_api_request = AsyncMock(side_effect=api_side_effect)
 
     await ai_assistant.ask_command(update, context)
 

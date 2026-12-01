@@ -295,6 +295,30 @@ def test_compare_databases_finds_missing_devices_and_type_drift(tmp_path):
     assert ("dev_a", "types") in changed
     assert ("dev_a", "photo") in changed
     assert report["server"]["row_count"] == 1
+    assert "server:missing_reachable_devices:1" in report["summary"]["structural_errors"]
+    assert report["summary"]["structural_error_count"] >= 1
+
+
+def test_compare_databases_marks_duplicate_and_invalid_names_as_structural_errors(tmp_path):
+    reference = tmp_path / "reference.db"
+    server = tmp_path / "server.db"
+    _make_comparison_db(reference, [{
+        "name": "dev_a", "definition": "تعریف", "types": "انواع", "photo": JPEG,
+    }])
+    _make_comparison_db(server, [
+        {"name": "dev_a", "definition": "تعریف", "types": "انواع", "photo": JPEG},
+        {"name": "dev_a", "definition": "تعریف دوم", "types": "انواع", "photo": JPEG},
+        {"name": " dev_b", "definition": "تعریف نامعتبر", "types": "انواع", "photo": JPEG},
+    ])
+
+    report = compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+
+    errors = report["summary"]["structural_errors"]
+    assert "server:duplicate_names:1" in errors
+    assert "server:invalid_name_rows:1" in errors
+    assert report["summary"]["structural_error_count"] >= 2
+    assert report["server"]["duplicate_names"] == ["dev_a"]
+    assert report["server"]["invalid_name_rows"] == 1
 
 
 def test_compare_databases_does_not_modify_input_databases(tmp_path):
