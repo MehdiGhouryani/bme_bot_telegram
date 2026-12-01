@@ -40,6 +40,14 @@ jobs:
         env:
           PYTHONPATH: src
         run: python tools/check_equipment_db.py medical_device.db
+      - name: Smoke-test read-only equipment DB comparison
+        env:
+          PYTHONPATH: src
+        run: >-
+          python tools/compare_equipment_db.py medical_device.db
+          --reference medical_device.db
+          --json-output "${RUNNER_TEMP}/equipment-db-self-comparison.json"
+
       - name: Run test suite
         env:
           PYTHONPATH: src
