@@ -20,6 +20,7 @@ from telegram.ext import (
 from . import config, logging_setup
 from .db.app_connection import setup_users_database
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
+from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
     admin,
     ai_assistant,
@@ -316,6 +317,12 @@ async def _post_init(application: Application):
     # bot features (education, AI, OCR, etc.) from starting.
     try:
         await setup_maintenance_tables()
+        audit_replay = await flush_pending_admin_audits()
+        if audit_replay["pending"]:
+            logger.warning(
+                "equipment admin audit outbox still has pending entries count=%s",
+                audit_replay["pending"],
+            )
     except Exception as maintenance_error:
         logger.exception(
             "maintenance schema setup failed; maintenance capability will be unavailable"
