@@ -145,6 +145,20 @@ class _OrderedBot(FakeBot):
         await super().send_message(chat_id, text, parse_mode=parse_mode, reply_markup=reply_markup)
 
 
+class _MarkdownRejectingBot(FakeBot):
+    """ارسال Markdown را رد می‌کند اما متن بدون parse_mode را می‌پذیرد."""
+
+    def __init__(self):
+        super().__init__()
+        self.send_calls = []
+
+    async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+        self.send_calls.append((chat_id, text, parse_mode, reply_markup))
+        if parse_mode is not None:
+            raise RuntimeError("simulated Markdown parse rejection")
+        self.sent_messages.append((chat_id, text))
+
+
 class _RichSendBot(FakeBot):
     """ویرایش Rich و متنی روی عکس شکست می‌خورد؛ sendRichMessage موفق است."""
 
@@ -194,7 +208,9 @@ async def test_photo_message_keeps_old_message_when_new_send_fails(temp_equipmen
 
     assert "delete" not in events
     assert query.deleted is False
-    assert any(text == messages.GENERIC_UNAVAILABLE and alert for text, alert in query.answers)
+    # callback یک‌بار پاسخ عادی گرفته؛ شکست ارسال هم با پیام جداگانه گزارش
+    # می‌شود و نباید دوباره callback alert ارسال شود.
+    assert query.answers == [(None, False)]
 
 
 @pytest.mark.asyncio
@@ -346,12 +362,10 @@ async def test_definition_photo_failure_does_not_delete_old_message(temp_equipme
 
     assert not bot.sent_photos
     assert query.deleted is False, "پیام قبلی نباید حذف شود چون ارسال عکس شکست خورد"
-    # answer() خالی *قبل* از تلاش ارسال عکس زده می‌شه (چون در اون لحظه هنوز
-    # معلوم نیست موفق می‌شه یا نه) — پس نمی‌تونه alert=True باشه. شکست با یه
-    # پیام جداگونه (نه یه answer دوم روی همون callback query) اطلاع داده
-    # می‌شه.
+    # عکس fail شد، اما متن معرفی باید روی همان پیام قابل‌مشاهده بماند.
     assert query.answers == [(None, False)]
-    assert bot.sent_messages == [(111, messages.GENERIC_UNAVAILABLE)]
+    assert query.edited_text == "تعریف اشعه ایکس"
+    assert bot.sent_messages == []
 
 
 # --- ثبت آمار برای پنل ادمین ---
@@ -528,3 +542,23 @@ async def test_admin_sees_edit_button_for_empty_definition(temp_equipment_db, mo
     assert not bot.sent_photos
     assert bot.sent_messages
     assert "هنوز محتوایی نداره" in bot.sent_messages[0][1]
+
+
+@pytest.mark.asyncio
+async def test_invalid_markdown_uses_plain_text_fallback(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET structure = ? WHERE name = 'xray'", ("*ساختار* و متن",))
+    conn.commit()
+    conn.close()
+
+    query = _PhotoQuery("xray:structure:imaging_devices", [])
+    bot = _MarkdownRejectingBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    plain_calls = [c for c in bot.send_calls if c[2] is None]
+    assert plain_calls
+    assert plain_calls[-1][1] == "ساختار و متن"
+    assert query.deleted is True

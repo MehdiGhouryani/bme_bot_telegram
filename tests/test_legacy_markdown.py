@@ -43,6 +43,12 @@ def test_short_text_single_part():
     assert split_legacy("abc") == ["abc"]
 
 
+def test_legacy_to_plain_removes_formatting_and_unescapes_specials():
+    from bme_bot.utils.legacy_markdown import legacy_to_plain
+
+    assert legacy_to_plain("*بولد* و a\\_b") == "بولد و a_b"
+
+
 def test_split_legacy_respects_utf16_limit_for_astral_emoji():
     parts = split_legacy("😀" * 3000)
     assert len(parts) == 2

@@ -63,11 +63,10 @@ def rich_to_legacy(text: str) -> str:
 
 def legacy_to_plain(text: str) -> str:
     """نشانه‌گذاری Markdown قدیمی را تا حد ممکن به متن قابل‌خواندن تبدیل می‌کند."""
-    text = re.sub(r"\\\\([_\x60\[])", r"\1", text)
-    text = re.sub(r"\\*([^*\n]+)\\*", r"\1", text)
-    text = text.replace("\\x60", "")
+    text = re.sub(r"\\([_\x60\[])", r"\1", text)
+    text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
+    text = text.replace("`", "")
     return text
-
 
 def rich_to_plain(text: str) -> str:
     """Rich Markdown را به متن ساده با حفظ تبدیل جدول‌ها/فهرست‌ها تبدیل می‌کند."""
@@ -75,7 +74,30 @@ def rich_to_plain(text: str) -> str:
 
 
 def split_legacy(text: str, limit: int = LEGACY_LIMIT) -> list[str]:
-    """تکه‌تکه‌کردن بدون شکستن surrogate و با رعایت سقف UTF-16 تلگرام."""
+    """تکه‌تکه‌کردن با رعایت UTF-16، ترجیحاً در مرز واژه‌ها و بدون حذف فاصله‌ها."""
     if utf16_len(text) <= limit:
         return [text]
-    return split_into_chunks(text, limit)
+
+    parts: list[str] = []
+    current = ""
+    current_units = 0
+    for token in re.findall(r"\\s+|\\S+", text):
+        token_units = utf16_len(token)
+        if token_units > limit:
+            if current:
+                parts.append(current)
+                current, current_units = "", 0
+            chunks = split_into_chunks(token, limit)
+            parts.extend(chunks[:-1])
+            current = chunks[-1]
+            current_units = utf16_len(current)
+            continue
+        if current_units + token_units > limit:
+            parts.append(current)
+            current, current_units = token, token_units
+        else:
+            current += token
+            current_units += token_units
+    if current:
+        parts.append(current)
+    return parts
