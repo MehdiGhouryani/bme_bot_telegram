@@ -178,11 +178,9 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
         return
 
-    try:
-        await query.answer()
-    except Exception:
-        pass
-
+    # The maintenance viewer owns its callback answer (some paths show an
+    # alert, others acknowledge before editing). Route it before the generic
+    # acknowledgement to avoid answering one callback twice.
     if data.startswith("maint_view_"):
         try:
             await maintenance_callbacks.route(update, context, data)
@@ -207,6 +205,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         type(notice_error).__name__,
                     )
         return
+
+    try:
+        await query.answer()
+    except Exception:
+        pass
 
     if data.startswith("quiz_count:"):
         await quiz.handle_quiz_count_callback(update, context, data)
