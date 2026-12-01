@@ -41,7 +41,8 @@ from .handlers import (
 )
 from .keyboards import menu_builder, reply_keyboards
 from .utils import admin as admin_utils
-from .utils import db_backup, error_reporting, messages, telegram_error_handler
+from .utils import db_backup, error_reporting, messages, system_health, telegram_error_handler
+from .utils.log_context import with_update_correlation
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +118,7 @@ _BUTTON_HANDLERS = {
 }
 
 
+@with_update_correlation
 @membership.membership_required
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -149,6 +151,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+@with_update_correlation
 @membership.membership_required
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -284,6 +287,7 @@ async def _describe_update(update: object, error: Exception | None = None) -> st
     return "update:other"
 
 
+@with_update_correlation
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """شبکه ایمنی سراسری: گزارش به ادمین + پیام نرم به کاربر (بدون جزئیات فنی)."""
     error = context.error
@@ -384,6 +388,13 @@ async def _post_init(application: Application):
             interval=300,
             first=300,
             name="equipment_admin_audit_outbox",
+        )
+        # Read-only database/backup/outbox monitoring; first run shortly after startup.
+        application.job_queue.run_repeating(
+            system_health.run_system_health_check,
+            interval=6 * 60 * 60,
+            first=60,
+            name="system_health_monitor",
         )
 
 
