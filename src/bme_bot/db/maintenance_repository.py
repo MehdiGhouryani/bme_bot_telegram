@@ -39,7 +39,9 @@ async def setup_tables() -> None:
     async with equipment_connection.get_connection() as conn:
         await conn.execute('''CREATE TABLE IF NOT EXISTS device_maintenance_status
                           (device_name TEXT PRIMARY KEY,
-                           enabled INTEGER NOT NULL DEFAULT 0)''')
+                           enabled INTEGER NOT NULL DEFAULT 0,
+                           version INTEGER NOT NULL DEFAULT 0)''')
+        await _ensure_status_version_column(conn)
         await conn.execute('''CREATE TABLE IF NOT EXISTS device_maintenance_items
                           (id INTEGER PRIMARY KEY AUTOINCREMENT,
                            device_name TEXT NOT NULL,
@@ -57,23 +59,57 @@ async def setup_tables() -> None:
         await conn.commit()
 
 
-async def is_enabled(device_name: str) -> bool:
+async def _ensure_status_version_column(conn) -> None:
+    async with conn.execute("PRAGMA table_info(device_maintenance_status)") as cursor:
+        columns = {row[1] for row in await cursor.fetchall()}
+    if "version" not in columns:
+        await conn.execute(
+            "ALTER TABLE device_maintenance_status "
+            "ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
+        )
+
+
+async def get_enabled_state(device_name: str) -> tuple[bool, int]:
+    """Return (enabled, version); version invalidates stale admin menus."""
     async with equipment_connection.get_connection() as conn:
+        await _ensure_status_version_column(conn)
         async with conn.execute(
-            "SELECT enabled FROM device_maintenance_status WHERE device_name = ?",
+            "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
             (device_name,),
         ) as cursor:
             row = await cursor.fetchone()
-            return bool(row and row[0])
+        await conn.commit()
+        return (bool(row[0]), int(row[1])) if row else (False, 0)
+
+
+async def is_enabled(device_name: str) -> bool:
+    enabled, _version = await get_enabled_state(device_name)
+    return enabled
 
 
 async def set_enabled(
     device_name: str, enabled: bool, *,
     operation_id: str | None = None, admin_id: int | None = None,
+    expected_version: int | None = None,
 ) -> bool:
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
+            await _ensure_status_version_column(conn)
+            async with conn.execute(
+                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
+                (device_name,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            current_version = int(row[1]) if row else 0
+
+            # A stale menu must not overwrite a newer state. This is separate
+            # from operation-id dedupe because two distinct rapid taps have
+            # different Telegram callback IDs.
+            if expected_version is not None and current_version != expected_version:
+                await conn.commit()
+                return False
+
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -82,7 +118,11 @@ async def set_enabled(
                     operation_id=operation_id,
                     operation_type="set_maintenance_enabled",
                     target=device_name,
-                    payload={"device": device_name, "enabled": bool(enabled)},
+                    payload={
+                        "device": device_name,
+                        "enabled": bool(enabled),
+                        "expected_version": expected_version,
+                    },
                     admin_id=admin_id,
                     audit_action="set_maintenance_enabled",
                     audit_target=f"{device_name}:{'on' if enabled else 'off'}",
@@ -92,9 +132,11 @@ async def set_enabled(
                     return False
 
             await conn.execute(
-                "INSERT INTO device_maintenance_status (device_name, enabled) VALUES (?, ?) "
-                "ON CONFLICT(device_name) DO UPDATE SET enabled = excluded.enabled",
-                (device_name, int(enabled)),
+                "INSERT INTO device_maintenance_status (device_name, enabled, version) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(device_name) DO UPDATE SET "
+                "enabled = excluded.enabled, version = excluded.version",
+                (device_name, int(enabled), current_version + 1),
             )
             await conn.commit()
             return True
