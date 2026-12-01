@@ -316,7 +316,7 @@ async def _show_text_action(
             return
         if markdown_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
-                context, chat_id, markdown_result, device=device, operation=action,
+                context, chat_id, markdown_result, device=device, operation=action, user_id=user_id,
             )
             return
 
@@ -331,7 +331,7 @@ async def _show_text_action(
             return
         if plain_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
-                context, chat_id, plain_result, device=device, operation=action,
+                context, chat_id, plain_result, device=device, operation=action, user_id=user_id,
             )
             return
 
@@ -342,7 +342,7 @@ async def _show_text_action(
     )
     if result.status is not DeliveryStatus.SENT:
         await _notify_delivery_problem(
-            context, chat_id, result, device=device, operation=action,
+            context, chat_id, result, device=device, operation=action, user_id=user_id,
         )
         return
 
@@ -420,7 +420,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                 logger.info("definition photo rejected; falling back to text device=%s", device)
                 await _show_text_action(
                     query, context, chat_id, device_info or "", reply_markup, device, action,
-                    use_rich=True,
+                    use_rich=True, user_id=update.effective_user.id,
                 )
             else:
                 await _notify_delivery_problem(
@@ -465,7 +465,7 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
     await _safe_answer(query)
     await _show_text_action(
         query, context, chat_id, device_info, reply_markup, device, action,
-        use_rich=True,
+        use_rich=True, user_id=update.effective_user.id,
     )
 
 
