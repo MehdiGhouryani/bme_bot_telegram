@@ -369,3 +369,31 @@ async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypat
     app.admin_utils.load_dynamic_admins.assert_awaited_once()
     report.assert_awaited_once()
     assert admin.send_daily_summary in [call.args[0] for call in run_daily_mock.call_args_list]
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+
+    run_daily_mock = Mock()
+    run_repeating_mock = Mock()
+    fake_application = SimpleNamespace(
+        job_queue=SimpleNamespace(
+            run_daily=run_daily_mock,
+            run_repeating=run_repeating_mock,
+        )
+    )
+
+    await app._post_init(fake_application)
+
+    run_repeating_mock.assert_called_once_with(
+        app._flush_admin_audit_outbox_job,
+        interval=300,
+        first=300,
+        name="equipment_admin_audit_outbox",
+    )
