@@ -285,7 +285,7 @@ def test_compare_databases_finds_missing_devices_and_type_drift(tmp_path):
         {"name": "dev_b", "definition": "تعریف", "types": "انواع", "photo": JPEG},
     ])
     _make_comparison_db(server, [
-        {"name": "dev_a", "definition": "تعریف", "types": b"انواع", "photo": "telegram-file-id"},
+        {"name": "dev_a", "definition": "تعریف", "types": "انواع".encode("utf-8"), "photo": "telegram-file-id"},
     ])
 
     report = compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
