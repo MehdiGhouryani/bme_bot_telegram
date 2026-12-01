@@ -26,7 +26,10 @@ _PROCESSING_MESSAGE = "⏳ در حال تبدیل ویس به متن... (ممک�
 _NO_TEXT_FOUND_MESSAGE = "متنی در این ویس پیدا نشد. لطفاً یک ویس واضح‌تر امتحان کنید."
 _PROVIDER_ERROR_MESSAGE = "مشکلی در سرویس تبدیل ویس به متن پیش آمد. لطفاً کمی بعد دوباره امتحان کنید."
 _GENERIC_ERROR_MESSAGE = "متاسفانه در پردازش ویس مشکلی پیش آمد. لطفاً دوباره امتحان کنید."
-_PROMPT_FOR_VOICE_MESSAGE = "لطفاً پیام صوتی‌ای که می‌خواهید به متن تبدیل شود را ارسال کنید 🎙"
+_PROMPT_FOR_VOICE_MESSAGE = (
+    "لطفاً پیام صوتی‌ای که می‌خواهید به متن تبدیل شود را ارسال کنید 🎙\n"
+    "برای لغو، /cancel را بفرستید."
+)
 
 
 async def handle_stt_tool_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):

@@ -21,6 +21,11 @@ from ..utils.typing_indicator import send_typing
 
 logger = logging.getLogger(__name__)
 
+_PROMPT_FOR_QUESTION_MESSAGE = (
+    "لطفاً سوال خود را از هوش مصنوعی بپرسید:\n"
+    "برای لغو، /cancel را بفرستید."
+)
+
 _PROMPTS: dict | None = None
 
 
@@ -274,13 +279,13 @@ async def handle_ai_ask(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if is_admin(user_id):
         context.user_data["awaiting_ai_question"] = True
-        await update.message.reply_text("لطفا سوال خود را از هوش مصنوعی بپرسید:")
+        await update.message.reply_text(_PROMPT_FOR_QUESTION_MESSAGE)
         return
 
     can_ask, message = await ai_usage_repository.check_ai_limit(user_id)
     if can_ask:
         context.user_data["awaiting_ai_question"] = True
-        await update.message.reply_text("لطفا سوال خود را از هوش مصنوعی بپرسید:")
+        await update.message.reply_text(_PROMPT_FOR_QUESTION_MESSAGE)
     else:
         await update.message.reply_text(f"⚠️ {message}")
 
@@ -306,12 +311,23 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
     chat_id = update.effective_chat.id
 
     if data == "ai_confirm_send":
+        question = context.user_data.pop("ai_question_text", None)
+        if not question:
+            await query.answer(
+                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره شروع کنید.",
+                show_alert=True,
+            )
+            try:
+                await query.edit_message_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+            return
+
         try:
             await query.answer("در حال ارسال سوال...")
         except Exception:
             pass
 
-        question = context.user_data.get("ai_question_text", "سوال یافت نشد.")
         processed = await ask_user_question(
             context, chat_id, question, user_id,
             is_private_chat=update.effective_chat.type == ChatType.PRIVATE,
@@ -328,6 +344,16 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
             logger.debug("ai_confirm_send cleanup: %s", e)
 
     elif data == "ai_edit_question":
+        if not context.user_data.get("ai_question_text"):
+            await query.answer(
+                "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره شروع کنید.",
+                show_alert=True,
+            )
+            try:
+                await query.edit_message_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+            return
         try:
             await query.answer()
         except Exception:
@@ -340,7 +366,7 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
         if is_admin(user_id):
             context.user_data["awaiting_ai_question"] = True
             await context.bot.send_message(
-                chat_id=chat_id, text="لطفا سوال خود را از هوش مصنوعی بپرسید:",
+                chat_id=chat_id, text=_PROMPT_FOR_QUESTION_MESSAGE,
             )
             return
 
@@ -348,7 +374,7 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
         if can_ask:
             context.user_data["awaiting_ai_question"] = True
             await context.bot.send_message(
-                chat_id=chat_id, text="لطفا سوال خود را از هوش مصنوعی بپرسید:",
+                chat_id=chat_id, text=_PROMPT_FOR_QUESTION_MESSAGE,
             )
         else:
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {message}")

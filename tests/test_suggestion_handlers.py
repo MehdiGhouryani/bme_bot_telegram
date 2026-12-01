@@ -31,6 +31,18 @@ def _make_context():
 
 
 @pytest.mark.asyncio
+async def test_suggestion_prompt_explains_how_to_cancel():
+    update, message = _make_update(username="tester")
+    context = _make_context()
+
+    await suggestion.handle_suggestion(update, context)
+
+    prompt = message.reply_text.await_args.args[0]
+    assert "/cancel" in prompt
+    assert context.user_data["awaiting_request"] is True
+
+
+@pytest.mark.asyncio
 async def test_suggestion_with_username_included_in_admin_message(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", [111])
     update, message = _make_update(username="mmd_gholi")

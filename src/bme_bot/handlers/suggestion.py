@@ -16,7 +16,8 @@ async def handle_suggestion(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data['awaiting_request'] = True
     await update.message.reply_text(
         'سلام مهندس🙂\n خوشحال می‌شیم پیشنهادات و ایده‌های خودت رو درباره ربات با ما به اشتراک بذارید.\n\n'
-        'لطفاً پیشنهادات خودتون رو همین‌جا بنویسید و ارسال کنید :'
+        'لطفاً پیشنهادات خودتون رو همین‌جا بنویسید و ارسال کنید :\n'
+        'برای لغو، /cancel را بفرستید.'
     )
 
 
