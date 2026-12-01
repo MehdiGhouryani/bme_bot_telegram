@@ -22,6 +22,14 @@ from bme_bot.handlers import admin  # noqa: E402
 from bme_bot.keyboards import reply_keyboards  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _keep_startup_tests_off_the_real_equipment_outbox(monkeypatch):
+    monkeypatch.setattr(
+        app, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 0, "pending": 0}),
+    )
+
+
 def _all_rendered_button_texts():
     """تمام متن‌هایی که واقعاً در یکی از کیبوردهای ریپلای رندر می‌شوند."""
     texts = set()
