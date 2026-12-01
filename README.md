@@ -111,3 +111,16 @@ PYTHONPATH=src python -m pytest -q tests
 
 - `.env`، دیتابیس‌های runtime مانند `users.db`، فایل‌های موقت SQLite (`*-journal`، `*-wal` و `*-shm`)، `logs/`، `backups/` و `quiz_archive.jsonl` در `.gitignore` هستند. استثنا: فایل ریشه‌ی `medical_device.db` عمداً نسخه‌بندی و در Git نگهداری می‌شود. فایل `.env` و کلیدهای API را هرگز commit نکنید.
 - توکن بات را در هیچ فایل، پیام یا گیت قرار ندهید. اگر منتشر شد، فوراً از @BotFather عوضش کنید.
+
+
+### مقایسه‌ی نسخه‌ی دیتابیس سرور با نسخه‌ی مخزن (فقط خواندنی)
+
+پس از تهیه‌ی یک snapshot از دیتابیس سرور، از ریشه‌ی پروژه اجرا کنید:
+
+\`\`\`bash
+PYTHONPATH=src python tools/compare_equipment_db.py /path/to/server-medical_device.db \\
+  --reference medical_device.db \\
+  --json-output /tmp/equipment-db-comparison.json
+\`\`\`
+
+این ابزار هیچ تغییری در دیتابیس‌ها نمی‌دهد و متن محتوا، شناسه‌ی عکس تلگرام و بایت‌های تصویر را در گزارش نمی‌نویسد؛ فقط نوع داده، طول، خالی‌بودن و SHA-256 هر فیلد را برای مقایسه ثبت می‌کند. فایل JSON خروجی را می‌توان برای بررسی ارسال کرد. برای snapshot سازگار از دیتابیس در حال استفاده، از SQLite Backup API استفاده کنید؛ فایل زنده را دستی کپی نکنید، مگر این‌که بات متوقف باشد.

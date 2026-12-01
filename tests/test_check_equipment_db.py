@@ -228,3 +228,81 @@ def test_empty_definition_on_reachable_device_is_reported(tmp_path):
     result = _check(db)
     assert result["errors"] == []
     assert any("dev_a.definition" in w and "خالی" in w for w in result["warnings"])
+
+
+# --------------------------- read-only database comparison ---------------------------
+
+def _make_comparison_db(path, rows):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """CREATE TABLE information (
+            name TEXT, definition TEXT, types TEXT, structure TEXT, operation TEXT,
+            advantages_disadvantages TEXT, safety TEXT, related_technologies TEXT, photo BLOB
+        )"""
+    )
+    for row in rows:
+        conn.execute(
+            "INSERT INTO information VALUES (?,?,?,?,?,?,?,?,?)",
+            tuple(row.get(k) for k in (
+                "name", "definition", "types", "structure", "operation",
+                "advantages_disadvantages", "safety", "related_technologies", "photo",
+            )),
+        )
+    conn.commit()
+    conn.close()
+
+
+def test_compare_databases_reports_changed_fields_without_raw_text(tmp_path):
+    reference = tmp_path / "reference.db"
+    server = tmp_path / "server.db"
+    _make_comparison_db(reference, [{
+        "name": "dev_a", "definition": "*تعریف محرمانه*", "types": "انواع قبلی",
+        "structure": "ساختار", "operation": "عملکرد", "advantages_disadvantages": "مزایا",
+        "safety": "ایمنی", "related_technologies": "مشابه", "photo": JPEG,
+    }])
+    _make_comparison_db(server, [{
+        "name": "dev_a", "definition": "*تعریف جدید*", "types": "انواع قبلی",
+        "structure": "ساختار", "operation": "عملکرد", "advantages_disadvantages": "مزایا",
+        "safety": "ایمنی", "related_technologies": "مشابه", "photo": JPEG,
+    }])
+
+    report = tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+
+    assert report["summary"]["changed_value_count"] == 1
+    assert report["changed_values"][0]["field"] == "definition"
+    serialized = __import__("json").dumps(report, ensure_ascii=False)
+    assert "تعریف محرمانه" not in serialized
+    assert "تعریف جدید" not in serialized
+    assert report["privacy"]["raw_text_included"] is False
+
+
+def test_compare_databases_finds_missing_devices_and_type_drift(tmp_path):
+    reference = tmp_path / "reference.db"
+    server = tmp_path / "server.db"
+    _make_comparison_db(reference, [
+        {"name": "dev_a", "definition": "تعریف", "types": "انواع", "photo": JPEG},
+        {"name": "dev_b", "definition": "تعریف", "types": "انواع", "photo": JPEG},
+    ])
+    _make_comparison_db(server, [
+        {"name": "dev_a", "definition": "تعریف", "types": b"انواع", "photo": "telegram-file-id"},
+    ])
+
+    report = tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+
+    assert report["server"]["reachable_devices_missing"] == ["dev_b"]
+    changed = {(item["device"], item["field"]) for item in report["changed_values"]}
+    assert ("dev_a", "types") in changed
+    assert ("dev_a", "photo") in changed
+    assert report["server"]["row_count"] == 1
+
+
+def test_compare_databases_does_not_modify_input_databases(tmp_path):
+    reference = tmp_path / "reference.db"
+    server = tmp_path / "server.db"
+    _make_comparison_db(reference, [{"name": "dev_a", "definition": "تعریف", "photo": JPEG}])
+    _make_comparison_db(server, [{"name": "dev_a", "definition": "تعریف", "photo": JPEG}])
+    before = server.read_bytes()
+
+    tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+
+    assert server.read_bytes() == before
