@@ -173,3 +173,15 @@ async def test_send_rich_message_result_reports_unknown_network_outcome():
     assert result.status is rich_message.DeliveryStatus.UNKNOWN
     assert result.error_type == "NetworkError"
     assert bot.do_api_request.await_count == 1
+
+
+
+@pytest.mark.asyncio
+async def test_edit_rich_message_treats_message_not_modified_as_success():
+    bot = FakeBot(side_effect=BadRequest("Message is not modified"))
+
+    result = await rich_message.edit_rich_message_result(bot, 123, 555, "متن")
+
+    assert result.status is rich_message.DeliveryStatus.SENT
+    assert result.error_type == "MessageNotModified"
+    assert bot.do_api_request.await_count == 1
