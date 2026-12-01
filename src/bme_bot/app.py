@@ -161,6 +161,17 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         logger.exception("equipment_callback_unexpected_failure type=%s", type(e).__name__)
         try:
+            await error_reporting.report_error(
+                context, e, context_label="callback.equipment",
+                failure_feature="equipment",
+                user_id=update.effective_user.id if update.effective_user else None,
+            )
+        except Exception as report_error:
+            logger.warning(
+                "equipment callback error reporting failed type=%s",
+                type(report_error).__name__,
+            )
+        try:
             await query.answer(
                 "در باز کردن اطلاعات دستگاه مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
                 show_alert=True,
