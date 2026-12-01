@@ -334,3 +334,30 @@ async def test_equipment_callback_unexpected_exception_is_shown_to_user(monkeypa
     query.answer.assert_awaited_once()
     assert query.answer.await_args.kwargs["show_alert"] is True
     assert "دوباره تلاش کنید" in query.answer.await_args.args[0]
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(
+        app, "setup_maintenance_tables",
+        AsyncMock(side_effect=RuntimeError("equipment database unavailable")),
+    )
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    report = AsyncMock()
+    monkeypatch.setattr(app.error_reporting, "report_service_issue", report)
+
+    run_daily_mock = Mock()
+    fake_application = SimpleNamespace(
+        job_queue=SimpleNamespace(run_daily=run_daily_mock),
+        bot=object(),
+    )
+
+    await app._post_init(fake_application)
+
+    app.admin_utils.load_dynamic_admins.assert_awaited_once()
+    report.assert_awaited_once()
+    assert admin.send_daily_summary in [call.args[0] for call in run_daily_mock.call_args_list]
