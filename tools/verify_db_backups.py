@@ -124,10 +124,25 @@ def _inspect_sqlite(database_path: Path, required_schema: dict[str, set[str]]) -
                 conn.execute(f"SELECT COUNT(*) FROM {quoted_table}").fetchone()[0]
             )
 
-        # The unique operation_id index is essential to safe audit-outbox replay.
+        # The exact unique index is essential to safe audit-outbox replay.
+        # Check its indexed column too: a wrongly defined index with the expected
+        # name must not make an invalid schema look healthy.
         if "admin_actions" in table_names:
             indexes = conn.execute('PRAGMA index_list("admin_actions")').fetchall()
-            if not any(row[1] == "idx_admin_actions_operation_id" and row[2] for row in indexes):
+            has_valid_operation_index = False
+            for index in indexes:
+                if index[1] != "idx_admin_actions_operation_id" or not bool(index[2]):
+                    continue
+                indexed_columns = [
+                    row[2]
+                    for row in conn.execute(
+                        'PRAGMA index_info("idx_admin_actions_operation_id")'
+                    )
+                ]
+                if indexed_columns == ["operation_id"]:
+                    has_valid_operation_index = True
+                    break
+            if not has_valid_operation_index:
                 errors.append("missing_unique_index:admin_actions.operation_id")
 
         return {
@@ -170,6 +185,44 @@ def verify_database_backup(
     }
 
 
+def _same_file_path(first: str | Path, second: str | Path) -> bool:
+    """Compare paths, including symlinks and hard links, without opening files."""
+    first_path = Path(first).expanduser().resolve()
+    second_path = Path(second).expanduser().resolve()
+    if first_path == second_path:
+        return True
+    try:
+        return os.path.samefile(first_path, second_path)
+    except OSError:
+        return False
+
+
+def _write_json_report(path: str | Path, report: dict) -> Path:
+    """Atomically write a private report so a failed write cannot truncate it."""
+    output = Path(path).expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{output.name}.",
+        suffix=".tmp",
+        dir=output.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, output)
+    except Exception:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+    return output
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Safely restore and validate database backups under temporary paths."
@@ -189,6 +242,26 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("provide at least one of --users-backup or --equipment-backup")
     if args.max_uncompressed_mb <= 0:
         parser.error("--max-uncompressed-mb must be positive")
+
+    backup_inputs = [
+        (kind, path)
+        for kind, path in (
+            ("users", args.users_backup),
+            ("equipment", args.equipment_backup),
+        )
+        if path
+    ]
+    if args.json_output:
+        conflicting_inputs = [
+            kind
+            for kind, backup_path in backup_inputs
+            if _same_file_path(args.json_output, backup_path)
+        ]
+        if conflicting_inputs:
+            parser.error(
+                "--json-output must be a different file from every input backup "
+                f"(conflict: {', '.join(conflicting_inputs)})"
+            )
 
     report: dict[str, dict] = {}
     for kind, path in (("users", args.users_backup), ("equipment", args.equipment_backup)):
@@ -217,9 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.json_output:
-        output = Path(args.json_output).expanduser()
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _write_json_report(args.json_output, report)
 
     return 0 if all(item.get("ok") for item in report.values()) else 1
 
