@@ -36,10 +36,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Audit tracked equipment database (diagnostic)
+      - name: Audit tracked equipment database
         env:
           PYTHONPATH: src
-        continue-on-error: true
         run: python tools/check_equipment_db.py medical_device.db
       - name: Run test suite
         env:
