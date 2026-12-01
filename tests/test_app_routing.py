@@ -162,3 +162,25 @@ async def test_describe_update_identifies_telegram_network_cause():
         label = await app._describe_update(None, error)
 
     assert label == "telegram_network:NetworkError:ReadError"
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_schedules_weekly_equipment_backup_job(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", True)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_WEEKDAY", 4)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_HOUR", 4)
+
+    run_daily_mock = Mock()
+    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
+    await app._post_init(fake_application)
+
+    calls = {call.args[0]: call for call in run_daily_mock.call_args_list}
+    kwargs = calls[app.db_backup.run_weekly_equipment_backup].kwargs
+    assert kwargs["days"] == (4,)
+    assert kwargs["time"].hour == 4
+    assert kwargs["time"].minute == 0
+    assert kwargs["name"] == "weekly_equipment_backup"

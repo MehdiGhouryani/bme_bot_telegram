@@ -41,7 +41,13 @@ _BACKUP_SUFFIX = ".db.gz"
 _MAX_TELEGRAM_FILE_BYTES = 49 * 1024 * 1024
 
 
-def create_backup(src_path: str, dest_dir: str, keep: int, now: datetime.datetime | None = None) -> str:
+def create_backup(
+    src_path: str,
+    dest_dir: str,
+    keep: int,
+    now: datetime.datetime | None = None,
+    prefix: str = _BACKUP_PREFIX,
+) -> str:
     """(sync) از src_path یک بکاپ فشرده در dest_dir می‌سازد، قدیمی‌ها را
     می‌چرخاند و مسیر فایل نهایی را برمی‌گرداند. روی هر مشکل exception می‌دهد
     و فایل موقت را پاک می‌کند."""
@@ -52,8 +58,11 @@ def create_backup(src_path: str, dest_dir: str, keep: int, now: datetime.datetim
     stamp = now.strftime("%Y%m%d-%H%M%S")
     os.makedirs(dest_dir, exist_ok=True)
 
-    tmp_db = os.path.join(dest_dir, f".{_BACKUP_PREFIX}{stamp}.tmp.db")
-    final_path = os.path.join(dest_dir, f"{_BACKUP_PREFIX}{stamp}{_BACKUP_SUFFIX}")
+    if not prefix or os.path.basename(prefix) != prefix:
+        raise ValueError("backup prefix must be a non-empty filename prefix")
+
+    tmp_db = os.path.join(dest_dir, f".{prefix}{stamp}.tmp.db")
+    final_path = os.path.join(dest_dir, f"{prefix}{stamp}{_BACKUP_SUFFIX}")
     tmp_gz = final_path + ".tmp"
 
     try:
@@ -80,14 +89,13 @@ def create_backup(src_path: str, dest_dir: str, keep: int, now: datetime.datetim
             except FileNotFoundError:
                 pass
 
-    _rotate(dest_dir, keep)
+    _rotate(dest_dir, keep, prefix=prefix)
     return final_path
 
 
-def _rotate(dest_dir: str, keep: int) -> None:
-    """فقط فایل‌های هم‌الگوی users-*.db.gz را می‌چرخاند؛ نام شامل timestamp
-    است، پس مرتب‌سازی نامی = مرتب‌سازی زمانی."""
-    files = sorted(glob.glob(os.path.join(dest_dir, f"{_BACKUP_PREFIX}*{_BACKUP_SUFFIX}")), reverse=True)
+def _rotate(dest_dir: str, keep: int, prefix: str = _BACKUP_PREFIX) -> None:
+    """Rotate only backups matching this database prefix; timestamp names sort chronologically."""
+    files = sorted(glob.glob(os.path.join(dest_dir, f"{prefix}*{_BACKUP_SUFFIX}")), reverse=True)
     for old in files[max(1, keep):]:
         try:
             os.remove(old)
@@ -145,3 +153,36 @@ async def run_weekly_backup(context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         except Exception as e:
             logger.error("failed to send backup to admin %s: %s", admin_id, e)
+
+
+
+async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Create a local-only weekly backup of medical_device.db; never upload its contents."""
+    if not config.EQUIPMENT_BACKUP_ENABLED:
+        return
+
+    try:
+        path = await asyncio.to_thread(
+            create_backup,
+            config.EQUIPMENT_DB_PATH,
+            config.EQUIPMENT_BACKUP_DIR,
+            config.EQUIPMENT_BACKUP_KEEP,
+            prefix="medical_device-",
+        )
+    except Exception as exc:
+        logger.exception("weekly medical_device.db backup failed")
+        try:
+            await admin_utils.notify_admins(
+                context,
+                f"⚠️ بکاپ محلی medical_device.db ناموفق بود: {type(exc).__name__}",
+            )
+        except Exception:
+            logger.exception("failed to notify admins about equipment database backup failure")
+        return
+
+    size = os.path.getsize(path)
+    logger.info(
+        "weekly medical_device.db backup created locally: %s (%s)",
+        os.path.basename(path),
+        _format_size(size),
+    )

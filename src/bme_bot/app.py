@@ -210,6 +210,18 @@ async def _post_init(application: Application):
             days=(config.BACKUP_WEEKDAY,),
             name="weekly_backup",
         )
+    if config.EQUIPMENT_BACKUP_ENABLED:
+        # بکاپ SQLite محلی از medical_device.db؛ پیش‌فرض یک ساعت بعد از بکاپ users.db.
+        application.job_queue.run_daily(
+            db_backup.run_weekly_equipment_backup,
+            time=datetime.time(
+                hour=config.EQUIPMENT_BACKUP_HOUR,
+                minute=0,
+                tzinfo=pytz.timezone("Asia/Tehran"),
+            ),
+            days=(config.EQUIPMENT_BACKUP_WEEKDAY,),
+            name="weekly_equipment_backup",
+        )
 
 
 

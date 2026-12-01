@@ -196,3 +196,77 @@ def test_get_all_admin_ids_dedups_and_merges(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["1", "2"])
     monkeypatch.setattr(admin_utils, "_dynamic_admin_ids", {"2"})
     assert admin_utils.get_all_admin_ids() == ["1", "2"]
+
+
+
+def test_create_backup_supports_independent_database_prefixes(tmp_path):
+    users_src = tmp_path / "users.db"
+    equipment_src = tmp_path / "medical_device.db"
+    _make_db(str(users_src), rows=2).close()
+    _make_db(str(equipment_src), rows=4).close()
+    dest = tmp_path / "backups"
+
+    users_backup = db_backup.create_backup(str(users_src), str(dest), keep=2)
+    equipment_backup = db_backup.create_backup(
+        str(equipment_src),
+        str(dest),
+        keep=3,
+        prefix="medical_device-",
+    )
+
+    assert os.path.basename(users_backup).startswith("users-")
+    assert os.path.basename(equipment_backup).startswith("medical_device-")
+    assert _restore(users_backup, tmp_path) == 2
+    assert _restore(equipment_backup, tmp_path) == 4
+
+
+@pytest.mark.asyncio
+async def test_weekly_equipment_backup_is_local_only(tmp_path, monkeypatch):
+    src = tmp_path / "medical_device.db"
+    _make_db(str(src), rows=4).close()
+    dest = tmp_path / "equipment-backups"
+
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(src))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_DIR", str(dest))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_KEEP", 3)
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_ENABLED", True)
+    monkeypatch.setattr(admin_utils, "notify_admins", AsyncMock())
+
+    ctx = _context()
+    await db_backup.run_weekly_equipment_backup(ctx)
+
+    backups = list(dest.glob("medical_device-*.db.gz"))
+    assert len(backups) == 1
+    assert _restore(str(backups[0]), tmp_path) == 4
+    ctx.bot.send_document.assert_not_called()
+    admin_utils.notify_admins.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_weekly_equipment_backup_failure_notifies_admins(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(tmp_path / "missing.db"))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_DIR", str(tmp_path / "equipment-backups"))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_KEEP", 3)
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_ENABLED", True)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    await db_backup.run_weekly_equipment_backup(_context())
+
+    notify.assert_awaited_once()
+    assert "medical_device.db" in notify.await_args.args[1]
+    assert "FileNotFoundError" in notify.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_weekly_equipment_backup_disabled_does_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(tmp_path / "missing.db"))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_ENABLED", False)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    ctx = _context()
+    await db_backup.run_weekly_equipment_backup(ctx)
+
+    notify.assert_not_awaited()
+    ctx.bot.send_document.assert_not_called()

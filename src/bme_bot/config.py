@@ -226,10 +226,9 @@ EQUIPMENT_DB_PATH = os.getenv('EQUIPMENT_DB_PATH', os.path.join(BASE_DIR, 'medic
 # می‌خونه. پیش‌فرض مطلق، به همون دلیل بالا.
 QUIZ_ARCHIVE_PATH = os.getenv('QUIZ_ARCHIVE_PATH', os.path.join(BASE_DIR, 'quiz_archive.jsonl'))
 
-# --- بکاپ خودکار هفتگی users.db (utils/db_backup.py) ---
-# فقط users.db بکاپ می‌شود (medical_device.db عمداً خارج از این مکانیزم است).
-# هر هفته یک نسخه‌ی سازگار (SQLite backup API) ساخته، gzip و به همه‌ی ادمین‌ها
-# در تلگرام فرستاده می‌شود؛ BACKUP_KEEP نسخه‌ی آخر هم روی سرور می‌ماند.
+# --- بکاپ خودکار هفتگی users.db و medical_device.db (utils/db_backup.py) ---
+# users.db: snapshot سازگار SQLite، فشرده‌سازی gzip و ارسال به ادمین‌ها.
+# medical_device.db: snapshot جداگانه و محلی (هرگز به تلگرام ارسال نمی‌شود).
 # BACKUP_WEEKDAY مطابق run_daily خود PTB است: 0=یکشنبه ... 5=جمعه ... 6=شنبه.
 BACKUP_ENABLED = os.getenv("BACKUP_ENABLED", "true").strip().lower() not in ("false", "0", "no")
 BACKUP_DIR = os.getenv("BACKUP_DIR", os.path.join(BASE_DIR, "backups"))
