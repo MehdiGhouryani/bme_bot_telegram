@@ -22,7 +22,7 @@ def test_prepares_rich_legacy_plain_and_chunks_from_one_source():
 
 
 def test_replaces_invalid_utf8_and_removes_nul_without_crashing():
-    prepared = prepare_equipment_text(b"متن\xff\x00پايان")
+    prepared = prepare_equipment_text("متن".encode("utf-8") + b"\xff\x00" + "پايان".encode("utf-8"))
 
     assert "\x00" not in prepared.source
     assert "\ufffd" in prepared.source
