@@ -155,6 +155,7 @@ async def setup_users_database():
             "ALTER TABLE users ADD COLUMN is_banned INTEGER DEFAULT 0",
             "ALTER TABLE users ADD COLUMN joined_at TEXT",
             "ALTER TABLE users ADD COLUMN last_seen_at TEXT",
+            "ALTER TABLE admin_actions ADD COLUMN operation_id TEXT",
         ):
             try:
                 await conn.execute(alter_statement)
