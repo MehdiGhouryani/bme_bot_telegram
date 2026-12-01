@@ -579,3 +579,37 @@ async def test_device_click_reports_maintenance_lookup_failure(temp_equipment_db
 
     assert query.answers and query.answers[0][1] is True
     assert "دوباره تلاش کنید" in query.answers[0][0]
+
+
+@pytest.mark.asyncio
+async def test_partial_chunk_send_failure_cleans_up_previously_sent_chunks():
+    class _PartialSendBot:
+        def __init__(self):
+            self.send_count = 0
+            self.deleted_message_ids = []
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.send_count += 1
+            if self.send_count == 2:
+                raise RuntimeError("simulated second chunk failure")
+            return SimpleNamespace(message_id=500 + self.send_count)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    bot = _PartialSendBot()
+    context = SimpleNamespace(bot=bot)
+
+    result = await equipment_callbacks._send_new_text_message(
+        context,
+        111,
+        "ا" * 4097,
+        None,
+        "xray",
+        "structure",
+        use_rich=False,
+    )
+
+    assert result is False
+    assert bot.send_count == 2
+    assert bot.deleted_message_ids == [501]
