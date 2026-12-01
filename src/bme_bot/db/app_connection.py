@@ -162,4 +162,11 @@ async def setup_users_database():
             except aiosqlite.OperationalError:
                 pass
 
+        # A partial unique index makes outbox replay safe while allowing
+        # historical admin_actions rows to keep NULL operation_id.
+        await conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_actions_operation_id "
+            "ON admin_actions(operation_id) WHERE operation_id IS NOT NULL"
+        )
+
         await conn.commit()
