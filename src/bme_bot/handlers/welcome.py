@@ -45,6 +45,7 @@ from ..db import settings_repository
 from ..utils.admin import is_admin
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from ..utils.rich_message import send_rich_message
+from ..utils.telegram_delivery import DeliveryStatus, call_telegram_once
 
 logger = logging.getLogger(__name__)
 
@@ -114,11 +115,28 @@ async def handle_new_chat_members(update: Update, context: ContextTypes.DEFAULT_
         if member.id == context.bot.id:
             continue  # خودِ بات هم یه بار «عضو جدید» گروهه (وقتی اولین‌بار اضافه می‌شه) — به خودش خوشامد نمی‌گیم.
         text = _render(template, _escape_untrusted_name(member.first_name or "دوست عزیز"))
-        ok = await send_rich_message(context.bot, update.effective_chat.id, text)
+        try:
+            ok = await send_rich_message(context.bot, update.effective_chat.id, text)
+        except Exception as delivery_error:
+            # An ambiguous network result must not trigger a second welcome
+            # message; continue with the next member instead of aborting the batch.
+            logger.warning(
+                "welcome delivery outcome not confirmed user=%s error_type=%s",
+                member.id, type(delivery_error).__name__,
+            )
+            continue
+
         if not ok:
-            # fallback همیشگی این پروژه برای Rich Message: پیام معمولی، بدون
-            # فرمت غنی، ولی حتماً می‌رسه — رجوع به الگوی مشابه در ai_assistant.py.
-            await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
+            # Rich was explicitly rejected, so a plain fallback is safe.
+            fallback = await call_telegram_once(
+                lambda: context.bot.send_message(chat_id=update.effective_chat.id, text=text),
+                label=f"welcome_plain_fallback:{member.id}",
+            )
+            if fallback.status is not DeliveryStatus.SENT:
+                logger.warning(
+                    "welcome fallback failed user=%s status=%s",
+                    member.id, fallback.status.value,
+                )
 
 
 # ============================== پنل ادمین ==============================
