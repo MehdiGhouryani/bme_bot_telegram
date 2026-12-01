@@ -110,7 +110,7 @@ class FakeBot:
 
     async def send_photo(self, chat_id, photo, caption=None, parse_mode=None, reply_markup=None):
         if self.photo_should_fail:
-            raise RuntimeError("simulated Telegram API failure (e.g. invalid file_id)")
+            raise BadRequest("simulated invalid Telegram file_id")
         self.sent_photos.append((chat_id, photo, caption, reply_markup))
 
     async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
