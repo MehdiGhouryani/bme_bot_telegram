@@ -54,6 +54,22 @@ _POOL_TIMEOUT = 10.0
 _GET_UPDATES_READ_TIMEOUT = 40.0
 _POLLING_TIMEOUT_SECONDS = 10
 
+_TEHRAN_TIMEZONE = pytz.timezone("Asia/Tehran")
+
+
+def _tehran_time(hour: int, minute: int = 0) -> datetime.time:
+    """Return a correctly localized Tehran wall-clock time for JobQueue.
+
+    Do not pass pytz.timezone(...) directly as datetime.time.tzinfo: that
+    attaches the zone's historical LMT offset (currently +03:26), not the
+    applicable offset for the scheduled date.
+    """
+    today = datetime.datetime.now(_TEHRAN_TIMEZONE).date()
+    local_datetime = _TEHRAN_TIMEZONE.localize(
+        datetime.datetime.combine(today, datetime.time(hour=hour, minute=minute))
+    )
+    return local_datetime.timetz()
+
 
 async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
     for key in (
@@ -158,10 +174,23 @@ async def _describe_update(update: object, error: Exception | None = None) -> st
             return f"update:{type(update).__name__}:{error_name}"
         return f"update:{type(update).__name__}"
     if update.callback_query:
-        return f"callback_data={update.callback_query.data!r}"
-    if update.effective_message and update.effective_message.text:
-        return f"text={update.effective_message.text!r}"
-    return "نامشخص"
+        # Callback payloads and message bodies may contain user-controlled or
+        # private data. Keep diagnostics useful without copying their content.
+        return "callback_query"
+    message = update.effective_message
+    if message:
+        for attribute, label in (
+            ("text", "text"),
+            ("photo", "photo"),
+            ("voice", "voice"),
+            ("audio", "audio"),
+            ("document", "document"),
+            ("video", "video"),
+        ):
+            if getattr(message, attribute, None):
+                return f"message:{label}"
+        return "message:other"
+    return "update:other"
 
 
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -199,14 +228,14 @@ async def _post_init(application: Application):
     await admin_utils.load_dynamic_admins()
     application.job_queue.run_daily(
         admin.send_daily_summary,
-        time=datetime.time(hour=9, minute=0, tzinfo=pytz.timezone("Asia/Tehran")),
+        time=_tehran_time(9, 0),
         name="daily_summary",
     )
     if config.BACKUP_ENABLED:
         # بکاپ هفتگی users.db (utils/db_backup.py) — پیش‌فرض جمعه ۰۳:۰۰ تهران.
         application.job_queue.run_daily(
             db_backup.run_weekly_backup,
-            time=datetime.time(hour=config.BACKUP_HOUR, minute=0, tzinfo=pytz.timezone("Asia/Tehran")),
+            time=_tehran_time(config.BACKUP_HOUR, 0),
             days=(config.BACKUP_WEEKDAY,),
             name="weekly_backup",
         )
@@ -214,11 +243,7 @@ async def _post_init(application: Application):
         # بکاپ SQLite محلی از medical_device.db؛ پیش‌فرض یک ساعت بعد از بکاپ users.db.
         application.job_queue.run_daily(
             db_backup.run_weekly_equipment_backup,
-            time=datetime.time(
-                hour=config.EQUIPMENT_BACKUP_HOUR,
-                minute=0,
-                tzinfo=pytz.timezone("Asia/Tehran"),
-            ),
+            time=_tehran_time(config.EQUIPMENT_BACKUP_HOUR, 0),
             days=(config.EQUIPMENT_BACKUP_WEEKDAY,),
             name="weekly_equipment_backup",
         )

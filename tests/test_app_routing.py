@@ -4,10 +4,13 @@
 # یک هندلر در app._BUTTON_HANDLERS دارد — به‌خصوص دو دکمه‌ی «بازگشت» که
 # متن‌شان فقط در یک فاصله فرق دارد.
 
+import datetime
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+
+from telegram import Update
 
 import pytest
 
@@ -184,3 +187,47 @@ async def test_post_init_schedules_weekly_equipment_backup_job(monkeypatch):
     assert kwargs["time"].hour == 4
     assert kwargs["time"].minute == 0
     assert kwargs["name"] == "weekly_equipment_backup"
+
+
+
+def test_tehran_schedule_time_uses_the_real_local_offset():
+    """Avoid pytz's historical LMT offset when building recurring jobs."""
+    now = datetime.datetime.now(app._TEHRAN_TIMEZONE)
+    scheduled_time = app._tehran_time(4, 0)
+
+    actual = datetime.datetime.combine(now.date(), scheduled_time)
+    expected = app._TEHRAN_TIMEZONE.localize(
+        datetime.datetime.combine(now.date(), datetime.time(4, 0))
+    )
+
+    assert actual.utcoffset() == expected.utcoffset()
+
+
+@pytest.mark.asyncio
+async def test_describe_update_redacts_private_message_text():
+    secret_text = "اطلاعات خصوصی کاربر که نباید در گزارش خطا بیاید"
+    update = Update(
+        update_id=101,
+        message=SimpleNamespace(
+            text=secret_text, photo=None, voice=None, audio=None, document=None, video=None,
+        ),
+    )
+
+    label = await app._describe_update(update)
+
+    assert label == "message:text"
+    assert secret_text not in label
+
+
+@pytest.mark.asyncio
+async def test_describe_update_redacts_callback_payload():
+    secret_payload = "admin_action:private-value"
+    update = Update(
+        update_id=102,
+        callback_query=SimpleNamespace(data=secret_payload),
+    )
+
+    label = await app._describe_update(update)
+
+    assert label == "callback_query"
+    assert secret_payload not in label
