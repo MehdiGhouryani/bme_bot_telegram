@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from telegram.error import BadRequest
+from telegram.error import BadRequest, NetworkError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -87,7 +87,7 @@ class FakeQuery:
         self.edited_reply_markup = reply_markup
 
     async def edit_message_reply_markup(self, reply_markup=None):
-        pass
+        self.edited_reply_markup = reply_markup
 
 
 class FakeBot:
@@ -126,7 +126,7 @@ class _PhotoQuery(FakeQuery):
 
     async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
         self.events.append("edit_failed")
-        raise RuntimeError("Bad Request: There is no text in the message to edit")
+        raise BadRequest("There is no text in the message to edit")
 
     async def delete_message(self):
         self.events.append("delete")
@@ -171,7 +171,7 @@ class _RichSendBot(FakeBot):
             if method == "sendRichMessage":
                 self.events.append("rich_send")
                 return {"ok": True}
-            raise RuntimeError("Bad Request: There is no text in the message to edit")
+            raise BadRequest("There is no text in the message to edit")
 
         self.do_api_request = AsyncMock(side_effect=_api)
 
@@ -566,7 +566,7 @@ async def test_invalid_markdown_uses_plain_text_fallback(temp_equipment_db):
 
 
 @pytest.mark.asyncio
-async def test_device_click_reports_maintenance_lookup_failure(temp_equipment_db, monkeypatch):
+async def test_maintenance_lookup_failure_does_not_break_core_device_menu(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(
         equipment_callbacks.maintenance_callbacks, "with_maintenance_button",
         AsyncMock(side_effect=RuntimeError("maintenance DB unavailable")),
@@ -578,8 +578,31 @@ async def test_device_click_reports_maintenance_lookup_failure(temp_equipment_db
 
     await equipment_callbacks.handle_device_click(update, context, "xray")
 
-    assert query.answers and query.answers[0][1] is True
-    assert "دوباره تلاش کنید" in query.answers[0][0]
+    assert query.edited_reply_markup is not None
+    callbacks = [
+        button.callback_data
+        for row in query.edited_reply_markup.inline_keyboard
+        for button in row
+    ]
+    assert len([value for value in callbacks if value.startswith("xray:")]) == 7
+    assert not any(alert for _, alert in query.answers)
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_rich_send_does_not_fall_back_to_duplicate_plain_message(temp_equipment_db):
+    query = _PhotoQuery("xray:structure:imaging_devices", [])
+    bot = FakeBot()
+    bot.do_api_request = AsyncMock(side_effect=NetworkError("read timed out"))
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    # editRich's outcome is unknown: neither another content send nor an old
+    # message delete is safe.
+    assert bot.sent_messages == []
+    assert query.deleted is False
+    assert query.answers == [(None, False)]
 
 
 @pytest.mark.asyncio
@@ -611,7 +634,7 @@ async def test_partial_chunk_send_failure_cleans_up_previously_sent_chunks():
         use_rich=False,
     )
 
-    assert result is False
+    assert result.status is equipment_callbacks.DeliveryStatus.UNKNOWN
     assert bot.send_count == 2
     assert bot.deleted_message_ids == [501]
 
