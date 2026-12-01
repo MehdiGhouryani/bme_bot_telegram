@@ -310,7 +310,28 @@ async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYP
 
 async def _post_init(application: Application):
     await setup_users_database()
-    await setup_maintenance_tables()
+
+    # Equipment maintenance is an optional capability sharing the reference
+    # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
+    # bot features (education, AI, OCR, etc.) from starting.
+    try:
+        await setup_maintenance_tables()
+    except Exception as maintenance_error:
+        logger.exception(
+            "maintenance schema setup failed; maintenance capability will be unavailable"
+        )
+        try:
+            await error_reporting.report_service_issue(
+                application,
+                type(maintenance_error).__name__,
+                context_label="startup.maintenance_schema",
+                failure_feature="equipment",
+            )
+        except Exception as report_error:
+            logger.warning(
+                "maintenance startup failure report failed type=%s",
+                type(report_error).__name__,
+            )
     # باید بعد از setup_users_database بیاد (جدول admins رو می‌سازه) — کش
     # حافظه‌ای is_admin() رو یه‌بار موقع استارت از دیتابیس پر می‌کنه؛
     # افزودن/حذف بعدی از پنل (utils/admin.add_dynamic_admin/remove_dynamic_admin)
