@@ -52,6 +52,7 @@ def temp_equipment_db(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_setup_tables_is_idempotent(tmp_path, monkeypatch):
     db_path = tmp_path / "fresh.db"
+    db_path.touch()  # Reference equipment DB must exist before maintenance schema setup.
     monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
 
     await mr.setup_tables()
