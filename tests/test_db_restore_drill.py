@@ -9,7 +9,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from tools.verify_db_backups import (  # noqa: E402
-    EQUIPMENT_REQUIRED_SCHEMA,
     USERS_REQUIRED_SCHEMA,
     _equipment_required_schema,
     verify_database_backup,
@@ -50,7 +49,6 @@ def test_users_backup_restore_drill_validates_latest_required_schema(tmp_path):
     assert result["quick_check"] == "ok"
     assert result["required_table_count"] == len(USERS_REQUIRED_SCHEMA)
     assert set(result["row_counts"]) == set(USERS_REQUIRED_SCHEMA)
-    assert not list(Path("/tmp").glob("bme-restore-drill-*")) or True
 
 
 def test_equipment_backup_restore_drill_validates_menu_and_maintenance_schema(tmp_path):

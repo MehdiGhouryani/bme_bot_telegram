@@ -50,7 +50,7 @@ def create_readonly_snapshot(source_path: str, destination_path: str) -> Path:
         source_conn = None
 
         # Flush the completed snapshot before reporting success.
-        with destination.open("rb") as snapshot_file:
+        with destination.open("r+b") as snapshot_file:
             os.fsync(snapshot_file.fileno())
         return destination
     except Exception:
