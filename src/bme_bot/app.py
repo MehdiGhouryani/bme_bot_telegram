@@ -309,6 +309,16 @@ async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYP
         logger.warning("user soft-notice failed: %s", e)
 
 
+async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Periodically recover audit rows left pending by an unavailable users.db."""
+    result = await flush_pending_admin_audits()
+    if result["pending"]:
+        logger.warning(
+            "equipment admin audit outbox remains pending count=%s",
+            result["pending"],
+        )
+
+
 async def _post_init(application: Application):
     await setup_users_database()
 
@@ -364,6 +374,16 @@ async def _post_init(application: Application):
             time=_tehran_time(config.EQUIPMENT_BACKUP_HOUR, 0),
             days=(config.EQUIPMENT_BACKUP_WEEKDAY,),
             name="weekly_equipment_backup",
+        )
+
+    # A startup replay alone cannot recover if users.db is temporarily
+    # unavailable during startup. Retry the durable outbox periodically.
+    if hasattr(application.job_queue, "run_repeating"):
+        application.job_queue.run_repeating(
+            _flush_admin_audit_outbox_job,
+            interval=300,
+            first=300,
+            name="equipment_admin_audit_outbox",
         )
 
 
