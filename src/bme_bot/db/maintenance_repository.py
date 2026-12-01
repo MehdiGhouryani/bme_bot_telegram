@@ -130,20 +130,28 @@ async def add_item(
     بند ۳.۱ اصلاً مصداق ندارد؛ اعتبارسنجی صرفاً برای رد callback_data
     دستکاری‌شده لازم است، نه امنیت کوئری)."""
     async with equipment_connection.get_connection() as conn:
-        async with conn.execute(
-            "SELECT COUNT(*) FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
-            (device_name, item_key),
-        ) as cursor:
-            row = await cursor.fetchone()
-            next_order = row[0] if row else 0
+        # Serialize order allocation + insert. COUNT(*) outside a write
+        # transaction can assign the same display_order to concurrent admins.
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            async with conn.execute(
+                "SELECT COALESCE(MAX(display_order), -1) + 1 "
+                "FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                row = await cursor.fetchone()
+                next_order = row[0] if row else 0
 
-        await conn.execute(
-            "INSERT INTO device_maintenance_items "
-            "(device_name, item_key, content_type, text_content, file_id, display_order) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (device_name, item_key, content_type, text_content, file_id, next_order),
-        )
-        await conn.commit()
+            await conn.execute(
+                "INSERT INTO device_maintenance_items "
+                "(device_name, item_key, content_type, text_content, file_id, display_order) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (device_name, item_key, content_type, text_content, file_id, next_order),
+            )
+            await conn.commit()
+        except Exception:
+            await conn.rollback()
+            raise
 
 
 async def clear_item(device_name: str, item_key: str) -> None:
