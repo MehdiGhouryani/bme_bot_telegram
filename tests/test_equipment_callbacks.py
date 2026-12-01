@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from telegram.error import BadRequest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -155,7 +156,7 @@ class _MarkdownRejectingBot(FakeBot):
     async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
         self.send_calls.append((chat_id, text, parse_mode, reply_markup))
         if parse_mode is not None:
-            raise RuntimeError("simulated Markdown parse rejection")
+            raise BadRequest("simulated Markdown parse rejection")
         self.sent_messages.append((chat_id, text))
 
 
