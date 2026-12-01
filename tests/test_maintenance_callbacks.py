@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import BadRequest
+from telegram.error import BadRequest, NetworkError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -254,3 +254,21 @@ async def test_long_maintenance_caption_is_sent_as_follow_up_text(temp_equipment
 
     assert bot.sent_photos == [(111, "photo-ok", None)]
     assert long_caption[:100] in bot.sent_messages[0][1]
+
+
+
+@pytest.mark.asyncio
+async def test_unknown_maintenance_menu_edit_does_not_send_duplicate_menu(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن", None)
+
+    class _UnknownEditQuery(FakeQuery):
+        async def edit_message_text(self, text, reply_markup=None):
+            raise NetworkError("read timed out after Telegram may have applied the edit")
+
+    bot = FakeBot()
+    query = _UnknownEditQuery("maint_view_open:xray", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert query.answers == [(None, False)]
+    assert bot.sent_messages == []
