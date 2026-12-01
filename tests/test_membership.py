@@ -86,6 +86,41 @@ async def test_check_membership_reaches_welcome_message_after_callback_query(tem
 
 
 @pytest.mark.asyncio
+async def test_membership_check_api_failure_is_visible_to_private_user(monkeypatch):
+    fake_message = FakeMessage()
+    update = SimpleNamespace(
+        callback_query=None,
+        effective_user=SimpleNamespace(id=42),
+        effective_message=fake_message,
+    )
+    monkeypatch.setattr(membership, "_get_membership_status", AsyncMock(return_value=None))
+    wrapped = membership.membership_required(AsyncMock())
+
+    await wrapped(update, SimpleNamespace(bot=SimpleNamespace()))
+
+    assert len(fake_message.replies) == 1
+    assert "چند لحظه بعد" in fake_message.replies[0]
+
+
+@pytest.mark.asyncio
+async def test_membership_check_api_failure_shows_callback_alert(monkeypatch):
+    query = SimpleNamespace(answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+        effective_message=None,
+    )
+    monkeypatch.setattr(membership, "_get_membership_status", AsyncMock(return_value=None))
+    wrapped = membership.membership_required(AsyncMock())
+
+    await wrapped(update, SimpleNamespace(bot=SimpleNamespace()))
+
+    query.answer.assert_awaited_once()
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    assert "چند لحظه بعد" in query.answer.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_membership_required_answers_callback_query_when_not_a_member():
     """رگرسیون: کاربری که عضو گروه نیست و روی یه دکمه‌ی inline قدیمی
     (مثلاً از قبلِ خروجش از گروه) کلیک می‌کنه. قبلاً این مسیر هیچ‌وقت

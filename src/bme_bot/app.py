@@ -71,12 +71,29 @@ def _tehran_time(hour: int, minute: int = 0) -> datetime.time:
     return local_datetime.timetz()
 
 
+_PENDING_USER_STATE_KEYS = (
+    "awaiting_request", "awaiting_ai_question", "ai_question_text",
+    "awaiting_ocr_image", "awaiting_stt_voice", "awaiting_quiz_count",
+    "awaiting_quiz_text", "quiz_question_count", "awaiting_jozve_audio",
+)
+
+
 async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
-    for key in (
-        "awaiting_request", "awaiting_ai_question", "awaiting_ocr_image",
-        "awaiting_stt_voice", "awaiting_quiz_text", "awaiting_jozve_audio",
-    ):
+    for key in _PENDING_USER_STATE_KEYS:
         context.user_data.pop(key, None)
+
+
+async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cancel one-shot user input flows; ConversationHandler flows keep their own /cancel fallbacks."""
+    has_pending_action = any(context.user_data.get(key) for key in _PENDING_USER_STATE_KEYS)
+    await _clear_user_state(context)
+    message = (
+        "✅ عملیات جاری لغو شد. هر زمان خواستید می‌توانید از منو دوباره شروع کنید."
+        if has_pending_action
+        else "در حال حاضر عملیات منتظری برای لغو وجود ندارد."
+    )
+    if update.effective_message:
+        await update.effective_message.reply_text(message)
 
 
 _BUTTON_HANDLERS = {
@@ -113,6 +130,22 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await ai_assistant.handle_ai_confirmation(update, context)
     elif context.user_data.get("awaiting_quiz_text"):
         await quiz.handle_quiz_text_message(update, context)
+    elif context.user_data.get("awaiting_quiz_count"):
+        await update.message.reply_text(
+            "لطفاً تعداد سوال را از دکمه‌های پیام قبلی انتخاب کنید یا /cancel را بفرستید."
+        )
+    elif context.user_data.get("awaiting_ocr_image"):
+        await update.message.reply_text(
+            "این مرحله منتظر عکس یا اسکرین‌شات است. برای لغو، /cancel را بفرستید."
+        )
+    elif context.user_data.get("awaiting_stt_voice"):
+        await update.message.reply_text(
+            "این مرحله منتظر پیام صوتی تلگرام است. برای لغو، /cancel را بفرستید."
+        )
+    elif context.user_data.get("awaiting_jozve_audio"):
+        await update.message.reply_text(
+            "این مرحله منتظر ویس یا فایل صوتی است. برای لغو، /cancel را بفرستید."
+        )
 
 
 @membership.membership_required
@@ -301,6 +334,12 @@ def main():
     app.add_handler(equipment_admin_edit.equipment_edit_conversation)
     app.add_handler(maintenance_admin_edit.maintenance_admin_conversation)
     app.add_handler(welcome.welcome_edit_conversation)
+
+    # ConversationHandlerها بالاتر ثبت شده‌اند تا fallbackهای /cancel خودشان
+    # را اجرا کنند؛ این handler حالت‌های انتظار یک‌مرحله‌ای ابزارهای کاربران را لغو می‌کند.
+    app.add_handler(CommandHandler(
+        "cancel", cancel_pending_action, filters=filters.ChatType.PRIVATE,
+    ))
 
     app.add_handler(
         MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, button_click)

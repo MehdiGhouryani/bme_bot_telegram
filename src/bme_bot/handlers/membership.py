@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 _MAX_RETRIES = 2
 _RETRY_DELAY = 0.6
 _MEMBER_STATUSES = frozenset({"member", "administrator", "creator"})
+_MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE = (
+    "فعلاً امکان بررسی عضویت در گروه وجود ندارد. لطفاً چند لحظه بعد دوباره تلاش کنید."
+)
 
 
 def send_join_request(update: Update):
@@ -64,10 +67,17 @@ def membership_required(func):
         status = await _get_membership_status(context, user.id)
 
         if status is None:
-            # خطای شبکه/timeout — به کاربر چیزی نمی‌گوییم؛ فقط callback را بی‌صدا می‌بندیم.
+            # خطای موقت شبکه یا Telegram API؛ به‌جای سکوت، علت توقف را روشن می‌کنیم.
             if update.callback_query:
                 try:
-                    await update.callback_query.answer()
+                    await update.callback_query.answer(
+                        _MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE, show_alert=True,
+                    )
+                except Exception:
+                    pass
+            elif update.effective_message:
+                try:
+                    await update.effective_message.reply_text(_MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE)
                 except Exception:
                     pass
             return
@@ -101,7 +111,7 @@ async def check_membership(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if status is None:
         try:
-            await query.answer()  # بی‌صدا؛ بدون متن خطا
+            await query.answer(_MEMBERSHIP_CHECK_UNAVAILABLE_MESSAGE, show_alert=True)
         except Exception:
             pass
         return

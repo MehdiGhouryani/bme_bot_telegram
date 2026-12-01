@@ -204,6 +204,64 @@ def test_tehran_schedule_time_uses_the_real_local_offset():
 
 
 @pytest.mark.asyncio
+async def test_cancel_pending_action_clears_one_shot_user_states():
+    user_data = {
+        "awaiting_request": True,
+        "awaiting_ai_question": True,
+        "ai_question_text": "private question",
+        "awaiting_ocr_image": True,
+        "awaiting_stt_voice": True,
+        "awaiting_quiz_count": True,
+        "awaiting_quiz_text": True,
+        "quiz_question_count": 5,
+        "awaiting_jozve_audio": True,
+    }
+    message = SimpleNamespace(reply_text=AsyncMock())
+    update = SimpleNamespace(effective_message=message)
+    context = SimpleNamespace(user_data=user_data)
+
+    await app.cancel_pending_action(update, context)
+
+    assert user_data == {}
+    message.reply_text.assert_awaited_once()
+    assert "لغو شد" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_cancel_without_pending_action_returns_clear_feedback():
+    message = SimpleNamespace(reply_text=AsyncMock())
+    update = SimpleNamespace(effective_message=message)
+    context = SimpleNamespace(user_data={})
+
+    await app.cancel_pending_action(update, context)
+
+    assert "عملیات منتظری" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("awaiting_ocr_image", "منتظر عکس"),
+        ("awaiting_stt_voice", "منتظر پیام صوتی"),
+        ("awaiting_jozve_audio", "منتظر ویس"),
+        ("awaiting_quiz_count", "تعداد سوال"),
+    ],
+)
+async def test_button_click_explains_expected_input_for_pending_tool(monkeypatch, state, expected):
+    monkeypatch.setattr(app.membership, "_get_membership_status", AsyncMock(return_value="member"))
+    message = SimpleNamespace(text="سلام", reply_text=AsyncMock())
+    update = SimpleNamespace(message=message, effective_user=SimpleNamespace(id=4242))
+    context = SimpleNamespace(user_data={state: True})
+
+    await app.button_click(update, context)
+
+    message.reply_text.assert_awaited_once()
+    assert expected in message.reply_text.await_args.args[0]
+    assert "/cancel" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_describe_update_redacts_private_message_text():
     secret_text = "اطلاعات خصوصی کاربر که نباید در گزارش خطا بیاید"
     update = Update(

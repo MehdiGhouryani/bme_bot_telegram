@@ -59,7 +59,7 @@ _MAX_UPLOADED_TEXT_LENGTH = 4096
 
 _SUPPORTED_EXTENSIONS = frozenset({"docx", "txt"})
 
-_QUESTION_COUNT_PROMPT = "چند تا سوال می‌خوای؟ 🔢"
+_QUESTION_COUNT_PROMPT = "چند تا سوال می‌خوای؟ 🔢\nبرای لغو، /cancel را بفرستید."
 _PROMPT_FOR_TEXT_MESSAGE = (
     "لطفاً متن درسی‌ای که می‌خواید ازش کوییز بسازم رو بفرستید،\n"
     "یا یه فایل Word (.docx) یا متنی (.txt) آپلود کنید 🧠"
@@ -176,6 +176,7 @@ def _parse_and_validate_quiz(raw_text: str) -> list[dict]:
 
 
 async def handle_quiz_tool_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["awaiting_quiz_count"] = True
     await update.message.reply_text(_QUESTION_COUNT_PROMPT, reply_markup=_question_count_markup())
 
 
@@ -206,6 +207,12 @@ async def handle_quiz_count_callback(update: Update, context: ContextTypes.DEFAU
     """callback_data: quiz_count:{n}. بعد از انتخاب تعداد، پرچم awaiting_quiz_text
     فعال می‌شه — از همین‌جا به بعد جریان قبلی (متن یا فایل) شروع می‌شه."""
     query = update.callback_query
+    if not context.user_data.get("awaiting_quiz_count"):
+        await query.answer(
+            "این درخواست لغو شده یا منقضی شده است. دوباره از منوی کوییز شروع کنید.",
+            show_alert=True,
+        )
+        return
     try:
         count = int(data.split(":", 1)[1])
     except (IndexError, ValueError):
@@ -215,6 +222,7 @@ async def handle_quiz_count_callback(update: Update, context: ContextTypes.DEFAU
         await query.answer(_INVALID_COUNT_MESSAGE, show_alert=True)
         return
 
+    context.user_data.pop("awaiting_quiz_count", None)
     context.user_data["quiz_question_count"] = count
     context.user_data["awaiting_quiz_text"] = True
     await query.answer()
@@ -227,13 +235,10 @@ async def _generate_and_send_quiz(
     chat_id = update.effective_chat.id
     user_id = update.effective_user.id
 
-    if not config.GEMINI_API_KEY:
+    if not ai_service.is_configured():
         await update.message.reply_text(messages.AI_UNAVAILABLE)
-        # قبلاً هیچ گزارشی به ادمین نمی‌رفت این‌جا — شاخه‌ی
-        # except ai_service.AIServiceUnavailable پایین‌تر تنها جای این کار
-        # بود ولی چون این چک همیشه زودتر برمی‌گرده، هیچ‌وقت بهش نمی‌رسید.
         await error_reporting.report_service_issue(
-            context, "GEMINI_API_KEY تنظیم نشده است.",
+            context, "هیچ AI provider پیکربندی‌شده‌ای برای کوییز کلید قابل‌استفاده ندارد.",
             context_label="quiz", failure_feature="quiz", user_id=user_id,
         )
         return

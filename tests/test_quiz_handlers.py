@@ -67,6 +67,7 @@ def _valid_quiz_json(count=5):
 @pytest.fixture(autouse=True)
 def _configured_and_allowed_by_default(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setattr(ai_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
@@ -155,6 +156,7 @@ async def test_tool_selected_shows_question_count_picker():
     await quiz.handle_quiz_tool_selected(update, context)
 
     assert "awaiting_quiz_text" not in context.user_data  # هنوز نه — اول باید تعداد انتخاب بشه
+    assert context.user_data["awaiting_quiz_count"] is True
     message.reply_text.assert_awaited_once()
     args, kwargs = message.reply_text.await_args
     assert args[0] == quiz._QUESTION_COUNT_PROMPT
@@ -540,7 +542,7 @@ def _fake_query(data):
 async def test_quiz_count_callback_valid_count_sets_state_and_prompts():
     query = _fake_query("quiz_count:7")
     update = SimpleNamespace(callback_query=query)
-    context = SimpleNamespace(user_data={})
+    context = SimpleNamespace(user_data={"awaiting_quiz_count": True})
 
     await quiz.handle_quiz_count_callback(update, context, query.data)
 
@@ -553,11 +555,11 @@ async def test_quiz_count_callback_valid_count_sets_state_and_prompts():
 async def test_quiz_count_callback_rejects_out_of_range_count():
     query = _fake_query("quiz_count:99")
     update = SimpleNamespace(callback_query=query)
-    context = SimpleNamespace(user_data={})
+    context = SimpleNamespace(user_data={"awaiting_quiz_count": True})
 
     await quiz.handle_quiz_count_callback(update, context, query.data)
 
-    assert context.user_data == {}
+    assert context.user_data == {"awaiting_quiz_count": True}
     query.answer.assert_awaited_once_with(quiz._INVALID_COUNT_MESSAGE, show_alert=True)
     query.edit_message_text.assert_not_called()
 
@@ -566,12 +568,59 @@ async def test_quiz_count_callback_rejects_out_of_range_count():
 async def test_quiz_count_callback_rejects_malformed_data():
     query = _fake_query("quiz_count:not_a_number")
     update = SimpleNamespace(callback_query=query)
+    context = SimpleNamespace(user_data={"awaiting_quiz_count": True})
+
+    await quiz.handle_quiz_count_callback(update, context, query.data)
+
+    assert context.user_data == {"awaiting_quiz_count": True}
+    assert query.answer.await_args.kwargs["show_alert"] is True
+
+
+@pytest.mark.asyncio
+async def test_quiz_count_callback_after_cancel_is_rejected():
+    query = _fake_query("quiz_count:5")
+    update = SimpleNamespace(callback_query=query)
     context = SimpleNamespace(user_data={})
 
     await quiz.handle_quiz_count_callback(update, context, query.data)
 
-    assert context.user_data == {}
+    query.answer.assert_awaited_once()
     assert query.answer.await_args.kwargs["show_alert"] is True
+    assert context.user_data == {}
+
+
+@pytest.mark.asyncio
+async def test_quiz_works_with_fallback_provider_when_gemini_key_is_missing(monkeypatch):
+    update, message = _make_update_with_text()
+    context = _make_context(user_data={"awaiting_quiz_text": True})
+    processing_message = SimpleNamespace(edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    monkeypatch.setattr(config, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(ai_service, "is_configured", lambda: True)
+    ask_mock = AsyncMock(return_value=(_valid_quiz_json(count=1), "groq/openai/gpt-oss-120b"))
+    monkeypatch.setattr(ai_service, "ask", ask_mock)
+
+    await quiz.handle_quiz_text_message(update, context)
+
+    ask_mock.assert_awaited_once()
+    assert context.bot.send_poll.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_quiz_reports_unavailable_only_when_no_ai_provider_is_configured(monkeypatch):
+    update, message = _make_update_with_text()
+    context = _make_context(user_data={"awaiting_quiz_text": True})
+    monkeypatch.setattr(ai_service, "is_configured", lambda: False)
+    ask_mock = AsyncMock(side_effect=AssertionError("AI must not be called"))
+    monkeypatch.setattr(ai_service, "ask", ask_mock)
+    report_mock = AsyncMock()
+    monkeypatch.setattr(error_reporting, "report_service_issue", report_mock)
+
+    await quiz.handle_quiz_text_message(update, context)
+
+    ask_mock.assert_not_called()
+    message.reply_text.assert_awaited_once_with(messages.AI_UNAVAILABLE)
+    report_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
