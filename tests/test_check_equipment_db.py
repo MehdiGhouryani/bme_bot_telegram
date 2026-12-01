@@ -307,3 +307,25 @@ def test_compare_databases_does_not_modify_input_databases(tmp_path):
     compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
 
     assert server.read_bytes() == before
+
+
+def test_compare_databases_includes_per_device_markdown_diagnostics(tmp_path):
+    reference = tmp_path / "reference.db"
+    server = tmp_path / "server.db"
+    _make_comparison_db(reference, [{
+        "name": "dev_a", "definition": "*تعریف*", "types": "متن سالم",
+        "structure": "ساختار", "operation": "عملکرد", "advantages_disadvantages": "مزایا",
+        "safety": "ایمنی", "related_technologies": "مشابه", "photo": JPEG,
+    }])
+    _make_comparison_db(server, [{
+        "name": "dev_a", "definition": "*تعریف*", "types": "**متن ناقص",
+        "structure": "ساختار", "operation": "عملکرد", "advantages_disadvantages": "مزایا",
+        "safety": "ایمنی", "related_technologies": "مشابه", "photo": JPEG,
+    }])
+
+    report = compare_tool.compare_databases(str(server), str(reference), TREE, ACTIONS)
+
+    device = next(row for row in report["device_field_matrix"] if row["device"] == "dev_a")
+    assert device["fields"]["types"]["server"]["format_issues"]
+    assert device["fields"]["types"]["server_status"] == "present"
+    assert device["fields"]["definition"]["server"]["format_issues"] == []

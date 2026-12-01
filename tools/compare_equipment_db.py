@@ -21,6 +21,8 @@ from urllib.parse import quote
 MAX_CAPTION_UTF16 = 1024
 MAX_RICH_BYTES = 32768
 MAX_PLAIN_UTF16 = 4096
+from check_equipment_db import definition_legacy_problems, rich_problems
+
 _IMAGE_MAGICS = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 
 
@@ -70,6 +72,10 @@ def _value_meta(value, column: str) -> dict:
             "utf8_bytes": len(value.encode("utf-8", errors="replace")),
             "utf16_units": _utf16_len(value),
         })
+        if column == "definition":
+            meta["format_issues"] = definition_legacy_problems(value)
+        elif column != "photo":
+            meta["format_issues"] = rich_problems(value)
     elif isinstance(value, (bytes, bytearray, memoryview)):
         raw = bytes(value)
         meta["bytes"] = len(raw)
@@ -85,6 +91,8 @@ def _value_meta(value, column: str) -> dict:
             meta["image_format"] = kind
     elif value is not None:
         meta["scalar_value_is_stringified_for_runtime"] = True
+        if column != "photo":
+            meta["format_issues"] = ["stored value is not text; runtime converts it to a string"]
     if column == "photo" and isinstance(value, str):
         meta["image_format"] = "telegram_file_id_or_url"
     return meta
@@ -194,42 +202,104 @@ def compare_databases(server_path: str, reference_path: str, tree: dict, actions
     }
 
     differences = []
+    device_field_matrix = []
     field_stats = {
-        field: {"server_missing_or_empty": 0, "reference_missing_or_empty": 0, "changed": 0}
+        field: {
+            "server_missing_or_empty": 0,
+            "reference_missing_or_empty": 0,
+            "changed": 0,
+            "server_non_text_values": 0,
+            "server_markdown_issue_fields": 0,
+        }
         for field in ("photo", *ordered_actions)
     }
-    for device in sorted(device_ids | server_names | reference_names):
+
+    def _field_status(group: list[dict], field: str):
+        if not group:
+            return "missing_row", None
+        if len(group) > 1:
+            return "duplicate_rows", None
+        meta = group[0][field]
+        return ("empty" if meta["empty"] else "present"), meta
+
+    for device in sorted(device_ids):
         server_group = server["rows"].get(device, [])
         reference_group = reference["rows"].get(device, [])
-        if len(server_group) != 1 or len(reference_group) != 1:
-            if len(server_group) != len(reference_group):
-                differences.append({
-                    "device": device,
-                    "field": "_row",
-                    "kind": "row_count_changed_or_duplicate",
-                    "reference_rows": len(reference_group),
-                    "server_rows": len(server_group),
-                })
-            if len(server_group) != 1 or len(reference_group) != 1:
-                continue
-        server_row = server_group[0]
-        reference_row = reference_group[0]
+        matrix_fields = {}
         for field in ("photo", *ordered_actions):
-            sm = server_row[field]
-            rm = reference_row[field]
-            if sm["empty"]:
+            server_status, server_meta = _field_status(server_group, field)
+            reference_status, reference_meta = _field_status(reference_group, field)
+            changed = (
+                server_status != reference_status
+                or (
+                    server_meta is not None and reference_meta is not None
+                    and (
+                        server_meta["sha256"] != reference_meta["sha256"]
+                        or server_meta["storage_type"] != reference_meta["storage_type"]
+                    )
+                )
+            )
+            matrix_fields[field] = {
+                "server_status": server_status,
+                "reference_status": reference_status,
+                "server": server_meta,
+                "reference": reference_meta,
+                "changed": changed,
+            }
+            if server_status in ("missing_row", "empty", "duplicate_rows"):
                 field_stats[field]["server_missing_or_empty"] += 1
-            if rm["empty"]:
+            if reference_status in ("missing_row", "empty", "duplicate_rows"):
                 field_stats[field]["reference_missing_or_empty"] += 1
-            if sm["sha256"] != rm["sha256"] or sm["storage_type"] != rm["storage_type"]:
+            if server_meta is not None:
+                if server_meta["storage_type"] not in ("str", "null"):
+                    field_stats[field]["server_non_text_values"] += 1
+                if server_meta.get("format_issues"):
+                    field_stats[field]["server_markdown_issue_fields"] += 1
+            if changed:
                 field_stats[field]["changed"] += 1
                 differences.append({
                     "device": device,
                     "field": field,
-                    "kind": "value_changed",
-                    "reference": rm,
-                    "server": sm,
+                    "kind": "value_or_presence_changed",
+                    "reference_status": reference_status,
+                    "server_status": server_status,
+                    "reference": reference_meta,
+                    "server": server_meta,
                 })
+        device_field_matrix.append({
+            "device": device,
+            "server_row_status": "missing" if not server_group else (
+                "duplicate" if len(server_group) > 1 else "present"
+            ),
+            "reference_row_status": "missing" if not reference_group else (
+                "duplicate" if len(reference_group) > 1 else "present"
+            ),
+            "fields": matrix_fields,
+        })
+
+    # ردیف‌های خارج از منو هم از دید مقایسه پنهان نمی‌مانند.
+    for device in sorted((server_names | reference_names) - device_ids):
+        server_group = server["rows"].get(device, [])
+        reference_group = reference["rows"].get(device, [])
+        if len(server_group) != len(reference_group):
+            differences.append({
+                "device": device,
+                "field": "_row",
+                "kind": "row_count_changed_or_duplicate",
+                "reference_rows": len(reference_group),
+                "server_rows": len(server_group),
+            })
+        if len(server_group) == 1 and len(reference_group) == 1:
+            for field in ("photo", *ordered_actions):
+                sm, rm = server_group[0][field], reference_group[0][field]
+                if sm["sha256"] != rm["sha256"] or sm["storage_type"] != rm["storage_type"]:
+                    differences.append({
+                        "device": device,
+                        "field": field,
+                        "kind": "value_changed_outside_menu",
+                        "reference": rm,
+                        "server": sm,
+                    })
 
     structural_errors = []
     for label, db in (("server", server), ("reference", reference)):
@@ -273,6 +343,7 @@ def compare_databases(server_path: str, reference_path: str, tree: dict, actions
         },
         "schema_comparison": schema,
         "field_statistics": field_stats,
+        "device_field_matrix": device_field_matrix,
         "changed_values": differences,
         "summary": {
             "server_rows": server.get("row_count", 0),
