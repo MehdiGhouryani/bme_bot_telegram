@@ -395,4 +395,5 @@ async def test_membership_required_still_handles_membership_check_failure_gracef
 
     await wrapped(update, context)  # نباید RuntimeError را بالا بفرستد
 
-    assert update.message.replies == []
+    assert len(update.message.replies) == 1
+    assert "چند لحظه بعد" in update.message.replies[0]
