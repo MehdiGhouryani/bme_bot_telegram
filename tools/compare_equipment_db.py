@@ -310,6 +310,27 @@ def compare_databases(server_path: str, reference_path: str, tree: dict, actions
         if missing_required and not any(e.startswith(f"{label}:missing_columns:") for e in structural_errors):
             structural_errors.append(f"{label}:missing_columns:{','.join(missing_required)}")
 
+        # A successful SQLite read is not proof of a usable equipment catalogue:
+        # duplicate keys make fetchone()/UPDATE ambiguous, and invalid names are
+        # silently excluded from the per-device comparison matrix.
+        duplicate_names = db.get("duplicate_names") or []
+        if duplicate_names:
+            structural_errors.append(f"{label}:duplicate_names:{len(duplicate_names)}")
+        invalid_name_rows = int(db.get("invalid_name_rows", 0) or 0)
+        if invalid_name_rows:
+            structural_errors.append(f"{label}:invalid_name_rows:{invalid_name_rows}")
+
+    # Every device exposed by the menu must have exactly one usable row in both
+    # databases. Keep extra non-menu rows informational; they may be intentional.
+    if reachable_missing_server:
+        structural_errors.append(
+            f"server:missing_reachable_devices:{len(reachable_missing_server)}"
+        )
+    if reachable_missing_reference:
+        structural_errors.append(
+            f"reference:missing_reachable_devices:{len(reachable_missing_reference)}"
+        )
+
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "privacy": {
