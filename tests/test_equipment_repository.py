@@ -226,3 +226,33 @@ async def test_update_action_text_rejects_sql_injection_attempt(temp_equipment_d
     # جدول هنوز باید سالم باشد
     result = await equipment_repository.get_action_text("xray", "structure")
     assert result == "ساختار دستگاه"
+
+
+@pytest.mark.asyncio
+async def test_blob_text_value_is_decoded_instead_of_breaking_device_button(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET structure = ? WHERE name = 'xray'", ("متن فارسی".encode("utf-8"),))
+    conn.commit()
+    conn.close()
+
+    assert await equipment_repository.get_action_text("xray", "structure") == "متن فارسی"
+
+
+@pytest.mark.asyncio
+async def test_non_text_scalar_is_normalized_to_string(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET structure = 123 WHERE name = 'xray'")
+    conn.commit()
+    conn.close()
+
+    assert await equipment_repository.get_action_text("xray", "structure") == "123"
+
+
+@pytest.mark.asyncio
+async def test_blob_definition_is_decoded_and_photo_is_preserved(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET definition = ? WHERE name = 'xray'", ("معرفی".encode("utf-8"),))
+    conn.commit()
+    conn.close()
+
+    assert await equipment_repository.get_definition_with_photo("xray") == ("معرفی", "photo_file_id")

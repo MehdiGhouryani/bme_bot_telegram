@@ -119,10 +119,12 @@ def test_duplicate_and_blank_names_are_errors(tmp_path):
     assert any("فاصله" in e for e in errors)
 
 
-def test_definition_without_photo_is_error(tmp_path):
+def test_definition_without_photo_is_warning_because_text_fallback_exists(tmp_path):
     db = tmp_path / "m.db"
     _make_db(db, [{"name": "dev_a", "photo": None}, {"name": "dev_b"}])
-    assert any("عکس ندارد" in e for e in _check(db)["errors"])
+    result = _check(db)
+    assert result["errors"] == []
+    assert any("عکس ندارد" in w for w in result["warnings"])
 
 
 def test_bad_photo_bytes_error_and_webp_warning(tmp_path):
@@ -130,8 +132,8 @@ def test_bad_photo_bytes_error_and_webp_warning(tmp_path):
     webp = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"0" * 10
     _make_db(db, [{"name": "dev_a", "photo": b"not an image"}, {"name": "dev_b", "photo": webp}])
     result = _check(db)
-    assert any("dev_a.photo" in e for e in result["errors"])
-    assert not any("dev_b.photo" in e for e in result["errors"])
+    assert not result["errors"]
+    assert any("dev_a.photo" in w for w in result["warnings"])
     assert any("dev_b.photo" in w and "WebP" in w for w in result["warnings"])
 
 
@@ -183,3 +185,19 @@ def test_fix_converts_definition_and_webp_only_and_leaves_source_untouched(tmp_p
     assert row[cols.index("definition")] == "*بولد* متن"
     assert bytes(row[cols.index("photo")])[:3] == b"\xff\xd8\xff"
     assert _check(dst)["errors"] == []
+
+
+def test_text_photo_file_id_is_supported_as_remote_reference(tmp_path):
+    db = tmp_path / "m.db"
+    _make_db(db, [{"name": "dev_a", "photo": "AgACAgQAAxkBAAIB"} , {"name": "dev_b"}])
+    result = _check(db)
+    assert result["errors"] == []
+    assert any("file_id/URL" in w for w in result["warnings"])
+
+
+def test_binary_text_column_is_normalized_and_reported_as_warning(tmp_path):
+    db = tmp_path / "m.db"
+    _make_db(db, [{"name": "dev_a", "structure": "ساختار".encode("utf-8")}, {"name": "dev_b"}])
+    result = _check(db)
+    assert result["errors"] == []
+    assert any("dev_a.structure" in w and "bytes" in w for w in result["warnings"])

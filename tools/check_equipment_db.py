@@ -15,11 +15,11 @@
 # - جدول information با ستون‌های name + همه‌ی اکشن‌های device_detail_template +
 #   photo (equipment_repository). ردیف هر دستگاه با name == شناسه‌ی دستگاه در
 #   data/equipment_menu.json (device_line).
-# - «معرفی» (definition) به‌صورت *کپشن عکس* با ParseMode.MARKDOWN قدیمی (V1)
-#   فرستاده می‌شه: بولد = یک ستاره، سقف ۱۰۲۴ واحد UTF-16، و عکس الزامی است
-#   (send_photo بدون عکس شکست می‌خوره). بولد دو‌ستاره اینجا *فرمت اشتباهه*.
-# - بقیه‌ی اکشن‌ها اول با Rich Markdown (سقف ۳۲۷۶۸ بایت)، و در صورت شکست با
-#   Markdown قدیمی/پیام ساده (سقف ۴۰۹۶ واحد UTF-16) نشون داده می‌شن.
+# - «معرفی» (definition) در صورت وجود عکس به‌صورت کپشن Markdown قدیمی فرستاده
+#   می‌شود؛ اگر عکس نباشد یا ارسال آن شکست بخورد، متن در پیام جداگانه با
+#   Markdown قدیمی/متن ساده نمایش داده می‌شود. پس نبود عکس خطای مسدودکننده نیست.
+# - بقیه‌ی اکشن‌ها ابتدا Rich Markdown و در صورت شکست Markdown قدیمی و در نهایت
+#   متن ساده می‌شوند؛ ایرادهای قالب‌بندی به‌صورت warning گزارش می‌شوند.
 #
 # خروجی: errors (باید قبل از استقرار رفع بشن) و warnings (آگاهی/تصمیم شما).
 # کد خروج ۱ اگه error وجود داشته باشه.
@@ -45,6 +45,21 @@ def _is_webp(head: bytes) -> bool:
 
 def _utf16_len(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
+
+
+def _text_value(value, *, name: str, column: str, warnings: list[str]) -> str | None:
+    """SQLite اجازه می‌دهد در ستون TEXT مقدار BLOB/عدد هم ذخیره شود."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    warnings.append(
+        f"{name}.{column}: نوع ذخیره‌شده {type(value).__name__} است؛ "
+        "در زمان نمایش به متن تبدیل می‌شود"
+    )
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).decode("utf-8", errors="replace")
+    return str(value)
 
 
 def _unescaped(text: str) -> str:
@@ -160,40 +175,54 @@ def check_database(db_path: str, tree: dict, allowed_actions: set[str]) -> dict:
         photo = r["photo"]
         definition = r["definition"]
 
+        definition = _text_value(
+            r["definition"], name=name, column="definition", warnings=warnings,
+        )
         if definition:
             for p in definition_legacy_problems(definition):
-                errors.append(f"{name}.definition: {p}")
+                warnings.append(f"{name}.definition: {p} — در نمایش از fallback استفاده می‌شود")
             if not photo:
-                errors.append(f"{name}: «معرفی» دارد ولی عکس ندارد (send_photo بدون عکس شکست می‌خورد)")
+                warnings.append(
+                    f"{name}.definition: عکس ندارد؛ متن معرفی در پیام متنی نمایش داده می‌شود"
+                )
+
         if photo:
-            if not isinstance(photo, (bytes, bytearray)):
-                errors.append(f"{name}.photo: BLOB نیست ({type(photo).__name__})")
-            else:
+            if isinstance(photo, str):
+                warnings.append(
+                    f"{name}.photo: مقدار متنی است (file_id/URL)؛ اعتبار remote در بررسی آفلاین ممکن نیست"
+                )
+            elif isinstance(photo, (bytes, bytearray, memoryview)):
                 head = bytes(photo[:12])
                 if _is_webp(head):
                     warnings.append(
-                        f"{name}.photo: فرمت WebP است (پذیرش WebP به‌عنوان photo توسط تلگرام "
-                        "تأیید نشده؛ --fix به JPEG تبدیلش می‌کند)"
+                        f"{name}.photo: فرمت WebP است؛ ممکن است ارسال عکس رد شود و متن جایگزین شود"
                     )
                 elif not head.startswith(_IMAGE_MAGICS):
-                    errors.append(f"{name}.photo: فرمت JPEG/PNG معتبر نیست")
+                    warnings.append(
+                        f"{name}.photo: امضای JPEG/PNG شناخته نشد؛ متن معرفی همچنان fallback دارد"
+                    )
                 if len(photo) > MAX_PHOTO_BYTES:
-                    errors.append(f"{name}.photo: بزرگ‌تر از {MAX_PHOTO_BYTES} بایت")
+                    warnings.append(
+                        f"{name}.photo: بزرگ‌تر از {MAX_PHOTO_BYTES} بایت؛ ارسال عکس ممکن است رد شود"
+                    )
+            else:
+                warnings.append(
+                    f"{name}.photo: نوع پشتیبانی‌نشده {type(photo).__name__}؛ متن معرفی fallback دارد"
+                )
 
         for col in action_cols:
             if col == "definition":
                 continue
-            text = r[col]
+            text = _text_value(r[col], name=name, column=col, warnings=warnings)
             if not text:
                 if name in reachable:
                     warnings.append(f"{name}.{col}: خالی")
                 continue
             for p in rich_problems(text):
-                errors.append(f"{name}.{col}: {p}")
+                warnings.append(f"{name}.{col}: {p} — fallback به Markdown/متن ساده انجام می‌شود")
             if _utf16_len(text) > MAX_PLAIN_UTF16:
                 warnings.append(
-                    f"{name}.{col}: {_utf16_len(text)} > {MAX_PLAIN_UTF16} — اگر Rich رد شود، "
-                    "مسیر جایگزین (Markdown قدیمی) نمی‌تواند نمایشش بدهد"
+                    f"{name}.{col}: {_utf16_len(text)} واحد UTF-16؛ محتوا در چند پیام ارسال می‌شود"
                 )
     return {"errors": errors, "warnings": warnings, "info": info}
 

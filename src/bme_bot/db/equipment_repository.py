@@ -20,10 +20,33 @@
 # لایه‌ی دیتابیس مجبور نباشد از لایه‌ی UI (keyboards/menu_builder.py)
 # import کند.
 
+import logging
+
 from . import equipment_connection
 from .. import equipment_tree
 
+logger = logging.getLogger(__name__)
 ALLOWED_ACTIONS = equipment_tree.get_allowed_actions()
+
+
+def _normalize_text(value, *, device: str, action: str) -> str | None:
+    """SQLite ستون‌های پویا ممکن است برخلاف affinity متن، BLOB/عدد برگردانند.
+
+    متن UTF-8 را با جایگزینی بایت خراب decode می‌کنیم و مقادیر scalar را
+    به رشته تبدیل می‌کنیم تا نوع داده‌ی غیرمنتظره، کل دکمه را از کار نیندازد.
+    هرگز خود محتوا را در log ثبت نمی‌کنیم.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    logger.warning(
+        "normalizing non-text equipment field device=%s action=%s type=%s",
+        device, action, type(value).__name__,
+    )
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).decode("utf-8", errors="replace")
+    return str(value)
 
 
 async def get_definition_with_photo(device: str):
@@ -48,9 +71,13 @@ async def get_definition_with_photo(device: str):
         ) as cursor:
             row = await cursor.fetchone()
 
-    if row is None or (not row[0] and not row[1]):
+    if row is None:
         return None
-    return row
+    definition = _normalize_text(row[0], device=device, action="definition")
+    photo = row[1]
+    if not definition and not photo:
+        return None
+    return definition, photo
 
 
 async def get_action_text(device: str, action: str):
@@ -67,7 +94,7 @@ async def get_action_text(device: str, action: str):
             f"SELECT {action} FROM information WHERE name = ?", (device,)
         ) as cursor:
             row = await cursor.fetchone()
-            return row[0] if row else None
+            return _normalize_text(row[0], device=device, action=action) if row else None
 
 
 async def update_action_text(device: str, action: str, new_text: str) -> None:
