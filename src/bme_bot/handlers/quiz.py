@@ -159,8 +159,12 @@ def _validate_docx_archive(file_bytes: bytes) -> None:
                     # OOXML does not need DTDs or custom entities. Reject them
                     # before handing XML to the third-party parser to avoid
                     # entity-expansion attacks.
-                    xml_head = archive.open(member).read(min(member.file_size, 4096)).lower()
-                    if b"<!doctype" in xml_head or b"<!entity" in xml_head:
+                    xml_payload = archive.read(member)
+                    if xml_payload.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+                        xml_text = xml_payload.decode("utf-16", errors="replace").casefold()
+                    else:
+                        xml_text = xml_payload.decode("utf-8", errors="replace").casefold()
+                    if "<!doctype" in xml_text or "<!entity" in xml_text:
                         raise DocumentExtractionFailed("DOCX XML contains a forbidden DTD/entity declaration")
     except DocumentExtractionFailed:
         raise
@@ -175,7 +179,7 @@ def _extract_text_from_bytes(file_bytes: bytes, extension: str) -> str:
         _validate_docx_archive(file_bytes)
         try:
             return docx2txt.process(io.BytesIO(file_bytes))
-        except (zipfile.BadZipFile, KeyError, OSError, RuntimeError, ValueError) as exc:
+        except Exception as exc:
             raise DocumentExtractionFailed("DOCX content could not be parsed") from exc
     raise UnsupportedDocumentFormat(extension)
 
