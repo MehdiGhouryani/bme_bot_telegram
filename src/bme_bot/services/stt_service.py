@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 _HTTP_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 _MAX_RETRIES = 1  # صدا سنگین‌تر از عکس است؛ عمداً کمتر از OCR (که ۲ است)
 
-_FFMPEG_TIMEOUT_SECONDS = 30
+_FFMPEG_TIMEOUT_SECONDS = 60
 _MAX_INPUT_AUDIO_BYTES = 20 * 1024 * 1024
 _MAX_AUDIO_DURATION_SECONDS = 20 * 60
 _MAX_WAV_OUTPUT_BYTES = 40 * 1024 * 1024
@@ -137,7 +137,7 @@ async def _ogg_to_wav_bytes(ogg_bytes: bytes) -> bytes:
             "-ar", "16000", "-ac", "1", "-f", "wav", "pipe:1",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
     except FileNotFoundError:
         raise SttProviderError("ffmpeg نصب نیست (apt install ffmpeg)")
@@ -157,7 +157,7 @@ async def _ogg_to_wav_bytes(ogg_bytes: bytes) -> bytes:
         raise
 
     if proc.returncode != 0 or not stdout:
-        raise SttProviderError(f"تبدیل ffmpeg شکست خورد: {stderr.decode(errors='ignore')[:200]}")
+        raise SttProviderError("تبدیل فایل صوتی به WAV ناموفق بود.")
     if len(stdout) > _MAX_WAV_OUTPUT_BYTES:
         raise SttProviderError("حجم صدای تبدیل‌شده از سقف مجاز بیشتر شد.")
     return stdout
