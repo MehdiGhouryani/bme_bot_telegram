@@ -18,6 +18,7 @@
 import asyncio
 import logging
 import os
+import weakref
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 from typing import Callable
@@ -37,16 +38,15 @@ _BUSY_TIMEOUT_SECONDS = 10.0
 # Lockها به event loop وابسته‌اند، اما set مسیرها process-wide باقی می‌ماند؛
 # وضعیت WAL پس از فعال‌سازی داخل خود فایل دیتابیس پایدار است.
 _wal_enabled_paths: set[str] = set()
-_wal_setup_locks: dict[int, asyncio.Lock] = {}
+_wal_setup_locks: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def _get_wal_setup_lock() -> asyncio.Lock:
     loop = asyncio.get_running_loop()
-    loop_id = id(loop)
-    lock = _wal_setup_locks.get(loop_id)
+    lock = _wal_setup_locks.get(loop)
     if lock is None:
         lock = asyncio.Lock()
-        _wal_setup_locks[loop_id] = lock
+        _wal_setup_locks[loop] = lock
     return lock
 
 
