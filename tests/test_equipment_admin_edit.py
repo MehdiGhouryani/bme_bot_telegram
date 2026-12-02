@@ -108,7 +108,7 @@ class FakeBot:
 
         class FakeTelegramFile:
             async def download_as_bytearray(self):
-                return bytearray(b"\\xff\\xd8\\xfftest-image")
+                return bytearray(b"\xff\xd8\xfftest-image")
 
         return FakeTelegramFile()
 
@@ -320,7 +320,7 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
 
     assert result == equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION
     assert bot.sent_photos[0][1] == "LARGE_ID"
-    assert context.user_data["equipment_edit"]["pending_photo_data"] == b"\\xff\\xd8\\xfftest-image"
+    assert context.user_data["equipment_edit"]["pending_photo_data"] == b"\xff\xd8\xfftest-image"
     assert bot.requested_files == ["LARGE_ID"]
     assert await equipment_repository.get_definition_with_photo("xray") == ("تعریف اشعه ایکس", "PHOTO123")
 
@@ -335,7 +335,7 @@ async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_eq
         "equipment_edit": {
             "device": "xray", "action": "definition", "line": "imaging_devices",
             "chat_id": 111, "message_id": 555, "edit_mode": "photo",
-            "pending_photo_data": b"\\xff\\xd8\\xfftest-image", "operation_id": "photo-op",
+            "pending_photo_data": b"\xff\xd8\xfftest-image", "operation_id": "photo-op",
         },
     })
 
@@ -343,10 +343,28 @@ async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_eq
 
     assert result == ConversationHandler.END
     assert await equipment_repository.get_action_text("xray", "definition") == "تعریف اشعه ایکس"
-    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\\xff\\xd8\\xfftest-image"
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xfftest-image"
     assert query.edited_captions[0][2] == "تعریف اشعه ایکس"
     assert "equipment_edit" not in context.user_data
     assert bot.deleted_messages == [(111, 555)]
+
+
+@pytest.mark.asyncio
+async def test_cancel_command_disables_pending_photo_preview_keyboard():
+    bot = FakeBot()
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "edit_mode": "photo",
+            "chat_id": 111, "message_id": 555, "preview_message_id": 777,
+        },
+    })
+    update = _make_message_update("/cancel")
+
+    result = await equipment_admin_edit.cancel_edit(update, context)
+
+    assert result == ConversationHandler.END
+    assert "equipment_edit" not in context.user_data
+    assert bot.edited_reply_markups == [(111, 777, None)]
 
 
 @pytest.mark.asyncio
@@ -356,7 +374,7 @@ async def test_cancel_photo_edit_confirmation_clears_state_without_saving(temp_e
         "equipment_edit": {
             "device": "xray", "action": "definition", "line": "imaging_devices",
             "chat_id": 111, "message_id": 555, "edit_mode": "photo",
-            "pending_photo_data": b"\\xff\\xd8\\xffunsaved",
+            "pending_photo_data": b"\xff\xd8\xffunsaved",
         },
     })
 

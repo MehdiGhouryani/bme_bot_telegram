@@ -439,7 +439,8 @@ async def remind_photo_needed(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def remind_photo_confirmation_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message.text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
-        context.user_data.pop("equipment_edit", None)
+        edit_state = context.user_data.pop("equipment_edit", None)
+        await _clear_photo_preview_keyboard(context, edit_state)
         await update.message.reply_text("ویرایش تصویر لغو شد. برای ادامه دوباره از منوی دستگاه اقدام کنید.")
         return ConversationHandler.END
     await update.message.reply_text(
