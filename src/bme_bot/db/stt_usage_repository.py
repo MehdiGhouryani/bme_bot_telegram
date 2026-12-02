@@ -12,7 +12,6 @@
 # مصرف‌شده‌ی امروز» است، نه تعداد فایل.
 
 import time
-from datetime import date
 from typing import Tuple
 
 from . import app_connection, feature_limits_repository, usage_limit_helper
@@ -25,7 +24,7 @@ async def check_stt_limit(user_id: int, duration_seconds: int) -> Tuple[bool, st
     duration_seconds مدت *همین* فایلی است که می‌خواهد پردازش شود - قبل از
     پردازش چک می‌شود که اضافه‌شدنش سقف را رد نکند."""
     daily_limit_seconds, cooldown_seconds, _ = await feature_limits_repository.get_limit(_FEATURE_NAME)
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
     current_time = int(time.time())
 
     async with app_connection.get_connection() as conn:
