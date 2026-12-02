@@ -383,14 +383,14 @@ async def test_ask_clear_confirm_shows_count_and_two_buttons(temp_equipment_db):
     assert result == mae.MENU
     assert "2 آیتم" in query.edited_text
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_do:xray:common_failures:0" in callback_datas
+    assert "maint_admin_clear_do:xray:common_failures:2" in callback_datas
     assert "maint_admin_clear_no:xray:common_failures" in callback_datas
 
 
 @pytest.mark.asyncio
 async def test_do_clear_removes_items_and_logs(temp_equipment_db, _log_action_mock):
     await mr.add_item("xray", "common_failures", "text", "a", None)
-    query = FakeQuery("maint_admin_clear_do:xray:common_failures")
+    query = FakeQuery("maint_admin_clear_do:xray:common_failures:1")
 
     result = await mae.do_clear(_callback_update(query), _context())
 
@@ -530,3 +530,17 @@ async def test_stale_clear_confirmation_does_not_delete_new_items(temp_equipment
         ("text", "آیتم اول", None), ("text", "آیتم جدید", None),
     ]
     assert clear_query.answers[0][1] is True
+
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_clear_maintenance_section(temp_equipment_db, monkeypatch):
+    await mr.add_item("xray", "common_failures", "text", "محتوا", None)
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("maint_admin_clear_do:xray:common_failures:1")
+
+    result = await mae.do_clear(_callback_update(query, user_id=42), _context())
+
+    assert result == ConversationHandler.END
+    assert await mr.get_items("xray", "common_failures") == [("text", "محتوا", None)]
+    assert query.answers and query.answers[0][1] is True

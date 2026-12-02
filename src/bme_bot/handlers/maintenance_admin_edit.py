@@ -87,10 +87,13 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
 
     context.user_data.pop("maint_admin_pending", None)
     message = "دسترسی ادمین شما برای این عملیات معتبر نیست. از ابتدا وارد شوید."
-    if update.callback_query:
-        await update.callback_query.answer(message, show_alert=True)
-    elif update.effective_message:
-        await update.effective_message.reply_text(message)
+    query = getattr(update, "callback_query", None)
+    if query:
+        await query.answer(message, show_alert=True)
+    else:
+        effective_message = getattr(update, "effective_message", None) or getattr(update, "message", None)
+        if effective_message:
+            await effective_message.reply_text(message)
     return False
 
 
@@ -423,7 +426,7 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_clear_do:{device}:{item_key}."""
+    """callback_data: maint_admin_clear_do:{device}:{item_key}:{revision}."""
     query = update.callback_query
     parts = query.data.split(":", 3)
     if len(parts) != 4 or not parts[3].isdigit():
