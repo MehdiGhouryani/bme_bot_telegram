@@ -31,6 +31,7 @@ def _keep_startup_tests_off_the_real_databases(monkeypatch):
     # _post_init now expires retained AI context; tests must not open or create
     # the developer's real users.db while exercising mocked startup wiring.
     monkeypatch.setattr(app, "_cleanup_ai_conversation_context", AsyncMock())
+    monkeypatch.setattr(app.ai_conversation_repository, "setup_database", AsyncMock())
 
 
 def _all_rendered_button_texts():
@@ -378,6 +379,7 @@ async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypat
 @pytest.mark.asyncio
 async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    setup_mock = app.ai_conversation_repository.setup_database
     cleanup_mock = app._cleanup_ai_conversation_context
     monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
     monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
@@ -408,3 +410,4 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     assert calls["ai_conversation_retention"].kwargs["interval"] == 60 * 60
     assert calls["ai_conversation_retention"].kwargs["first"] == 60 * 60
     cleanup_mock.assert_awaited_once_with()
+    setup_mock.assert_awaited_once_with()
