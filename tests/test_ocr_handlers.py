@@ -338,7 +338,7 @@ async def test_photo_increments_usage_even_when_genuinely_no_text_found(monkeypa
 
     await ocr.handle_photo_message(update, context)
 
-    ocr_usage_repository.increment_ocr_usage.assert_awaited_once_with(4242)
+    ocr_usage_repository.complete_ocr_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
