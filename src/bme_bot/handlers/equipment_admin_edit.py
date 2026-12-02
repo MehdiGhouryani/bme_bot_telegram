@@ -309,10 +309,18 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("وضعیت ویرایش تصویر منقضی شده است؛ دوباره از منوی دستگاه شروع کنید.")
         return ConversationHandler.END
 
+    # If a previous preview is still active, keep its confirmation path alive
+    # whenever a replacement upload fails before a new preview is accepted.
+    retry_state = (
+        AWAITING_PHOTO_CONFIRMATION
+        if edit_state.get("pending_photo_data") and edit_state.get("preview_message_id")
+        else AWAITING_NEW_PHOTO
+    )
+
     photos = getattr(update.message, "photo", None) or []
     if not photos:
         await update.message.reply_text("لطفاً تصویر را به‌صورت Photo ارسال کنید.")
-        return AWAITING_NEW_PHOTO
+        return retry_state
 
     # Telegram supplies several resolutions; persist the largest file_id.
     photo = max(
@@ -326,13 +334,13 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     file_size = getattr(photo, "file_size", None)
     if not photo_file_id:
         await update.message.reply_text("شناسه‌ی تصویر از تلگرام دریافت نشد. لطفاً تصویر را دوباره ارسال کنید.")
-        return AWAITING_NEW_PHOTO
+        return retry_state
     if file_size is not None and file_size > _MAX_TELEGRAM_PHOTO_BYTES:
         await update.message.reply_text(
             f"حجم تصویر بیشتر از سقف {_MAX_TELEGRAM_PHOTO_BYTES // (1024 * 1024)} مگابایت است. "
             "تصویر کوچک‌تری ارسال کنید."
         )
-        return AWAITING_NEW_PHOTO
+        return retry_state
 
     # Download and validate the actual image before showing a saveable preview.
     # Storing bytes in SQLite keeps the image independent from this bot's token.
@@ -347,17 +355,17 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text(
             "دریافت فایل تصویر از تلگرام موفق نبود. لطفاً دوباره ارسال کنید."
         )
-        return AWAITING_NEW_PHOTO
+        return retry_state
 
     if not photo_data or len(photo_data) > _MAX_TELEGRAM_PHOTO_BYTES:
         await update.message.reply_text("فایل تصویر خالی یا بزرگ‌تر از ۱۰ مگابایت است.")
-        return AWAITING_NEW_PHOTO
+        return retry_state
     if not (
         photo_data.startswith(b"\xff\xd8\xff")
         or photo_data.startswith(b"\x89PNG\r\n\x1a\n")
     ):
         await update.message.reply_text("فرمت تصویر پشتیبانی نمی‌شود؛ لطفاً تصویر JPEG یا PNG ارسال کنید.")
-        return AWAITING_NEW_PHOTO
+        return retry_state
 
     device = edit_state["device"]
     preview_result = await call_telegram_once(
@@ -377,7 +385,7 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text(
             "پیش‌نمایش تصویر از تلگرام تأیید نشد. لطفاً کمی بعد تصویر را دوباره ارسال کنید."
         )
-        return AWAITING_NEW_PHOTO
+        return retry_state
 
     # Retire the previous preview so an old confirmation cannot save a stale image.
     old_preview_id = edit_state.get("preview_message_id")

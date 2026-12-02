@@ -327,6 +327,45 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
 
 
 @pytest.mark.asyncio
+async def test_failed_replacement_preview_keeps_previous_preview_confirmable(temp_equipment_db, monkeypatch):
+    old_photo = b"\\xff\\xd8\\xffold-image"
+    bot = FakeBot()
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "edit_mode": "photo",
+            "preview_message_id": 777, "pending_photo_data": old_photo,
+            "operation_id": "old-operation",
+        },
+    })
+    monkeypatch.setattr(
+        equipment_admin_edit,
+        "call_telegram_once",
+        AsyncMock(return_value=equipment_admin_edit.DeliveryResult(
+            equipment_admin_edit.DeliveryStatus.REJECTED,
+            error_type="PreviewRejected",
+        )),
+    )
+    message = SimpleNamespace(
+        photo=[SimpleNamespace(file_id="NEW_FILE_ID", width=700, height=700, file_size=50000)],
+        reply_text=AsyncMock(),
+    )
+    update = SimpleNamespace(
+        message=message, effective_chat=SimpleNamespace(id=111),
+        effective_user=SimpleNamespace(id=42), update_id=988,
+    )
+
+    result = await equipment_admin_edit.receive_new_photo(update, context)
+
+    state = context.user_data["equipment_edit"]
+    assert result == equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION
+    assert state["preview_message_id"] == 777
+    assert state["pending_photo_data"] == old_photo
+    assert state["operation_id"] == "old-operation"
+    message.reply_text.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
     monkeypatch.setattr(equipment_admin_edit, "flush_pending_admin_audits", AsyncMock(return_value={"logged": 1, "pending": 0}))
