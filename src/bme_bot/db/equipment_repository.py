@@ -33,6 +33,10 @@ class DuplicateEquipmentRowsError(RuntimeError):
     """Raised when a device key resolves to more than one database row."""
 
 
+class ConcurrentEquipmentEditError(RuntimeError):
+    """The equipment content changed after an admin opened its edit preview."""
+
+
 async def _fetch_unique_row(cursor, *, device: str):
     row = await cursor.fetchone()
     if row is not None and await cursor.fetchone() is not None:
@@ -114,6 +118,7 @@ async def get_action_text(device: str, action: str):
 async def update_action_text(
     device: str, action: str, new_text: str, *,
     operation_id: str | None = None, admin_id: int | None = None,
+    expected_text: str | None = None, check_expected_text: bool = False,
 ) -> bool:
     """متن یک ستون/اکشن مشخص را برای یک دستگاه جایگزین می‌کند (دکمه‌ی
     ویرایش ادمین) — همیشه جایگزینی کامل، نه الحاق.
@@ -142,6 +147,10 @@ async def update_action_text(
     مستقل از schema واقعی کار می‌کند."""
     if action not in ALLOWED_ACTIONS:
         raise ValueError(f"'{action}' یک اکشن مجاز نیست.")
+    if not isinstance(new_text, str):
+        raise TypeError("new_text must be a string")
+    if check_expected_text and expected_text is not None and not isinstance(expected_text, str):
+        raise TypeError("expected_text must be a string or None")
 
     async with equipment_connection.get_connection() as conn:
         # Serialize the existence check + write. The production schema is not
@@ -167,9 +176,17 @@ async def update_action_text(
                     return False
 
             async with conn.execute(
-                "SELECT 1 FROM information WHERE name = ? LIMIT 2", (device,)
+                f"SELECT {action} FROM information WHERE name = ? LIMIT 2", (device,)
             ) as cursor:
                 row = await _fetch_unique_row(cursor, device=device)
+
+            current_text = (
+                _normalize_text(row[0], device=device, action=action) if row is not None else None
+            )
+            if check_expected_text and current_text != expected_text:
+                raise ConcurrentEquipmentEditError(
+                    f"{device}:{action} changed after the edit was opened"
+                )
 
             if row is not None:
                 await conn.execute(
@@ -190,6 +207,7 @@ async def update_action_text(
 async def update_definition_photo(
     device: str, photo_data: bytes | bytearray | memoryview, *,
     operation_id: str | None = None, admin_id: int | None = None,
+    expected_photo_sha256: str | None = None, check_expected_photo: bool = False,
 ) -> bool:
     """Replace only the device introduction image with validated JPEG/PNG bytes.
 
@@ -234,9 +252,18 @@ async def update_definition_photo(
                     return False
 
             async with conn.execute(
-                "SELECT 1 FROM information WHERE name = ? LIMIT 2", (device,)
+                "SELECT photo FROM information WHERE name = ? LIMIT 2", (device,)
             ) as cursor:
                 row = await _fetch_unique_row(cursor, device=device)
+
+            current_photo = bytes(row[0]) if row is not None and row[0] is not None else None
+            current_photo_sha256 = (
+                hashlib.sha256(current_photo).hexdigest() if current_photo is not None else None
+            )
+            if check_expected_photo and current_photo_sha256 != expected_photo_sha256:
+                raise ConcurrentEquipmentEditError(
+                    f"{device}:photo changed after the edit was opened"
+                )
 
             if row is not None:
                 await conn.execute(
