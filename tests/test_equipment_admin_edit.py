@@ -30,6 +30,13 @@ def _reset_tree_cache():
     equipment_tree._TREE = None
 
 
+@pytest.fixture(autouse=True)
+def _admin(monkeypatch):
+    # Handler tests use user 42 by default; keep the default identity authorized.
+    # Individual negative-permission tests override this value in their test body.
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+
+
 @pytest.fixture
 def temp_equipment_db(tmp_path, monkeypatch):
     db_path = tmp_path / "medical_device_test.db"
