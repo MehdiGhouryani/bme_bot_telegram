@@ -13,7 +13,7 @@ from bme_bot.db import ai_conversation_repository as conversations  # noqa: E402
 
 @pytest.fixture
 def conversation_db(tmp_path, monkeypatch):
-    db_path = tmp_path / "users.db"
+    db_path = tmp_path / "ai_context.db"
     with sqlite3.connect(db_path) as conn:
         conn.execute(
             """CREATE TABLE ai_conversation_messages (
@@ -33,8 +33,33 @@ def conversation_db(tmp_path, monkeypatch):
             "CREATE INDEX idx_ai_conversation_expiry "
             "ON ai_conversation_messages(created_at)"
         )
-    monkeypatch.setattr(config, "USERS_DB_PATH", str(db_path))
+    monkeypatch.setattr(config, "AI_CONTEXT_DB_PATH", str(db_path))
     return db_path
+
+
+@pytest.mark.asyncio
+async def test_setup_database_creates_isolated_context_schema(tmp_path, monkeypatch):
+    db_path = tmp_path / "ai_context.db"
+    monkeypatch.setattr(config, "AI_CONTEXT_DB_PATH", str(db_path))
+
+    await conversations.setup_database()
+    await conversations.setup_database()  # startup/restart must be idempotent
+
+    with sqlite3.connect(db_path) as conn:
+        tables = {
+            row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        indexes = {
+            row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            )
+        }
+
+    assert "ai_conversation_messages" in tables
+    assert "idx_ai_conversation_context" in indexes
+    assert "idx_ai_conversation_expiry" in indexes
 
 
 @pytest.mark.asyncio
