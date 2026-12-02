@@ -244,15 +244,21 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # متن استفاده می‌کنه، کل این بخش برای *همه‌ی کاربران* تا ویرایش بعدی از
     # کار می‌افته، بی‌سروصدا (فقط «اطلاعاتی یافت نشد»). به‌جای اینکه بعداً
     # کشف بشه، همین‌جا با یه پیش‌نمایش واقعی (همون سینتکسِ مقصد) چک می‌کنیم.
+    confirmation_token = uuid.uuid4().hex
     confirm_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ تایید و جایگزینی", callback_data="equipment_edit_confirm")],
-        [InlineKeyboardButton("❌ لغو", callback_data="equipment_edit_cancel")],
+        [InlineKeyboardButton(
+            "✅ تایید و جایگزینی", callback_data=f"equipment_edit_confirm:{confirmation_token}",
+        )],
+        [InlineKeyboardButton(
+            "❌ لغو", callback_data=f"equipment_edit_cancel:{confirmation_token}",
+        )],
     ])
+    confirmation_message = None
     preview_prefix = "📝 پیش‌نمایش (این متن دقیقاً همین‌طوری به کاربرها نشون داده می‌شه):\n\n"
 
     if action == "definition":
         try:
-            await update.message.reply_text(
+            confirmation_message = await update.message.reply_text(
                 preview_prefix + new_text,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=confirm_markup,
@@ -290,9 +296,31 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             return AWAITING_NEW_TEXT
         # پیام پیش‌نمایش (بالا) از طریق sendRichMessage خام رفت، پس دکمه
         # نداره — تایید/لغو رو جدا می‌فرستیم.
-        await update.message.reply_text("برای ذخیره‌ی همین متن تایید کنید:", reply_markup=confirm_markup)
+        confirmation_message = await update.message.reply_text(
+            "برای ذخیره‌ی همین متن تایید کنید:", reply_markup=confirm_markup,
+        )
+
+    old_confirmation_message_id = edit_state.get("confirmation_message_id")
+    confirmation_message_id = getattr(confirmation_message, "message_id", None)
+    if not isinstance(confirmation_message_id, int):
+        confirmation_message_id = None
 
     edit_state["pending_text"] = new_text
+    edit_state["confirmation_token"] = confirmation_token
+    edit_state["confirmation_message_id"] = confirmation_message_id
+    if old_confirmation_message_id and old_confirmation_message_id != confirmation_message_id:
+        try:
+            await context.bot.edit_message_reply_markup(
+                chat_id=edit_state["chat_id"],
+                message_id=old_confirmation_message_id,
+                reply_markup=None,
+            )
+        except Exception as cleanup_error:
+            logger.debug(
+                "old equipment text confirmation cleanup skipped error_type=%s",
+                type(cleanup_error).__name__,
+            )
+
     update_id = getattr(update, "update_id", None)
     if update_id is not None:
         edit_state["operation_id"] = uuid.uuid5(
@@ -623,6 +651,22 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         await query.answer("این تاییدیه دیگه معتبر نیست — از روی ✏️ دوباره شروع کنید.", show_alert=True)
         return ConversationHandler.END
 
+    expected_token = edit_state.get("confirmation_token")
+    expected_message_id = edit_state.get("confirmation_message_id")
+    if (
+        not expected_token
+        or query.data != f"equipment_edit_confirm:{expected_token}"
+        or (
+            expected_message_id is not None
+            and (not query.message or query.message.message_id != expected_message_id)
+        )
+    ):
+        await query.answer(
+            "این دکمه متعلق به پیش‌نمایش قبلی است؛ آخرین پیش‌نمایش را تأیید کنید.",
+            show_alert=True,
+        )
+        return AWAITING_CONFIRMATION
+
     await query.answer()
     device, action, line = edit_state["device"], edit_state["action"], edit_state["line"]
     new_text = edit_state["pending_text"]
@@ -721,6 +765,24 @@ async def cancel_edit_confirmation(update: Update, context: ContextTypes.DEFAULT
     """دکمه‌ی «❌ لغو» رو پیش‌نمایش — معادل /cancel ولی از طریق دکمه، نه
     دستور."""
     query = update.callback_query
+    edit_state = context.user_data.get("equipment_edit")
+    expected_token = edit_state.get("confirmation_token") if edit_state else None
+    expected_message_id = edit_state.get("confirmation_message_id") if edit_state else None
+    if (
+        not edit_state
+        or not expected_token
+        or query.data != f"equipment_edit_cancel:{expected_token}"
+        or (
+            expected_message_id is not None
+            and (not query.message or query.message.message_id != expected_message_id)
+        )
+    ):
+        await query.answer(
+            "این دکمه متعلق به پیش‌نمایش قبلی است؛ وضعیت ویرایش تغییر نکرد.",
+            show_alert=True,
+        )
+        return AWAITING_CONFIRMATION if edit_state else ConversationHandler.END
+
     await query.answer()
     context.user_data.pop("equipment_edit", None)
     await query.edit_message_text("لغو شد.")
@@ -778,8 +840,8 @@ equipment_edit_conversation = ConversationHandler(
             MessageHandler(~filters.COMMAND, remind_text_needed),
         ],
         AWAITING_CONFIRMATION: [
-            CallbackQueryHandler(confirm_edit, pattern="^equipment_edit_confirm$"),
-            CallbackQueryHandler(cancel_edit_confirmation, pattern="^equipment_edit_cancel$"),
+            CallbackQueryHandler(confirm_edit, pattern=r"^equipment_edit_confirm(?::|$)"),
+            CallbackQueryHandler(cancel_edit_confirmation, pattern=r"^equipment_edit_cancel(?::|$)"),
             # اگه به‌جای زدن دکمه دوباره متن بفرسته، همون‌جا pending_text
             # جایگزین و پیش‌نمایش دوباره نشون داده می‌شه (رجوع به
             # docstring خودِ receive_new_text) — نیازی به لغو و شروع

@@ -628,10 +628,11 @@ async def test_confirm_edit_saves_logs_and_refreshes_original_message(temp_equip
     log_action_mock = AsyncMock()
     monkeypatch.setattr(admin_actions_repository, "log_action", log_action_mock)
     bot = FakeBot()
-    query = FakeQuery("equipment_edit_confirm", chat_id=111, message_id=555)
+    query = FakeQuery("equipment_edit_confirm:latest-token", chat_id=111, message_id=555)
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "structure", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555, "pending_text": "ساختار تازه و به‌روز"},
+                            "chat_id": 111, "message_id": 555, "pending_text": "ساختار تازه و به‌روز",
+                            "confirmation_token": "latest-token", "confirmation_message_id": 555},
     })
     update = _make_callback_update(query)
 
@@ -665,10 +666,11 @@ async def test_confirm_edit_for_definition_edits_caption_not_text(temp_equipment
     بزند، نه edit_message_text (که روی پیام‌های عکس‌دار خطا می‌دهد)."""
     monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
     bot = FakeBot()
-    query = FakeQuery("equipment_edit_confirm", chat_id=111, message_id=555)
+    query = FakeQuery("equipment_edit_confirm:latest-token", chat_id=111, message_id=555)
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555, "pending_text": "تعریف تازه"},
+                            "chat_id": 111, "message_id": 555, "pending_text": "تعریف تازه",
+                            "confirmation_token": "latest-token", "confirmation_message_id": 555},
     })
     update = _make_callback_update(query)
 
@@ -687,10 +689,11 @@ async def test_confirm_edit_still_succeeds_if_original_message_refresh_fails(tem
     فقط منظره‌ی زنده‌سازی نمی‌شود، کل عملیات نباید شکست بخورد."""
     monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
     bot = FakeBot(fail_edit=True, rich_side_effect=RuntimeError("simulated: too old to edit"))
-    query = FakeQuery("equipment_edit_confirm", chat_id=111, message_id=555)
+    query = FakeQuery("equipment_edit_confirm:latest-token", chat_id=111, message_id=555)
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "structure", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555, "pending_text": "ساختار تازه"},
+                            "chat_id": 111, "message_id": 555, "pending_text": "ساختار تازه",
+                            "confirmation_token": "latest-token", "confirmation_message_id": 555},
     })
     update = _make_callback_update(query)
 
@@ -708,7 +711,7 @@ async def test_confirm_edit_without_pending_text_is_rejected_defensively(temp_eq
     """محافظ دفاعی: اگه conversation قبلاً timeout/cancel شده باشه ولی
     دکمه‌ی قدیمی هنوز رو صفحه‌ست، نباید AttributeError/KeyError بده —
     نباید هم چیزی رو دیتابیس بنویسه."""
-    query = FakeQuery("equipment_edit_confirm")
+    query = FakeQuery("equipment_edit_confirm:expired-token")
     context = _make_context(user_data={})  # equipment_edit اصلاً وجود نداره
     update = _make_callback_update(query)
 
@@ -722,10 +725,11 @@ async def test_confirm_edit_without_pending_text_is_rejected_defensively(temp_eq
 
 @pytest.mark.asyncio
 async def test_cancel_edit_confirmation_clears_state_without_saving(temp_equipment_db):
-    query = FakeQuery("equipment_edit_cancel")
+    query = FakeQuery("equipment_edit_cancel:latest-token")
     context = _make_context(user_data={
         "equipment_edit": {"device": "xray", "action": "structure", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555, "pending_text": "این نباید ذخیره بشه"},
+                            "chat_id": 111, "message_id": 555, "pending_text": "این نباید ذخیره بشه",
+                            "confirmation_token": "latest-token", "confirmation_message_id": 555},
     })
     update = _make_callback_update(query)
 
@@ -831,7 +835,7 @@ async def test_handle_edit_timeout_clears_state_and_notifies():
 @pytest.mark.asyncio
 async def test_revoked_admin_cannot_confirm_equipment_text_edit(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
-    query = FakeQuery("equipment_edit_confirm", chat_id=111, message_id=555)
+    query = FakeQuery("equipment_edit_confirm:latest-token", chat_id=111, message_id=555)
     context = _make_context(user_data={
         "equipment_edit": {
             "device": "xray", "action": "structure", "line": "imaging_devices",
@@ -865,4 +869,45 @@ async def test_revoked_admin_cannot_prepare_equipment_text_edit(temp_equipment_d
     assert result == ConversationHandler.END
     assert "equipment_edit" not in context.user_data
     assert not bot.rich_calls
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
+
+
+
+@pytest.mark.asyncio
+async def test_old_text_preview_confirmation_cannot_save_newer_pending_text(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "pending_text": "نسخه‌ی جدید",
+            "confirmation_token": "new-token", "confirmation_message_id": 777,
+        },
+    })
+    query = FakeQuery("equipment_edit_confirm:old-token", chat_id=111, message_id=555)
+
+    result = await equipment_admin_edit.confirm_edit(_make_callback_update(query), context)
+
+    assert result == equipment_admin_edit.AWAITING_CONFIRMATION
+    assert query.answers and query.answers[-1][1] is True
+    assert context.user_data["equipment_edit"]["pending_text"] == "نسخه‌ی جدید"
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
+    admin_actions_repository.log_action.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_old_text_preview_cancel_cannot_cancel_newer_pending_text(temp_equipment_db):
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "pending_text": "نسخه‌ی جدید",
+            "confirmation_token": "new-token", "confirmation_message_id": 777,
+        },
+    })
+    query = FakeQuery("equipment_edit_cancel:old-token", chat_id=111, message_id=555)
+
+    result = await equipment_admin_edit.cancel_edit_confirmation(_make_callback_update(query), context)
+
+    assert result == equipment_admin_edit.AWAITING_CONFIRMATION
+    assert query.answers and query.answers[-1][1] is True
+    assert context.user_data["equipment_edit"]["pending_text"] == "نسخه‌ی جدید"
     assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
