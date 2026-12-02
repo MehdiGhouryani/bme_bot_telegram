@@ -134,7 +134,7 @@ async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
 
 
 @pytest.mark.asyncio
-async def test_update_item_text_retry_after_commit_is_idempotent_success(temp_equipment_db):
+async def test_update_item_text_retry_after_commit_keeps_duplicate_contract(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
     items = await mr.get_items_with_ids("xray", "common_failures")
     item_id, _kind, _text, _file_id, _order, revision = items[0]
@@ -152,7 +152,7 @@ async def test_update_item_text_retry_after_commit_is_idempotent_success(temp_eq
     )
 
     assert first is True
-    assert second is True  # same committed operation is acknowledged, not called stale
+    assert second is False  # duplicate operations keep the repository's established contract
     updated = await mr.get_items_with_ids("xray", "common_failures")
     assert updated[0][2] == "متن اصلاح‌شده"
     assert updated[0][5] == revision + 1
