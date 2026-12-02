@@ -422,3 +422,16 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     jozve_usage_repository.reserve_jozve_usage.assert_not_awaited()
     jozve_usage_repository.complete_jozve_reservation.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_rejected_when_telegram_file_metadata_exceeds_cap_before_download():
+    update, message = _make_voice_update(duration=600, file_size=0)
+    context = _make_context(user_data={"awaiting_jozve_audio": True})
+    telegram_file = context.bot.get_file.return_value
+    telegram_file.file_size = jozve._MAX_DOWNLOAD_BYTES + 1
+
+    await jozve.handle_jozve_audio_message(update, context)
+
+    context.bot.get_file.assert_awaited_once_with("voice-id")
+    telegram_file.download_as_bytearray.assert_not_awaited()
+    message.reply_text.assert_awaited_once_with(jozve._TOO_LARGE_MESSAGE)
