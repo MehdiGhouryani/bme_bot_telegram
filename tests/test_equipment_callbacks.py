@@ -228,6 +228,32 @@ async def test_photo_message_uses_rich_send_when_rich_edit_fails(temp_equipment_
     assert bot.sent_messages == []
 
 
+def test_admin_definition_keyboard_exposes_independent_text_and_photo_edits(monkeypatch):
+    from telegram import InlineKeyboardMarkup, InlineKeyboardButton
+
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    base = InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]])
+
+    markup = equipment_callbacks.with_admin_edit_button(base, "xray", "definition", 42)
+    buttons = [button for row in markup.inline_keyboard for button in row]
+    by_text = {button.text: button.callback_data for button in buttons}
+
+    assert by_text["✏️ ویرایش متن معرفی"] == "admin_edit_field:xray:definition"
+    assert by_text["🖼 افزودن/تغییر تصویر"] == "admin_edit_photo:xray"
+
+
+def test_non_admin_definition_keyboard_does_not_expose_edit_controls(monkeypatch):
+    from telegram import InlineKeyboardMarkup, InlineKeyboardButton
+
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    base = InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]])
+
+    markup = equipment_callbacks.with_admin_edit_button(base, "xray", "definition", 42)
+    buttons = [button for row in markup.inline_keyboard for button in row]
+
+    assert [button.text for button in buttons] == ["بازگشت"]
+
+
 @pytest.mark.asyncio
 async def test_definition_row_without_photo_is_shown_as_text_not_photo(temp_equipment_db):
     conn = sqlite3.connect(temp_equipment_db)
@@ -546,7 +572,146 @@ async def test_admin_sees_edit_button_for_empty_definition(temp_equipment_db, mo
 
 
 @pytest.mark.asyncio
+async def test_long_definition_still_sends_photo_and_separate_text(temp_equipment_db):
+    long_definition = "معرفی دستگاه " * 160
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET definition = ? WHERE name = 'xray'", (long_definition,))
+    conn.commit()
+    conn.close()
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.sent_photos
+    assert bot.sent_photos[0][2] is None
+    assert bot.sent_messages
+    assert long_definition in "".join(message[1] for message in bot.sent_messages)
+    assert query.deleted is True
+
+
+@pytest.mark.asyncio
 async def test_invalid_markdown_uses_plain_text_fallback(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET structure = ? WHERE name = 'xray'", ("*ساختار* و متن",))
+    conn.commit()
+    conn.close()
+
+    query = _PhotoQuery("xray:structure:imaging_devices", [])
+    bot = _MarkdownRejectingBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    plain_calls = [c for c in bot.send_calls if c[2] is None]
+    assert plain_calls
+    assert plain_calls[-1][1] == "ساختار و متن"
+    assert query.deleted is True
+
+
+@pytest.mark.asyncio
+async def test_maintenance_lookup_failure_does_not_break_core_device_menu(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        equipment_callbacks.maintenance_callbacks, "with_maintenance_button",
+        AsyncMock(side_effect=RuntimeError("maintenance DB unavailable")),
+    )
+    query = FakeQuery("xray")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_click(update, context, "xray")
+
+    assert query.edited_reply_markup is not None
+    callbacks = [
+        button.callback_data
+        for row in query.edited_reply_markup.inline_keyboard
+        for button in row
+    ]
+    assert len([value for value in callbacks if value.startswith("xray:")]) == 7
+    assert not any(alert for _, alert in query.answers)
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_rich_send_does_not_fall_back_to_duplicate_plain_message(temp_equipment_db):
+    query = _PhotoQuery("xray:structure:imaging_devices", [])
+    bot = FakeBot()
+    bot.do_api_request = AsyncMock(side_effect=NetworkError("read timed out"))
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    # editRich's outcome is unknown: neither another content send nor an old
+    # message delete is safe.
+    assert not any("ساختار" in message[1] for message in bot.sent_messages)
+    assert bot.sent_messages  # a non-content status notice is allowed
+    assert query.deleted is False
+    assert query.answers == [(None, False)]
+
+
+@pytest.mark.asyncio
+async def test_partial_chunk_send_failure_cleans_up_previously_sent_chunks():
+    class _PartialSendBot:
+        def __init__(self):
+            self.send_count = 0
+            self.deleted_message_ids = []
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.send_count += 1
+            if self.send_count == 2:
+                raise RuntimeError("simulated second chunk failure")
+            return SimpleNamespace(message_id=500 + self.send_count)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    bot = _PartialSendBot()
+    context = SimpleNamespace(bot=bot)
+
+    result = await equipment_callbacks._send_new_text_message(
+        context,
+        111,
+        "ا" * 4097,
+        None,
+        "xray",
+        "structure",
+        use_rich=False,
+    )
+
+    assert result.status is equipment_callbacks.DeliveryStatus.UNKNOWN
+    assert bot.send_count == 2
+    assert bot.deleted_message_ids == [501]
+
+
+
+@pytest.mark.asyncio
+async def test_definition_without_photo_supports_rich_markdown(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute(
+        "UPDATE information SET definition = ?, photo = NULL WHERE name = 'xray'",
+        ("## معرفی دستگاه\n\n**ویژگی‌ها**\n\n| نوع | توضیح |\n|---|---|\n| دیجیتال | متن |",),
+    )
+    conn.commit()
+    conn.close()
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot(supports_rich=True)
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.rich_calls
+    method, payload = bot.rich_calls[0]
+    assert method == "editMessageText"
+    assert payload["rich_message"]["markdown"].startswith("## معرفی دستگاه")
+    assert query.edited_text is None
+
     conn = sqlite3.connect(temp_equipment_db)
     conn.execute("UPDATE information SET structure = ? WHERE name = 'xray'", ("*ساختار* و متن",))
     conn.commit()

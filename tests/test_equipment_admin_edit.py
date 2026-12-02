@@ -63,6 +63,12 @@ class FakeQuery:
     async def edit_message_text(self, text, **kwargs):
         self.edited_texts.append(text)
 
+    async def edit_message_caption(self, caption, **kwargs):
+        self.edited_captions.append((self.message.chat_id, self.message.message_id, caption, kwargs.get("reply_markup")))
+
+    async def edit_message_reply_markup(self, reply_markup=None):
+        self.edited_reply_markup = reply_markup
+
 
 class FakeBot:
     def __init__(self, fail_edit=False, rich_side_effect=None):
@@ -75,6 +81,8 @@ class FakeBot:
         رو فیل کنن نباید ناخواسته پیش‌نمایش Rich رو هم خراب کنن."""
         self.fail_edit = fail_edit
         self.sent_messages = []
+        self.sent_photos = []
+        self.deleted_messages = []
         self.edited_texts = []
         self.edited_captions = []
         self.rich_calls: list[tuple[str, dict]] = []
@@ -90,6 +98,12 @@ class FakeBot:
 
     async def send_message(self, chat_id, text, **kwargs):
         self.sent_messages.append((chat_id, text))
+
+    async def send_photo(self, chat_id, photo, caption=None, **kwargs):
+        self.sent_photos.append((chat_id, photo, caption, kwargs.get("reply_markup")))
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted_messages.append((chat_id, message_id))
 
     async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
         if self.fail_edit:
@@ -233,6 +247,122 @@ async def test_receive_new_text_rejects_invalid_markdown_without_saving(temp_equ
     assert not bot.edited_texts
     assert bot.do_api_request.await_count == 1  # پیش‌نمایش، که شکست خورد
     update.message.reply_text.assert_awaited_once()  # پیام توضیح خطا برای ادمین
+
+
+# --- ویرایش تصویر معرفی دستگاه ---
+
+
+@pytest.mark.asyncio
+async def test_non_admin_cannot_start_photo_edit(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("admin_edit_photo:xray")
+    context = _make_context()
+
+    result = await equipment_admin_edit.start_photo_edit(_make_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert query.answers and query.answers[0][1] is True
+    assert "equipment_edit" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_start_photo_edit_prompts_admin_and_keeps_text_state(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    query = FakeQuery("admin_edit_photo:xray", chat_id=111, message_id=555)
+    bot = FakeBot()
+    context = _make_context(bot=bot)
+
+    result = await equipment_admin_edit.start_photo_edit(_make_callback_update(query), context)
+
+    assert result == equipment_admin_edit.AWAITING_NEW_PHOTO
+    state = context.user_data["equipment_edit"]
+    assert state["device"] == "xray"
+    assert state["action"] == "definition"
+    assert state["edit_mode"] == "photo"
+    assert (state["chat_id"], state["message_id"]) == (111, 555)
+    assert "متن معرفی فعلی حفظ می‌شود" in bot.sent_messages[0][1]
+
+
+@pytest.mark.asyncio
+async def test_receive_new_photo_previews_largest_size_without_saving(temp_equipment_db):
+    bot = FakeBot()
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "edit_mode": "photo",
+        },
+    })
+    photos = [
+        SimpleNamespace(file_id="SMALL_ID", width=90, height=90, file_size=1000),
+        SimpleNamespace(file_id="LARGE_ID", width=800, height=800, file_size=40000),
+    ]
+    message = SimpleNamespace(photo=photos, reply_text=AsyncMock())
+    update = SimpleNamespace(
+        message=message, effective_chat=SimpleNamespace(id=111),
+        effective_user=SimpleNamespace(id=42), update_id=987,
+    )
+
+    result = await equipment_admin_edit.receive_new_photo(update, context)
+
+    assert result == equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION
+    assert bot.sent_photos[0][1] == "LARGE_ID"
+    assert context.user_data["equipment_edit"]["pending_photo_file_id"] == "LARGE_ID"
+    assert await equipment_repository.get_definition_with_photo("xray") == ("تعریف اشعه ایکس", "PHOTO123")
+
+
+@pytest.mark.asyncio
+async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    monkeypatch.setattr(equipment_admin_edit, "flush_pending_admin_audits", AsyncMock(return_value={"logged": 1, "pending": 0}))
+    bot = FakeBot()
+    query = FakeQuery("equipment_photo_confirm", chat_id=111, message_id=777)
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "edit_mode": "photo",
+            "pending_photo_file_id": "NEW_PHOTO_ID", "operation_id": "photo-op",
+        },
+    })
+
+    result = await equipment_admin_edit.confirm_photo_edit(_make_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert await equipment_repository.get_action_text("xray", "definition") == "تعریف اشعه ایکس"
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == "NEW_PHOTO_ID"
+    assert query.edited_captions[0][2] == "تعریف اشعه ایکس"
+    assert "equipment_edit" not in context.user_data
+    assert bot.deleted_messages == [(111, 555)]
+
+
+@pytest.mark.asyncio
+async def test_cancel_photo_edit_confirmation_clears_state_without_saving(temp_equipment_db):
+    query = FakeQuery("equipment_photo_cancel", chat_id=111, message_id=777)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "edit_mode": "photo",
+            "pending_photo_file_id": "UNSAVED_PHOTO",
+        },
+    })
+
+    result = await equipment_admin_edit.cancel_photo_edit_confirmation(_make_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert "equipment_edit" not in context.user_data
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == "PHOTO123"
+    assert query.edited_captions[0][2] == "ویرایش تصویر لغو شد."
+
+
+@pytest.mark.asyncio
+async def test_photo_entrypoint_and_photo_states_are_registered():
+    entrypoint_patterns = [
+        handler.pattern.pattern for handler in equipment_admin_edit.equipment_edit_conversation.entry_points
+        if hasattr(handler, "pattern")
+    ]
+    assert any(pattern == r"^admin_edit_photo:" for pattern in entrypoint_patterns)
+    states = equipment_admin_edit.equipment_edit_conversation.states
+    assert equipment_admin_edit.AWAITING_NEW_PHOTO in states
+    assert equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION in states
 
 
 # --- receive_new_text: مسیر موفق ---

@@ -106,12 +106,24 @@ def with_admin_edit_button(
 ) -> InlineKeyboardMarkup:
     if not is_admin(user_id):
         return reply_markup
-    edit_row = [
-        styled_button(
-            "✏️ ویرایش این متن", PRIMARY,
-            callback_data=f"admin_edit_field:{device}:{action}",
-        )
-    ]
+    if action == "definition":
+        edit_row = [
+            styled_button(
+                "✏️ ویرایش متن معرفی", PRIMARY,
+                callback_data=f"admin_edit_field:{device}:{action}",
+            ),
+            styled_button(
+                "🖼 افزودن/تغییر تصویر", PRIMARY,
+                callback_data=f"admin_edit_photo:{device}",
+            ),
+        ]
+    else:
+        edit_row = [
+            styled_button(
+                "✏️ ویرایش این متن", PRIMARY,
+                callback_data=f"admin_edit_field:{device}:{action}",
+            )
+        ]
     return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [edit_row])
 
 
@@ -173,7 +185,24 @@ async def _send_definition_photo(
     """Send the definition photo once; ambiguous outcomes must not trigger text resend."""
     prepared = prepare_equipment_text(device_info)
     if utf16_len(prepared.legacy) > 1024:
-        return DeliveryResult(DeliveryStatus.REJECTED, error_type="CaptionTooLong")
+        # Keep the image visible even when the legacy caption limit is exceeded:
+        # send the photo first, then deliver the introduction as normal text.
+        photo_result = await call_telegram_once(
+            lambda: context.bot.send_photo(
+                chat_id=chat_id,
+                photo=device_photo,
+                reply_markup=reply_markup,
+            ),
+            label=f"send_photo_without_caption:{device}",
+        )
+        if photo_result.status is not DeliveryStatus.SENT:
+            return photo_result
+        text_result = await _send_new_text_message(
+            context, chat_id, device_info, None, device, "definition", use_rich=False,
+        )
+        if text_result.status is not DeliveryStatus.SENT:
+            return text_result
+        return DeliveryResult(DeliveryStatus.SENT, value=photo_result.value)
 
     return await call_telegram_once(
         lambda: context.bot.send_photo(

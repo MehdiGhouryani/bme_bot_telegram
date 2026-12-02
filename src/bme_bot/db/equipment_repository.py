@@ -184,3 +184,63 @@ async def update_action_text(
         except Exception:
             await conn.rollback()
             raise
+
+
+
+async def update_definition_photo(
+    device: str, photo_file_id: str, *,
+    operation_id: str | None = None, admin_id: int | None = None,
+) -> bool:
+    """Replace only the Telegram photo reference for a device introduction.
+
+    The image itself remains hosted by Telegram; the stable file_id is stored
+    in the existing information.photo column. The definition text is never
+    touched. The change and its durable admin-audit outbox row are committed
+    in the same SQLite transaction.
+    """
+    if not isinstance(photo_file_id, str):
+        raise ValueError("photo_file_id must be a string")
+    photo_file_id = photo_file_id.strip()
+    if not photo_file_id or len(photo_file_id) > 4096:
+        raise ValueError("photo_file_id must contain 1..4096 characters")
+
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            if operation_id is not None:
+                if admin_id is None:
+                    raise ValueError("admin_id is required when operation_id is provided")
+                is_new_operation = await equipment_operation_ledger.register_operation(
+                    conn,
+                    operation_id=operation_id,
+                    operation_type="update_equipment_photo",
+                    target=f"{device}:photo",
+                    payload={"device": device, "photo_file_id": photo_file_id},
+                    admin_id=admin_id,
+                    audit_action="edit_equipment_photo",
+                    audit_target=f"{device}:photo",
+                )
+                if not is_new_operation:
+                    await conn.commit()
+                    return False
+
+            async with conn.execute(
+                "SELECT 1 FROM information WHERE name = ? LIMIT 2", (device,)
+            ) as cursor:
+                row = await _fetch_unique_row(cursor, device=device)
+
+            if row is not None:
+                await conn.execute(
+                    "UPDATE information SET photo = ? WHERE name = ?",
+                    (photo_file_id, device),
+                )
+            else:
+                await conn.execute(
+                    "INSERT INTO information (name, photo) VALUES (?, ?)",
+                    (device, photo_file_id),
+                )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
