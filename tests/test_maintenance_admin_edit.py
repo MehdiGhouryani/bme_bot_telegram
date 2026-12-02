@@ -236,6 +236,145 @@ async def test_show_item_menu_has_clear_button_when_populated(temp_equipment_db)
     assert "maint_admin_clear_ask:xray:common_failures" in callback_datas
 
 
+# --- per-item management: revision-bound selection, edit preview, and delete confirmation ---
+
+@pytest.mark.asyncio
+async def test_item_menu_exposes_stable_item_selection_callbacks(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "خرابی اول", None)
+    query = FakeQuery("maint_admin_item:xray:common_failures")
+
+    await mae.show_item_menu(_callback_update(query), _context())
+
+    callback_datas = _flatten(query.edited_reply_markup)
+    assert "maint_admin_select:1:1" in callback_datas
+
+
+@pytest.mark.asyncio
+async def test_selected_item_menu_offers_edit_and_single_delete(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "خرابی اول", None)
+    query = FakeQuery("maint_admin_select:1:1")
+
+    result = await mae.show_selected_item_menu(_callback_update(query), _context())
+
+    assert result == mae.MENU
+    assert "خرابی اول" in query.edited_text
+    callback_datas = _flatten(query.edited_reply_markup)
+    assert "maint_admin_edit_item:1:1" in callback_datas
+    assert "maint_admin_delete_ask:1:1" in callback_datas
+
+
+@pytest.mark.asyncio
+async def test_edit_item_requires_preview_confirmation_and_logs(temp_equipment_db, _log_action_mock):
+    await mr.add_item("xray", "common_failures", "text", "متن قبلی", None)
+    context = _context()
+    start_query = FakeQuery("maint_admin_edit_item:1:1")
+
+    state = await mae.start_edit_item(_callback_update(start_query), context)
+    assert state == mae.AWAITING_EDIT_TEXT
+
+    update = _message_update(text="متن اصلاح‌شده")
+    state = await mae.receive_edit_item_text(update, context)
+    assert state == mae.AWAITING_EDIT_CONFIRM
+    preview_markup = update.message.reply_text.await_args.kwargs["reply_markup"]
+    confirm_callback = _flatten(preview_markup)[0]
+    assert confirm_callback.startswith("maint_admin_edit_confirm:")
+
+    confirm_query = FakeQuery(confirm_callback, message_id=555)
+    result = await mae.confirm_edit_item(_callback_update(confirm_query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن اصلاح‌شده", None)]
+    _log_action_mock.assert_awaited_once()
+    assert _log_action_mock.await_args.args == (42, "edit_maintenance_item")
+    assert "maint_admin_pending" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_stale_edit_preview_cannot_overwrite_newer_section_content(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اصلی", None)
+    context = _context()
+    await mae.start_edit_item(_callback_update(FakeQuery("maint_admin_edit_item:1:1")), context)
+    update = _message_update(text="ویرایش منسوخ")
+    await mae.receive_edit_item_text(update, context)
+    confirm_callback = _flatten(update.message.reply_text.await_args.kwargs["reply_markup"])[0]
+
+    await mr.add_item("xray", "common_failures", "text", "آیتم هم‌زمان", None)
+    confirm_query = FakeQuery(confirm_callback)
+    result = await mae.confirm_edit_item(_callback_update(confirm_query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [
+        ("text", "متن اصلی", None), ("text", "آیتم هم‌زمان", None),
+    ]
+    assert confirm_query.answers[-1][1] is True
+
+
+@pytest.mark.asyncio
+async def test_old_edit_confirmation_token_cannot_save_current_preview(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اصلی", None)
+    context = _context()
+    await mae.start_edit_item(_callback_update(FakeQuery("maint_admin_edit_item:1:1")), context)
+    update = _message_update(text="متن جدید")
+    await mae.receive_edit_item_text(update, context)
+
+    query = FakeQuery("maint_admin_edit_confirm:older-token")
+    result = await mae.confirm_edit_item(_callback_update(query), context)
+
+    assert result == mae.AWAITING_EDIT_CONFIRM
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن اصلی", None)]
+    assert query.answers[-1][1] is True
+
+
+@pytest.mark.asyncio
+async def test_single_item_delete_requires_confirmation_and_preserves_other_items(temp_equipment_db, _log_action_mock):
+    await mr.add_item("xray", "common_failures", "text", "اول", None)
+    await mr.add_item("xray", "common_failures", "text", "دوم", None)
+    first = (await mr.get_items_with_ids("xray", "common_failures"))[0]
+    item_id, revision = first[0], first[-1]
+    context = _context()
+
+    state = await mae.ask_delete_item_confirm(
+        _callback_update(FakeQuery(f"maint_admin_delete_ask:{item_id}:{revision}")),
+        context,
+    )
+    assert state == mae.AWAITING_DELETE_CONFIRM
+    token = context.user_data["maint_admin_delete_pending"]["token"]
+
+    query = FakeQuery(f"maint_admin_delete_confirm:{token}", message_id=555)
+    result = await mae.confirm_delete_item(_callback_update(query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [("text", "دوم", None)]
+    remaining = await mr.get_items_with_ids("xray", "common_failures")
+    assert remaining[0][4] == 0
+    _log_action_mock.assert_awaited_once()
+    assert _log_action_mock.await_args.args == (42, "delete_maintenance_item")
+
+
+@pytest.mark.asyncio
+async def test_stale_single_item_delete_confirmation_does_not_remove_content(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "اول", None)
+    first = (await mr.get_items_with_ids("xray", "common_failures"))[0]
+    item_id, revision = first[0], first[-1]
+    context = _context()
+
+    await mae.ask_delete_item_confirm(
+        _callback_update(FakeQuery(f"maint_admin_delete_ask:{item_id}:{revision}")),
+        context,
+    )
+    token = context.user_data["maint_admin_delete_pending"]["token"]
+    await mr.add_item("xray", "common_failures", "text", "دوم", None)
+
+    query = FakeQuery(f"maint_admin_delete_confirm:{token}", message_id=555)
+    result = await mae.confirm_delete_item(_callback_update(query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [
+        ("text", "اول", None), ("text", "دوم", None),
+    ]
+    assert query.answers[-1][1] is True
+
+
 # --- start_add_item ---
 
 @pytest.mark.asyncio
