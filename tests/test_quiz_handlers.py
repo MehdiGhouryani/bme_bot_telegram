@@ -222,8 +222,8 @@ async def test_rejected_when_daily_limit_reached(monkeypatch):
     update, message = _make_update_with_text()
     context = _make_context(user_data={"awaiting_quiz_text": True})
     monkeypatch.setattr(
-        quiz_usage_repository, "check_quiz_limit",
-        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.")),
+        quiz_usage_repository, "reserve_quiz_usage",
+        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.", None)),
     )
     ask_mock = AsyncMock(side_effect=AssertionError("ask نباید صدا زده بشه"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -880,8 +880,8 @@ async def test_document_path_respects_daily_limit(monkeypatch):
     )
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(
-        quiz_usage_repository, "check_quiz_limit",
-        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.")),
+        quiz_usage_repository, "reserve_quiz_usage",
+        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.", None)),
     )
     ask_mock = AsyncMock(side_effect=AssertionError("ask نباید صدا زده بشه"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
