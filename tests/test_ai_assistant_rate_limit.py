@@ -113,7 +113,7 @@ async def test_ask_command_increments_usage_only_after_successful_response(monke
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     update, context, _ = _fake_update_and_context()
 
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
     complete_mock = AsyncMock()
     release_mock = AsyncMock()
     monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", complete_mock)
@@ -133,7 +133,7 @@ async def test_ask_command_logs_feature_usage_only_on_success(monkeypatch):
     from bme_bot.db import feature_usage_repository
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
     monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", AsyncMock())
     monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", AsyncMock())
     log_usage_mock = AsyncMock()
@@ -161,7 +161,6 @@ async def test_ask_command_alerts_admins_when_ai_service_unavailable(monkeypatch
     from bme_bot.utils import error_reporting
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
     monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", AsyncMock())
     report_issue_mock = AsyncMock()
