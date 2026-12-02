@@ -543,7 +543,8 @@ async def _format_usage_summary(user_id: int) -> str:
     (دفعه‌ی بعدی که کاربر از اون فیچر استفاده کنه) ریست می‌شه؛ همون منطقی
     که خودِ آن توابع برای «روز عوض شده یا نه» دارند، اینجا هم باید تکرار
     بشه، وگرنه عدد دیروز به‌اشتباه «امروز» نشون داده می‌شه."""
-    today = date.today().isoformat()
+    # Match quota accounting: the business day is defined in Tehran, not UTC.
+    today = usage_limit_helper.get_usage_date()
     lines = ["📊 مصرف امروز:"]
 
     for feature, table in _USAGE_TABLE_BY_FEATURE.items():
