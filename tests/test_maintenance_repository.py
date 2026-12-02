@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import equipment_connection, maintenance_repository as mr  # noqa: E402
+from bme_bot.db import equipment_connection, equipment_operation_ledger, maintenance_repository as mr  # noqa: E402
 
 
 @pytest.fixture
@@ -164,6 +164,11 @@ async def test_stale_maintenance_edit_does_not_leave_an_audit_outbox_record(temp
     items = await mr.get_items_with_ids("xray", "common_failures")
     item_id, _kind, _text, _file_id, _order, revision = items[0]
     await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
+    # Keep the ledger table outside the stale transaction so a rollback can be
+    # verified as an empty operation row rather than a rolled-back schema create.
+    async with equipment_connection.get_connection() as conn:
+        await equipment_operation_ledger.ensure_operation_ledger(conn)
+        await conn.commit()
 
     applied = await mr.update_item_text(
         "xray", "common_failures", item_id, "نباید ذخیره شود",
