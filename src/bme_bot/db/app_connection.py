@@ -80,6 +80,24 @@ async def setup_users_database():
                            last_request_date TEXT,
                            last_request_timestamp INTEGER DEFAULT 0)''')
 
+        # Reservation ledger for atomic daily quota enforcement. Pending
+        # operations count against limits; only successful operations become
+        # part of the visible request_count.
+        await conn.execute('''CREATE TABLE IF NOT EXISTS usage_reservations
+                          (reservation_id TEXT PRIMARY KEY,
+                           feature_name TEXT NOT NULL,
+                           table_name TEXT NOT NULL,
+                           user_id INTEGER NOT NULL,
+                           usage_date TEXT NOT NULL,
+                           amount INTEGER NOT NULL CHECK (amount > 0),
+                           reserved_at INTEGER NOT NULL,
+                           status TEXT NOT NULL DEFAULT 'reserved'
+                               CHECK (status IN ('reserved', 'committed', 'released', 'expired')))''')
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup "
+            "ON usage_reservations(feature_name, user_id, usage_date, status)"
+        )
+
         # منبع واحد سقف روزانه/کول‌داون هر فیچر، قابل‌تغییر از پنل ادمین
         # (db/feature_limits_repository.py). unit فقط برای stt برابر
         # 'seconds' است (بقیه 'count') — سقف STT بر مبنای مجموع مدت صدای
