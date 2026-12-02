@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 # زیر سقف ۲۵MB فایل Groq (تنگ‌ترین محدودیت میان تایرهای زنجیره)، با حاشیه.
 _MAX_AUDIO_BYTES = 20 * 1024 * 1024
+_MAX_AUDIO_DURATION_SECONDS = 20 * 60
 
 _PROCESSING_MESSAGE = "⏳ در حال تبدیل ویس به متن... (ممکن است چند ثانیه طول بکشد)"
 _NO_TEXT_FOUND_MESSAGE = "متنی در این ویس پیدا نشد. لطفاً یک ویس واضح‌تر امتحان کنید."
@@ -65,6 +66,11 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
     # Telegram exposes whole-second duration; charge a minimum second for
     # unusually short clips instead of rejecting a valid zero-rounded value.
     duration_seconds = max(1, int(voice.duration or 0))
+    if duration_seconds > _MAX_AUDIO_DURATION_SECONDS:
+        await update.message.reply_text(
+            "مدت هر فایل صوتی حداکثر ۲۰ دقیقه است. لطفاً فایل کوتاه‌تری ارسال کنید."
+        )
+        return
     is_admin_user = admin_utils.is_admin(user_id)
 
     if not is_admin_user:
