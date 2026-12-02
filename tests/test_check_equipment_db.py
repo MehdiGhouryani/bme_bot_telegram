@@ -170,7 +170,7 @@ def test_fix_converts_definition_and_webp_only_and_leaves_source_untouched(tmp_p
 
     changed = tool.fix_database(str(src), str(dst))
 
-    assert changed == {"definitions": 1, "photos": 1}
+    assert changed == {"definitions": 1, "photos": 1, "headings": 0, "fields": 0}
     assert src.read_bytes() == before
 
     a = sqlite3.connect(src)

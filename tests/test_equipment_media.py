@@ -5,7 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -36,7 +36,7 @@ def test_jpeg_upload_is_validated_resized_and_metadata_is_removed():
 def test_png_upload_remains_lossless_and_preserves_transparency():
     output = BytesIO()
     image = Image.new("RGBA", (2200, 1100), (40, 80, 120, 255))
-    image.putpixel((0, 0), (10, 20, 30, 0))
+    ImageDraw.Draw(image).rectangle((0, 0, 250, 250), fill=(10, 20, 30, 0))
     image.save(output, format="PNG")
 
     normalized = equipment_media.normalize_equipment_photo(output.getvalue())
@@ -45,8 +45,10 @@ def test_png_upload_remains_lossless_and_preserves_transparency():
         assert result.format == "PNG"
         assert result.size == (1920, 960)
         assert result.mode == "RGBA"
-        assert result.getpixel((0, 0))[3] == 0
-        assert result.getpixel((100, 100)) == (40, 80, 120, 255)
+        # Check an interior point of a transparent region, away from the
+        # Lanczos-resampled boundary where alpha blending is expected.
+        assert result.getpixel((50, 50))[3] == 0
+        assert result.getpixel((500, 500)) == (40, 80, 120, 255)
     assert normalized.startswith(b"\x89PNG\r\n\x1a\n")
 
 
@@ -107,3 +109,19 @@ def test_equipment_media_inventory_rejects_missing_table(tmp_path):
     sqlite3.connect(db_path).close()
     with pytest.raises(sqlite3.OperationalError):
         equipment_media.inspect_equipment_media(db_path)
+
+
+def test_jpeg_orientation_is_applied_and_exif_metadata_is_not_retained():
+    output = BytesIO()
+    image = Image.new("RGB", (2400, 1200), (90, 120, 150))
+    exif = Image.Exif()
+    exif[274] = 6  # Rotate 90 degrees clockwise for display.
+    exif[270] = "private equipment-room metadata"
+    image.save(output, format="JPEG", exif=exif)
+
+    normalized = equipment_media.normalize_equipment_photo(output.getvalue())
+
+    with Image.open(BytesIO(normalized)) as result:
+        assert result.format == "JPEG"
+        assert result.size == (960, 1920)
+        assert not result.getexif()

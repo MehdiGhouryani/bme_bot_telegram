@@ -84,6 +84,18 @@ PYTHONPATH=src python -m pytest -q tests
 
 برای تهیهٔ گزارش فقط‌خواندنی از حجم تصاویر، عکس‌های تکراری، فایل‌های بزرگ و شناسه‌های قدیمی تلگرام:
 
+برای دیتابیس روی VPS که ممکن است در حال استفاده باشد، ابتدا با SQLite Backup API یک snapshot سازگار در مسیر جدید بسازید و ممیزی را روی snapshot انجام دهید؛ فایل زنده را مستقیماً کپی نکنید:
+
+~~~bash
+python tools/create_readonly_sqlite_snapshot.py \
+  /absolute/path/to/medical_device.db \
+  /tmp/medical_device.media-audit.db
+PYTHONPATH=src python tools/audit_equipment_media.py \
+  /tmp/medical_device.media-audit.db --json
+~~~
+
+برای فایل مرجع آفلاین در محیط توسعه، اجرای ابزار روی `medical_device.db` نیز مناسب است.
+
 ~~~bash
 PYTHONPATH=src python tools/audit_equipment_media.py medical_device.db
 PYTHONPATH=src python tools/audit_equipment_media.py medical_device.db --json
