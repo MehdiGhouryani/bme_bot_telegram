@@ -160,7 +160,7 @@ def _validate_docx_archive(file_bytes: bytes) -> None:
                     # before handing XML to the third-party parser to avoid
                     # entity-expansion attacks.
                     xml_payload = archive.read(member)
-                    if xml_payload.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+                    if xml_payload.startswith((b"\xff\xfe", b"\xfe\xff")):
                         xml_text = xml_payload.decode("utf-16", errors="replace").casefold()
                     else:
                         xml_text = xml_payload.decode("utf-8", errors="replace").casefold()
