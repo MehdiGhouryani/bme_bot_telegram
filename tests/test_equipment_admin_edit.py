@@ -328,7 +328,7 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
 
 @pytest.mark.asyncio
 async def test_failed_replacement_preview_keeps_previous_preview_confirmable(temp_equipment_db, monkeypatch):
-    old_photo = b"\\xff\\xd8\\xffold-image"
+    old_photo = b"\xff\xd8\xffold-image"
     bot = FakeBot()
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {

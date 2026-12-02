@@ -365,6 +365,6 @@ async def test_update_definition_photo_is_idempotent_with_audit_operation_id(tem
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("invalid", ["", "   ", "x" * 4097, None, "not-an-image", b"", b"not-an-image"])
-async def test_update_definition_photo_rejects_invalid_file_id(temp_equipment_db, invalid):
+async def test_update_definition_photo_rejects_invalid_image_payload(temp_equipment_db, invalid):
     with pytest.raises(ValueError):
         await equipment_repository.update_definition_photo("xray", invalid)

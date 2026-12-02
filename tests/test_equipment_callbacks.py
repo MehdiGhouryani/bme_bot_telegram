@@ -255,6 +255,27 @@ def test_non_admin_definition_keyboard_does_not_expose_edit_controls(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_definition_image_blob_is_sent_to_telegram_without_conversion(temp_equipment_db):
+    image = b"\\xff\\xd8\\xffpersisted-jpeg"
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET photo = ? WHERE name = 'xray'", (image,))
+    conn.commit()
+    conn.close()
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.sent_photos
+    assert bot.sent_photos[0][1] == image
+    assert bot.sent_photos[0][2] == "تعریف اشعه ایکس"
+    assert query.deleted is True
+
+
+@pytest.mark.asyncio
 async def test_definition_row_without_photo_is_shown_as_text_not_photo(temp_equipment_db):
     conn = sqlite3.connect(temp_equipment_db)
     conn.execute("UPDATE information SET photo = NULL WHERE name = 'xray'")
