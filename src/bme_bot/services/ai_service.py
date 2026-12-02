@@ -143,26 +143,32 @@ async def ask(
 
             choice = response.choices[0]
             response_text = choice.message.content
-            if not response_text:
-                blocked = getattr(choice, "finish_reason", None) == "content_filter"
-                raise AIResponseEmpty(blocked=blocked)
-
             successful_model = getattr(response, "model", None) or model
             usage = getattr(response, "usage", None)
             prompt_tokens = _usage_count(usage, "prompt_tokens")
             completion_tokens = _usage_count(usage, "completion_tokens")
             total_tokens = _usage_count(usage, "total_tokens")
+            finish_reason = getattr(choice, "finish_reason", None)
             logger.info(
-                "AI ok model=%s input_chars=%d output_chars=%d "
-                "prompt_tokens=%s completion_tokens=%s total_tokens=%s max_output_tokens=%d",
+                "AI response model=%s input_chars=%d output_chars=%d "
+                "prompt_tokens=%s completion_tokens=%s total_tokens=%s "
+                "max_output_tokens=%d finish_reason=%s",
                 successful_model,
                 len(system_prompt) + len(user_question),
-                len(response_text),
+                len(response_text) if isinstance(response_text, str) else 0,
                 prompt_tokens,
                 completion_tokens,
                 total_tokens,
                 output_token_limit,
+                finish_reason,
             )
+
+            # Empty/filter responses can still consume prompt tokens, so log
+            # their provider-reported usage before handling the empty result.
+            if not response_text:
+                blocked = finish_reason == "content_filter"
+                raise AIResponseEmpty(blocked=blocked)
+
             return response_text, successful_model
 
         if last_error is not None:
