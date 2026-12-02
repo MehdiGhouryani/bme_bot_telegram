@@ -375,6 +375,11 @@ async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypat
 @pytest.mark.asyncio
 async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    cleanup_mock = AsyncMock(return_value=0)
+    monkeypatch.setattr(
+        app.ai_conversation_repository, "cleanup_expired_conversations",
+        cleanup_mock,
+    )
     monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
     monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
     monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
@@ -399,3 +404,8 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     assert calls["system_health_monitor"].args[0] is app.system_health.run_system_health_check
     assert calls["system_health_monitor"].kwargs["interval"] == 6 * 60 * 60
     assert calls["system_health_monitor"].kwargs["first"] == 60
+
+    assert calls["ai_conversation_retention"].args[0] is app._cleanup_ai_conversation_context_job
+    assert calls["ai_conversation_retention"].kwargs["interval"] == 60 * 60
+    assert calls["ai_conversation_retention"].kwargs["first"] == 60 * 60
+    cleanup_mock.assert_awaited_once_with()
