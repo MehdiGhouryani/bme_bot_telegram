@@ -51,7 +51,7 @@ from telegram.ext import (
 
 from .. import maintenance_catalog
 from ..db import maintenance_repository
-from ..db.equipment_operation_ledger import flush_pending_admin_audits
+from ..db.equipment_operation_ledger import flush_pending_admin_audits, operation_exists
 from ..keyboards import menu_builder, reply_keyboards
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
@@ -501,6 +501,11 @@ async def confirm_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return AWAITING_EDIT_CONFIRM
 
     audit_result = {"pending": False}
+    if not applied:
+        # A duplicate callback for an already committed operation is not a stale edit.
+        # The repository keeps its established False return for exact replays; consult
+        # the durable ledger to distinguish that case from a rolled-back stale update.
+        applied = await operation_exists(pending["operation_id"])
     if applied:
         try:
             audit_result = await flush_pending_admin_audits()
@@ -637,6 +642,8 @@ async def confirm_delete_item(update: Update, context: ContextTypes.DEFAULT_TYPE
         return AWAITING_DELETE_CONFIRM
 
     audit_result = {"pending": False}
+    if not applied:
+        applied = await operation_exists(pending["operation_id"])
     if applied:
         try:
             audit_result = await flush_pending_admin_audits()
@@ -1159,6 +1166,8 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         admin_id=update.effective_user.id,
         expected_revision=expected_revision,
     )
+    if not applied:
+        applied = await operation_exists(operation_id)
     if not applied:
         await query.answer(
             "این تأییدیه قدیمی است یا محتوا قبلاً تغییر کرده؛ چیزی حذف نشد. منو را دوباره باز کنید.",
