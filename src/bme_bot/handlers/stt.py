@@ -1,9 +1,8 @@
 # src/bme_bot/handlers/stt.py
 # هندلر ابزار «تبدیل ویس به متن». ساختار عیناً از handlers/ocr.py کپی شده.
 #
-# duration ویس از متادیتای پیام (voice.duration) قبل از پردازش خوانده و به
-# check_stt_limit/increment_stt_usage پاس داده می‌شود (سقف بر مبنای مجموع
-# دقیقه‌ی صدا است، نه تعداد فایل — رجوع به db/stt_usage_repository.py).
+# مدت ویس از متادیتای پیام پیش از دانلود محدود می‌شود؛ سهمیه‌ی ثانیه‌ای
+# در زمان شروع پردازش با رزرو اتمیک (usage_reservations) نهایی می‌شود.
 # ادمین‌ها کامل از این محدودیت معافند (utils.admin.is_admin).
 
 import logging
