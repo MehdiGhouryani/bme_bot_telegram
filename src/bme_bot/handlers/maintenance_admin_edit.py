@@ -733,7 +733,7 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return {"text": AWAITING_TEXT, "photo": AWAITING_PHOTO, "video": AWAITING_VIDEO}[content_type]
 
 
-async def _clear_add_confirmation_keyboard(
+async def _clear_pending_preview_keyboard(
     context: ContextTypes.DEFAULT_TYPE, pending: dict | None,
 ) -> None:
     """Disable the most recent preview buttons when a draft is retired or replaced."""
@@ -864,7 +864,7 @@ async def _preview_add_item(
     new_message_id = getattr(confirmation_message, "message_id", None)
     new_message_id = new_message_id if type(new_message_id) is int else None
     if old_message_id and old_message_id != new_message_id:
-        await _clear_add_confirmation_keyboard(context, pending)
+        await _clear_pending_preview_keyboard(context, pending)
 
     pending["pending_text"] = text_content
     pending["pending_file_id"] = file_id
@@ -1184,7 +1184,7 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     query = update.callback_query
     _, device = query.data.split(":", 1)
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_add_confirmation_keyboard(context, pending)
+    await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
 
@@ -1209,7 +1209,7 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_add_confirmation_keyboard(context, pending)
+    await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     await update.message.reply_text("لغو شد.")
@@ -1219,7 +1219,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """هم‌الگو با equipment_admin_edit.handle_edit_timeout."""
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_add_confirmation_keyboard(context, pending)
+    await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     if update.effective_chat:
