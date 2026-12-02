@@ -168,3 +168,95 @@ async def test_reset_all_usage_for_user_zeroes_every_feature_for_that_user_only(
 
     other_user_result = await usage_limit_helper.get_usage_for_user("ai_usage", 99)
     assert other_user_result["count"] == 1  # کاربر دیگه دست‌نخورده موند
+
+@pytest.mark.asyncio
+async def test_reservations_enforce_daily_limit_atomically_under_concurrency(temp_users_db):
+    import asyncio
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 3, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    results = await asyncio.gather(*[
+        usage_limit_helper.reserve_usage("quiz_usage", "quiz", 4242)
+        for _ in range(12)
+    ])
+    accepted = [reservation for reservation in results if reservation[0]]
+    rejected = [reservation for reservation in results if not reservation[0]]
+
+    assert len(accepted) == 3
+    assert len(rejected) == 9
+    reservation_ids = [reservation[2] for reservation in accepted]
+    assert all(reservation_ids)
+
+    assert await usage_limit_helper.complete_usage_reservation(reservation_ids[0]) is True
+    # Retrying a completion must not double-count the same reservation.
+    assert await usage_limit_helper.complete_usage_reservation(reservation_ids[0]) is False
+    for reservation_id in reservation_ids[1:]:
+        assert await usage_limit_helper.release_usage_reservation(reservation_id) is True
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM quiz_usage WHERE user_id = 4242"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_released_reservation_returns_daily_capacity(temp_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    first = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 5151)
+    assert first[0] is True
+    assert await usage_limit_helper.release_usage_reservation(first[2]) is True
+
+    second = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 5151)
+    assert second[0] is True
+    assert await usage_limit_helper.complete_usage_reservation(second[2]) is True
+
+
+@pytest.mark.asyncio
+async def test_stt_reservation_counts_audio_seconds_not_file_count(temp_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            """CREATE TABLE stt_usage (
+                user_id INTEGER PRIMARY KEY,
+                request_count INTEGER DEFAULT 0,
+                last_request_date TEXT,
+                last_request_timestamp INTEGER DEFAULT 0
+            )"""
+        )
+        await conn.execute(
+            "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds, unit) "
+            "VALUES ('stt', 90, 0, 'seconds')"
+        )
+        await conn.commit()
+
+    accepted = await usage_limit_helper.reserve_usage(
+        "stt_usage", "stt", 6161, amount=60,
+    )
+    rejected = await usage_limit_helper.reserve_usage(
+        "stt_usage", "stt", 6161, amount=31,
+    )
+    assert accepted[0] is True
+    assert rejected[0] is False
+
+    await usage_limit_helper.complete_usage_reservation(accepted[2])
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM stt_usage WHERE user_id = 6161"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 60
