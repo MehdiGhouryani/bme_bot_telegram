@@ -239,6 +239,7 @@ async def test_valid_edit_request_prompts_and_stores_state(temp_equipment_db, mo
     assert context.user_data["equipment_edit"] == {
         "device": "xray", "action": "structure", "line": "imaging_devices",
         "chat_id": 111, "message_id": 555,
+        "original_text": "ساختار قدیمی", "check_expected_text": True,
     }
     assert bot.sent_messages
     assert "ساختار قدیمی" in bot.sent_messages[0][1]
@@ -711,6 +712,69 @@ async def test_confirm_edit_still_succeeds_if_original_message_refresh_fails(tem
     assert stored == "ساختار تازه"
     assert query.edited_texts == ["✅ ذخیره شد."]  # پیام تاییدیه هرحال رفته
     assert not bot.edited_texts  # fallback legacy هم امتحان شد، ولی اونم شکست خورد (fail_edit=True)
+
+
+@pytest.mark.asyncio
+async def test_confirm_edit_rejects_stale_preview_when_another_admin_changed_text(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    monkeypatch.setattr(
+        equipment_admin_edit, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 0, "pending": 0}),
+    )
+    await equipment_repository.update_action_text("xray", "structure", "نسخهٔ جدید ادمین اول")
+
+    query = FakeQuery("equipment_edit_confirm:stale-text-token", chat_id=111, message_id=777)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555,
+            "original_text": "ساختار قدیمی", "check_expected_text": True,
+            "pending_text": "نسخهٔ قدیمی ادمین دوم",
+            "confirmation_token": "stale-text-token", "confirmation_message_id": 777,
+            "operation_id": "stale-text-operation",
+        },
+    })
+
+    result = await equipment_admin_edit.confirm_edit(_make_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert await equipment_repository.get_action_text("xray", "structure") == "نسخهٔ جدید ادمین اول"
+    assert "equipment_edit" not in context.user_data
+    assert any("تغییر کرده است" in item[1] for item in context.bot.sent_messages)
+
+
+@pytest.mark.asyncio
+async def test_confirm_photo_edit_rejects_stale_preview_when_another_admin_replaced_photo(
+    temp_equipment_db, monkeypatch,
+):
+    import hashlib
+
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    monkeypatch.setattr(
+        equipment_admin_edit, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 0, "pending": 0}),
+    )
+    original_photo = (await equipment_repository.get_definition_with_photo("xray"))[1]
+    expected_hash = hashlib.sha256(original_photo.encode("utf-8")).hexdigest()
+    await equipment_repository.update_definition_photo("xray", b"\xff\xd8\xffnewer-photo")
+
+    query = FakeQuery("equipment_photo_confirm", chat_id=111, message_id=777)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "edit_mode": "photo",
+            "pending_photo_data": b"\xff\xd8\xffstale-photo",
+            "expected_photo_sha256": expected_hash, "check_expected_photo": True,
+            "preview_message_id": 777, "operation_id": "stale-photo-operation",
+        },
+    })
+
+    result = await equipment_admin_edit.confirm_photo_edit(_make_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xffnewer-photo"
+    assert "equipment_edit" not in context.user_data
+    assert any("تصویر دستگاه از زمان شروع" in item[1] for item in context.bot.sent_messages)
 
 
 @pytest.mark.asyncio
