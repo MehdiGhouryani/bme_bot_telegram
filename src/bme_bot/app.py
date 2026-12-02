@@ -333,15 +333,28 @@ async def _cleanup_ai_conversation_context():
         logger.exception("AI conversation retention cleanup failed")
 
 
+async def _initialize_ai_conversation_context():
+    try:
+        await ai_conversation_repository.setup_database()
+    except Exception:
+        # Context is optional. Do not prevent the bot from starting if its
+        # dedicated ephemeral database is temporarily unavailable.
+        logger.exception(
+            "AI conversation context database setup failed; /ask will run statelessly"
+        )
+        return
+    await _cleanup_ai_conversation_context()
+
+
 async def _cleanup_ai_conversation_context_job(context: ContextTypes.DEFAULT_TYPE):
     await _cleanup_ai_conversation_context()
 
 
 async def _post_init(application: Application):
     await setup_users_database()
-    # Expire old context immediately after startup; the hourly job below
-    # handles inactive users while the bot remains online.
-    await _cleanup_ai_conversation_context()
+    # Initialize the isolated context store; this feature remains optional
+    # and never blocks the core bot from starting.
+    await _initialize_ai_conversation_context()
 
     # Equipment maintenance is an optional capability sharing the reference
     # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
