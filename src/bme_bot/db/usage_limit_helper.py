@@ -20,14 +20,22 @@
 
 import time
 import uuid
-from datetime import date
+from datetime import datetime
 from typing import Tuple
+
+import pytz
 
 from . import app_connection, feature_limits_repository
 
 _ALLOWED_TABLES = {"ai_usage", "ocr_usage", "quiz_usage", "jozve_usage"}
 _RESERVABLE_TABLES = _ALLOWED_TABLES | {"stt_usage"}
 _RESERVATION_TTL_SECONDS = 60 * 60
+_USAGE_TIMEZONE = pytz.timezone("Asia/Tehran")
+
+
+def get_usage_date() -> str:
+    """Return the business date used for quotas (same Tehran zone as JobQueue)."""
+    return datetime.now(_USAGE_TIMEZONE).date().isoformat()
 
 
 def _validate_table(table_name: str) -> None:
@@ -54,7 +62,7 @@ async def reserve_usage(
     if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
         raise ValueError("amount must be a positive integer")
 
-    today = date.today().isoformat()
+    today = get_usage_date()
     current_time = int(time.time())
     reservation_id = uuid.uuid4().hex
 
@@ -247,10 +255,8 @@ async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple
 
             if count >= daily_limit:
                 await conn.commit()
-                # عمداً «فردا» (نه ساعت دقیق نیمه‌شب) — چون این تابع از
-                # date.today() ساعت محلی *سرور* استفاده می‌کنه و منطقه‌زمانی
-                # دقیق سرور این‌جا تأیید‌شده نیست؛ «فردا» درست و بدون ریسک
-                # off-by-one می‌مونه، فارغ از این‌که سرور UTC باشه یا تهران.
+                # تاریخ سهمیه در همه‌ی مسیرها از منطقه‌ی زمانی ثابت تهران
+                # گرفته می‌شود؛ اختلاف timezone سیستم‌عامل روی reset اثر ندارد.
                 return False, (
                     f"شما از تمام {daily_limit} استفاده‌ی روزانه‌ی خود استفاده کرده‌اید. "
                     "دوباره از فردا در دسترس خواهد بود."
