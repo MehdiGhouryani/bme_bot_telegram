@@ -554,6 +554,33 @@ async def test_old_add_confirmation_cannot_save_replacement_draft(temp_equipment
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reminder,content_type",
+    [
+        (mae.remind_photo_needed, "photo"),
+        (mae.remind_video_needed, "video"),
+    ],
+)
+async def test_media_add_menu_button_cancels_pending_upload(temp_equipment_db, reminder, content_type):
+    bot = FakeBot()
+    context = _context(bot=bot, user_data={
+        "maint_admin_pending": {
+            "kind": "add", "device": "xray", "item_key": "spare_parts",
+            "content_type": content_type, "chat_id": 111, "message_id": 555,
+        },
+    })
+    update = _message_update(text="بازگشت به صفحه قبل  ⬅️")
+
+    result = await reminder(update, context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "spare_parts") == []
+    assert "maint_admin_pending" not in context.user_data
+    assert "لغو شد" in update.message.reply_text.await_args.args[0]
+    assert bot.edited_texts and bot.edited_texts[0][:2] == (111, 555)
+
+
+@pytest.mark.asyncio
 async def test_add_menu_button_cancels_instead_of_becoming_content(temp_equipment_db):
     bot = FakeBot()
     context = _context(bot=bot, user_data={
