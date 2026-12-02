@@ -327,6 +327,7 @@ async def _generate_and_send_quiz(
             study_text,
             _format_prompt(question_count),
             max_tokens=output_budget,
+            usage_label="quiz",
         )
         questions = _parse_and_validate_quiz(raw_text)
     except ai_service.AIResponseEmpty as e:
