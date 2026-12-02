@@ -181,6 +181,31 @@ async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_m
 
 
 @pytest.mark.asyncio
+async def test_replayed_toggle_callback_is_acknowledged_as_saved_not_stale(
+    temp_equipment_db, monkeypatch,
+):
+    monkeypatch.setattr(
+        mae, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 1, "pending": 0}),
+    )
+    query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+    query.id = "same-toggle-callback-id"
+    update = _callback_update(query)
+    context = _context()
+
+    first = await mae.toggle_enabled(update, context)
+    assert first == mae.MENU
+    assert await mr.is_enabled("xray") is True
+
+    second = await mae.toggle_enabled(update, context)
+
+    assert second == mae.MENU
+    assert await mr.is_enabled("xray") is True  # replay did not flip the state twice
+    assert "به‌روزرسانی شد" in (query.answers[-1][0] or "")
+    assert "قدیمی" not in (query.answers[-1][0] or "")
+
+
+@pytest.mark.asyncio
 async def test_toggle_enabled_turns_off_when_already_on(temp_equipment_db):
     await mr.set_enabled("xray", True)
     query = FakeQuery("maint_admin_set_enabled:xray:0:1")
