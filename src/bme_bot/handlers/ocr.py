@@ -112,8 +112,13 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
+        raise
 
     try:
         result = await ocr_service.extract_text(image_bytes)
@@ -232,8 +237,13 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
     # (نه ephemeral) است — چون فقط چند ثانیه دیده می‌شه و بلافاصله حذف
     # می‌شه، نیازی به زیرساخت edit/delete مخصوص ephemeral (که این پروژه
     # هنوز پیاده نکرده، رجوع به utils/ephemeral.py) نیست.
-    processing_message = await update.message.reply_text(_GROUP_PROCESSING_MESSAGE)
-    await send_typing(context.bot, chat_id)
+    try:
+        processing_message = await update.message.reply_text(_GROUP_PROCESSING_MESSAGE)
+        await send_typing(context.bot, chat_id)
+    except Exception:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
+        raise
 
     async def finish(text: str):
         await context.bot.delete_message(chat_id=chat_id, message_id=processing_message.message_id)
