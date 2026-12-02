@@ -219,6 +219,9 @@ LOG_DIR = os.path.join(BASE_DIR, 'logs')
 # قابل بازنویسی با متغیر محیطی برای استقرارهای غیرمعمول، همون‌طور که بود.
 USERS_DB_PATH = os.getenv('USERS_DB_PATH', os.path.join(BASE_DIR, 'users.db'))
 EQUIPMENT_DB_PATH = os.getenv('EQUIPMENT_DB_PATH', os.path.join(BASE_DIR, 'medical_device.db'))
+# Short-lived AI conversation context is isolated from users.db because the
+# latter is included in the administrative weekly backup.
+AI_CONTEXT_DB_PATH = os.getenv('AI_CONTEXT_DB_PATH', os.path.join(BASE_DIR, 'ai_context.db'))
 
 # آرشیو خام سوال‌های تولیدشده‌ی کوییز (utils/quiz_archive.py) — یک فایل
 # JSONL (نه دیتابیس، نه پوشه‌ی data/ که فقط محتوای مرجع فقط-خواندنیه) که
