@@ -554,6 +554,46 @@ async def test_old_add_confirmation_cannot_save_replacement_draft(temp_equipment
 
 
 @pytest.mark.asyncio
+async def test_add_menu_button_cancels_instead_of_becoming_content(temp_equipment_db):
+    bot = FakeBot()
+    context = _context(bot=bot, user_data={
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
+                                "content_type": "text", "chat_id": 111, "message_id": 555},
+    })
+    update = _message_update(text="بازگشت به صفحه قبل  ⬅️")
+
+    result = await mae.receive_text_item(update, context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == []
+    assert "maint_admin_pending" not in context.user_data
+    assert "لغو شد" in update.message.reply_text.await_args.args[0]
+    assert bot.edited_texts and bot.edited_texts[0][:2] == (111, 555)
+
+
+@pytest.mark.asyncio
+async def test_edit_menu_button_cancels_instead_of_replacing_content(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اصلی", None)
+    bot = FakeBot()
+    context = _context(bot=bot, user_data={
+        "maint_admin_pending": {
+            "kind": "edit", "device": "xray", "item_key": "common_failures",
+            "item_id": 1, "content_type": "text", "expected_revision": 1,
+            "chat_id": 111, "message_id": 555,
+        },
+    })
+    update = _message_update(text="بازگشت به صفحه قبل  ⬅️")
+
+    result = await mae.receive_edit_item_text(update, context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن اصلی", None)]
+    assert "maint_admin_pending" not in context.user_data
+    assert "لغو شد" in update.message.reply_text.await_args.args[0]
+    assert bot.edited_texts and bot.edited_texts[0][:2] == (111, 555)
+
+
+@pytest.mark.asyncio
 async def test_receive_text_item_without_pending_state_shows_internal_error(temp_equipment_db):
     context = _context(user_data={})
     update = _message_update(text="متن")
