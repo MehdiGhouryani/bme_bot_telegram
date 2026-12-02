@@ -1003,3 +1003,14 @@ def test_docx_rejects_duplicate_member_names():
 
     with pytest.raises(quiz.DocumentExtractionFailed, match="duplicate"):
         quiz._validate_docx_archive(buf.getvalue())
+
+def test_docx_rejects_xml_dtd_and_entity_declarations():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            '<!DOCTYPE document [<!ENTITY x "expanded">]><document>&x;</document>',
+        )
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="DTD/entity"):
+        quiz._validate_docx_archive(buf.getvalue())
