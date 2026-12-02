@@ -172,12 +172,6 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    user = update.effective_user
-    if not user or not is_admin(user.id):
-        context.user_data.pop("equipment_edit", None)
-        await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
-        return ConversationHandler.END
-
     """متن جدید رو می‌گیره، پیش‌نمایشش می‌کنه، ولی *ذخیره نمی‌کنه* — فقط
     منتظر تایید صریح از دکمه‌ی confirm_edit می‌مونه. اگه ادمین (چه تو
     حالت AWAITING_NEW_TEXT چه بعد از دیدن یه پیش‌نمایش، تو
@@ -193,6 +187,13 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     همین اتفاق می‌افتاد (یه چرخه‌ی کرش پشت‌سرهم؛ یک لاگ production واقعی
     این رو با ۳ دکمه‌ی متفاوت پشت‌سرهم تایید کرد). الان این متن‌ها رو
     می‌شناسیم و ویرایش رو تمیز لغو می‌کنیم، به‌جای تلاش برای ذخیره‌شون."""
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        context.user_data.pop("equipment_edit", None)
+        await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
+        return ConversationHandler.END
+
+
     if update.message.text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         context.user_data.pop("equipment_edit", None)
         await update.message.reply_text(

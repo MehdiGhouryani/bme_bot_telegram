@@ -173,10 +173,11 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Set the desired state encoded in the menu and reject stale menu versions."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """Set the desired state encoded in the menu and reject stale menu versions."""
+
     query = update.callback_query
     parts = query.data.split(":")
     if len(parts) != 4 or parts[0] != "maint_admin_set_enabled":
@@ -231,10 +232,11 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_item:{device}:{item_key}."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_item:{device}:{item_key}."""
+
     query = update.callback_query
     parts = query.data.split(":", 2)
     if len(parts) != 3:
@@ -253,10 +255,11 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_add:{device}:{item_key}:{content_type}."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_add:{device}:{item_key}:{content_type}."""
+
     query = update.callback_query
     parts = query.data.split(":", 3)
     if len(parts) != 4:
@@ -384,10 +387,11 @@ async def remind_video_needed(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_clear_ask:{device}:{item_key}."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_clear_ask:{device}:{item_key}."""
+
     query = update.callback_query
     parts = query.data.split(":", 2)
     if len(parts) != 3:
@@ -423,10 +427,11 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_clear_do:{device}:{item_key}:{revision}."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_clear_do:{device}:{item_key}:{revision}."""
+
     query = update.callback_query
     parts = query.data.split(":", 3)
     if len(parts) != 4 or not parts[3].isdigit():
@@ -473,10 +478,11 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_clear_no:{device}:{item_key}."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    """callback_data: maint_admin_clear_no:{device}:{item_key}."""
+
     query = update.callback_query
     parts = query.data.split(":", 2)
     if len(parts) != 3:
@@ -495,12 +501,13 @@ async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 
 async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    if not await _ensure_current_admin(update, context):
-        return ConversationHandler.END
-
     """callback_data: maint_admin_exit:{device}. بازگشت به صفحه‌ی ۸-دکمه‌ای
     دستگاه، با همان دکمه‌ی «مدیریت تعمیرات» که maintenance_callbacks.with_maintenance_button
     برای ادمین اضافه می‌کند (تا از همین‌جا دوباره بشود وارد این مکالمه شد)."""
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+
     query = update.callback_query
     _, device = query.data.split(":", 1)
     context.user_data.pop("maint_admin_pending", None)
