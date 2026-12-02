@@ -55,6 +55,7 @@ class FakeQuery:
         self.data = data
         self.answers = []
         self.edited_texts = []
+        self.edited_captions = []
         self.message = SimpleNamespace(chat_id=chat_id, message_id=message_id)
 
     async def answer(self, text=None, show_alert=False):
