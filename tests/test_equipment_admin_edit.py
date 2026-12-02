@@ -341,8 +341,8 @@ async def test_failed_replacement_preview_keeps_previous_preview_confirmable(tem
     monkeypatch.setattr(
         equipment_admin_edit,
         "call_telegram_once",
-        AsyncMock(return_value=equipment_admin_edit.DeliveryResult(
-            equipment_admin_edit.DeliveryStatus.REJECTED,
+        AsyncMock(return_value=SimpleNamespace(
+            status=equipment_admin_edit.DeliveryStatus.REJECTED,
             error_type="PreviewRejected",
         )),
     )

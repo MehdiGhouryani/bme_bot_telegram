@@ -1,7 +1,7 @@
 # src/bme_bot/handlers/equipment_admin_edit.py
 #
-# امکان ویرایش متن اطلاعات دستگاه توسط ادمین، مستقیم از داخل تلگرام — بدون
-# دست‌زدن مستقیم به دیتابیس. دکمه‌ی ✏️
+# امکان ویرایش متن و تصویر معرفی دستگاه توسط ادمین، مستقیم از داخل تلگرام — بدون
+# دست‌زدن مستقیم به دیتابیس. دکمه‌های ویرایش
 # (equipment_callbacks.with_admin_edit_button) فقط برای ادمین و فقط روی صفحه‌ی
 # نمایش خودِ متن (نه گرید اصلی ۷-اکشنی) ظاهر می‌شود.
 #
@@ -322,7 +322,7 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("لطفاً تصویر را به‌صورت Photo ارسال کنید.")
         return retry_state
 
-    # Telegram supplies several resolutions; persist the largest file_id.
+    # Telegram supplies several resolutions; download the largest available variant.
     photo = max(
         photos,
         key=lambda item: (
@@ -481,7 +481,7 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
     operation_id = edit_state.setdefault("operation_id", uuid.uuid4().hex)
 
     try:
-        applied = await equipment_repository.update_definition_photo(
+        await equipment_repository.update_definition_photo(
             device,
             photo_data,
             operation_id=operation_id,
