@@ -101,8 +101,13 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
+        raise
 
     try:
         result = await stt_service.transcribe(audio_bytes)
