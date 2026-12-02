@@ -23,7 +23,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import ai_usage_repository  # noqa: E402
+from bme_bot.db import ai_conversation_repository, ai_usage_repository  # noqa: E402
 from bme_bot.handlers import ai_assistant  # noqa: E402
 from bme_bot.services import ai_service  # noqa: E402
 from bme_bot.utils import draft_stream  # noqa: E402
@@ -35,6 +35,13 @@ def _fast_stream_preview(monkeypatch):
     # test_ai_assistant_streaming.py) — فقط جلوی کند شدن کاذب تست‌ها به
     # خاطر مکث واقعی ۰.۴ثانیه‌ای هر گام رو می‌گیره.
     monkeypatch.setattr(draft_stream, "_STEP_DELAY_SECONDS", 0)
+    monkeypatch.setattr(
+        ai_conversation_repository, "get_recent_messages",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        ai_conversation_repository, "save_exchange", AsyncMock(return_value=2),
+    )
 
 
 def _fake_update_and_context(question_text="یک سوال آزمایشی"):
