@@ -46,6 +46,20 @@ def temp_users_db(tmp_path, monkeypatch):
         "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds, unit) VALUES (?, ?, ?, 'seconds')",
         ("stt", STT_DAILY_LIMIT_SECONDS_SEED, STT_COOLDOWN_SEED),
     )
+    # Production setup creates this shared reservation ledger for every feature.
+    conn.execute(
+        """CREATE TABLE usage_reservations (
+            reservation_id TEXT PRIMARY KEY,
+            feature_name TEXT NOT NULL,
+            table_name TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            usage_date TEXT NOT NULL,
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            reserved_at INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK (status IN ('reserved', 'committed', 'released', 'expired'))
+        )"""
+    )
     conn.commit()
     conn.close()
 
