@@ -147,13 +147,14 @@ async def _ogg_to_wav_bytes(ogg_bytes: bytes) -> bytes:
             proc.communicate(input=ogg_bytes), timeout=_FFMPEG_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError:
-        proc.kill()
+        if proc.returncode is None:
+            proc.kill()
         await proc.wait()
         raise SttProviderError("تبدیل ffmpeg بیش از حد طول کشید")
     except asyncio.CancelledError:
         if proc.returncode is None:
             proc.kill()
-            await proc.wait()
+        await proc.wait()
         raise
 
     if proc.returncode != 0 or not stdout:
