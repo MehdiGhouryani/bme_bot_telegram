@@ -174,7 +174,9 @@ async def ask_user_question(
         system_prompt = _public_system_prompt()
 
         try:
-            full_text, model_used = await ai_service.ask(user_question, system_prompt)
+            full_text, model_used = await ai_service.ask(
+                user_question, system_prompt, usage_label="ask",
+            )
         except ai_service.AIResponseEmpty as e:
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
