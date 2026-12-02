@@ -315,7 +315,8 @@ async def test_admin_ai_response_empty_does_not_consume_quota(monkeypatch):
 
     await quiz.handle_quiz_text_message(update, context)
 
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.reserve_quiz_usage.assert_not_awaited()
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 @pytest.mark.asyncio
