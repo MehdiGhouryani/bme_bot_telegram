@@ -133,6 +133,8 @@ def _validate_docx_archive(file_bytes: bytes) -> None:
                 raise DocumentExtractionFailed("DOCX has too many ZIP entries")
 
             filenames = {member.filename for member in members}
+            if len(filenames) != len(members):
+                raise DocumentExtractionFailed("DOCX contains duplicate ZIP member names")
             if "word/document.xml" not in filenames:
                 raise DocumentExtractionFailed("DOCX main document part is missing")
 
@@ -152,6 +154,14 @@ def _validate_docx_archive(file_bytes: bytes) -> None:
                     ratio = member.file_size / member.compress_size
                     if ratio > _MAX_DOCX_COMPRESSION_RATIO:
                         raise DocumentExtractionFailed("DOCX compression ratio is too high")
+
+                if member.filename.lower().endswith(".xml"):
+                    # OOXML does not need DTDs or custom entities. Reject them
+                    # before handing XML to the third-party parser to avoid
+                    # entity-expansion attacks.
+                    xml_head = archive.open(member).read(min(member.file_size, 4096)).lower()
+                    if b"<!doctype" in xml_head or b"<!entity" in xml_head:
+                        raise DocumentExtractionFailed("DOCX XML contains a forbidden DTD/entity declaration")
     except DocumentExtractionFailed:
         raise
     except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, ValueError) as exc:
