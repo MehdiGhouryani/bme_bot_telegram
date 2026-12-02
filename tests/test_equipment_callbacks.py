@@ -260,8 +260,8 @@ def test_non_admin_definition_keyboard_does_not_expose_edit_controls(monkeypatch
 @pytest.mark.parametrize(
     ("image", "expected_filename"),
     [
-        (b"\\xff\\xd8\\xffpersisted-jpeg", "equipment-photo.jpg"),
-        (b"\\x89PNG\\r\\n\\x1a\\npersisted-png", "equipment-photo.png"),
+        (b"\xff\xd8\xffpersisted-jpeg", "equipment-photo.jpg"),
+        (b"\x89PNG\r\n\x1a\npersisted-png", "equipment-photo.png"),
     ],
 )
 async def test_definition_image_blob_is_sent_with_mime_filename(
@@ -284,7 +284,6 @@ async def test_definition_image_blob_is_sent_with_mime_filename(
     assert bot.sent_photos[0][2] == "تعریف اشعه ایکس"
     assert bot.sent_photo_filenames == [expected_filename]
     assert query.deleted is True
-
 
 @pytest.mark.asyncio
 async def test_definition_row_without_photo_is_shown_as_text_not_photo(temp_equipment_db):
