@@ -74,12 +74,41 @@ def is_configured() -> bool:
     return bool(_configured_models())
 
 
-async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
+def _resolve_output_token_limit(max_tokens: int | None) -> int:
+    """Resolve a per-task output ceiling and enforce one global upper bound."""
+    requested = config.AI_DEFAULT_MAX_OUTPUT_TOKENS if max_tokens is None else max_tokens
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("max_tokens must be an integer") from exc
+    if requested < 1:
+        raise ValueError("max_tokens must be positive")
+    return min(requested, config.AI_MAX_OUTPUT_TOKENS_CAP)
+
+
+def _usage_count(usage, field: str) -> int | None:
+    """Read provider-reported token usage without estimating or logging content."""
+    if usage is None:
+        return None
+    value = usage.get(field) if isinstance(usage, dict) else getattr(usage, field, None)
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def ask(
+    user_question: str,
+    system_prompt: str,
+    *,
+    max_tokens: int | None = None,
+) -> tuple[str, str]:
     """Return (response text, successful model); try configured providers in order."""
     models = _configured_models()
     if not models:
         raise AIServiceUnavailable()
 
+    output_token_limit = _resolve_output_token_limit(max_tokens)
     request_messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_question},
@@ -99,6 +128,7 @@ async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
                 return await litellm.acompletion(
                     model=model,
                     messages=request_messages,
+                    max_tokens=output_token_limit,
                     timeout=config.AI_REQUEST_TIMEOUT_SECONDS,
                 )
 
@@ -118,10 +148,20 @@ async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
                 raise AIResponseEmpty(blocked=blocked)
 
             successful_model = getattr(response, "model", None) or model
+            usage = getattr(response, "usage", None)
+            prompt_tokens = _usage_count(usage, "prompt_tokens")
+            completion_tokens = _usage_count(usage, "completion_tokens")
+            total_tokens = _usage_count(usage, "total_tokens")
             logger.info(
-                "AI ok via model=%s (%d chars)",
+                "AI ok model=%s input_chars=%d output_chars=%d "
+                "prompt_tokens=%s completion_tokens=%s total_tokens=%s max_output_tokens=%d",
                 successful_model,
+                len(system_prompt) + len(user_question),
                 len(response_text),
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                output_token_limit,
             )
             return response_text, successful_model
 
