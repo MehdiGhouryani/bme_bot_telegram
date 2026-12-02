@@ -133,6 +133,9 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
 
     filename = _determine_filename(message)
     telegram_file = await context.bot.get_file(media.file_id)
+    if telegram_file.file_size and telegram_file.file_size > _MAX_DOWNLOAD_BYTES:
+        await message.reply_text(_TOO_LARGE_MESSAGE)
+        return
     audio_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(audio_bytes) > _MAX_DOWNLOAD_BYTES:
