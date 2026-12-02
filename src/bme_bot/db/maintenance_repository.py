@@ -312,7 +312,7 @@ async def update_item_text(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return True
+                    return False
             async with conn.execute(
                 "SELECT revision FROM device_maintenance_revisions "
                 "WHERE device_name = ? AND item_key = ?",
@@ -380,7 +380,7 @@ async def delete_single_item(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return True
+                    return False
             async with conn.execute(
                 "SELECT revision FROM device_maintenance_revisions "
                 "WHERE device_name = ? AND item_key = ?",
@@ -522,7 +522,7 @@ async def clear_item(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return True
+                    return False
             async with conn.execute(
                 "SELECT revision FROM device_maintenance_revisions "
                 "WHERE device_name = ? AND item_key = ?",
