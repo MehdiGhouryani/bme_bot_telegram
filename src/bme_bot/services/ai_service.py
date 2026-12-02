@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 PRIMARY_MODEL = config.AI_PRIMARY_MODEL
 FALLBACK_MODELS = config.AI_FALLBACK_MODELS
 
+MAX_CONVERSATION_MESSAGES = 8
+MAX_CONVERSATION_MESSAGE_CHARS = 6000
+
 NO_API_KEY_MESSAGE = messages.AI_UNAVAILABLE
 
 _PROVIDER_KEYS = {
@@ -74,7 +77,35 @@ def is_configured() -> bool:
     return bool(_configured_models())
 
 
-async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
+def _normalize_conversation_history(history) -> list[dict[str, str]]:
+    """Keep only bounded user/assistant turns; never accept extra system/tool roles."""
+    if not isinstance(history, (list, tuple)):
+        return []
+
+    normalized: list[dict[str, str]] = []
+    for item in history[-MAX_CONVERSATION_MESSAGES:]:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = item.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+        content = content.strip()
+        if not content:
+            continue
+        normalized.append({
+            "role": role,
+            "content": content[:MAX_CONVERSATION_MESSAGE_CHARS],
+        })
+    return normalized
+
+
+async def ask(
+    user_question: str,
+    system_prompt: str,
+    *,
+    conversation_history: list[dict[str, str]] | None = None,
+) -> tuple[str, str]:
     """Return (response text, successful model); try configured providers in order."""
     models = _configured_models()
     if not models:
@@ -82,6 +113,7 @@ async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
 
     request_messages = [
         {"role": "system", "content": system_prompt},
+        *_normalize_conversation_history(conversation_history),
         {"role": "user", "content": user_question},
     ]
     last_error: Exception | None = None
