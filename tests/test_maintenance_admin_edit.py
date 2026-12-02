@@ -290,6 +290,40 @@ async def test_edit_item_requires_preview_confirmation_and_logs(temp_equipment_d
 
 
 @pytest.mark.asyncio
+async def test_replayed_maintenance_edit_is_reported_as_already_saved(temp_equipment_db, _log_action_mock):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _text, _file_id, _order, revision = items[0]
+
+    operation_id = "maintenance-edit-confirm-replay"
+    committed = await mr.update_item_text(
+        "xray", "common_failures", item_id, "متن ذخیره‌شده",
+        expected_revision=revision, operation_id=operation_id, admin_id=42,
+    )
+    assert committed is True
+
+    query = FakeQuery("maint_admin_edit_confirm:edit-token", chat_id=111, message_id=777)
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "kind": "edit", "device": "xray", "item_key": "common_failures",
+            "item_id": item_id, "expected_revision": revision,
+            "pending_text": "متن ذخیره‌شده", "confirmation_token": "edit-token",
+            "confirmation_message_id": 777, "operation_id": operation_id,
+            "chat_id": 111, "message_id": 555,
+        },
+    })
+
+    result = await mae.confirm_edit_item(_callback_update(query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن ذخیره‌شده", None)]
+    assert "منقضی" not in (query.answers[-1][0] or "")
+    assert "موفقیت" in (query.answers[-1][0] or "")
+    assert "maint_admin_pending" not in context.user_data
+    _log_action_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_stale_edit_preview_cannot_overwrite_newer_section_content(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "متن اصلی", None)
     context = _context()
