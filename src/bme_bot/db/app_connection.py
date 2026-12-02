@@ -123,6 +123,24 @@ async def setup_users_database():
                 (feature_name, daily_limit, cooldown_seconds, unit),
             )
 
+        # Short-lived, user-and-chat-scoped AI conversation context. The repository
+        # expires these rows after 24 hours and keeps only the newest 8 messages.
+        await conn.execute('''CREATE TABLE IF NOT EXISTS ai_conversation_messages
+                          (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                           user_id INTEGER NOT NULL,
+                           chat_id INTEGER NOT NULL,
+                           role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                           content TEXT NOT NULL,
+                           created_at INTEGER NOT NULL)''')
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_conversation_context "
+            "ON ai_conversation_messages(user_id, chat_id, created_at DESC, id DESC)"
+        )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_conversation_expiry "
+            "ON ai_conversation_messages(created_at)"
+        )
+
         # زیرساخت پنل ادمین.
         # feature_usage — یک ردیف به‌ازای هر تعامل مهم کاربر با یک بخش از ربات
         # (منبع خام برای بخش «آمار» پنل ادمین). detail برای جزئیات اختیاری است
