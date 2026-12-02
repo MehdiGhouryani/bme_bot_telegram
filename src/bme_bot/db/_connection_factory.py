@@ -15,6 +15,7 @@
 # app_connection.get_connection() / equipment_connection.get_connection()
 # استفاده می‌کنند — امضای بیرونی این دو ماژول تغییری نکرده است).
 
+import asyncio
 import logging
 import os
 from urllib.parse import quote
@@ -30,10 +31,23 @@ logger = logging.getLogger(__name__)
 # هم‌زمانی گروه + چت خصوصی (+ broadcast/job روزانه) به‌جای خطا، کمی صبر شود.
 _BUSY_TIMEOUT_SECONDS = 10.0
 
-# مسیرهایی که WAL برایشان در این پردازش فعال شده. journal_mode=WAL داخل خود
-# فایل دیتابیس ذخیره می‌شود (پایدار است)، پس تکرارش روی هر اتصال بی‌فایده
-# است و فقط یک رفت‌وبرگشت اضافه به thread اتصال می‌زند.
+# مسیرهایی که WAL برایشان در این پردازش فعال شده. فعال‌سازی اولیه باید
+# برای هر مسیر سریالی باشد: چند اتصال هم‌زمانِ اولین بار ممکن است همگی
+# هم‌زمان PRAGMA journal_mode=WAL را اجرا کنند و روی SQLite خطای locked بدهند.
+# Lockها به event loop وابسته‌اند، اما set مسیرها process-wide باقی می‌ماند؛
+# وضعیت WAL پس از فعال‌سازی داخل خود فایل دیتابیس پایدار است.
 _wal_enabled_paths: set[str] = set()
+_wal_setup_locks: dict[int, asyncio.Lock] = {}
+
+
+def _get_wal_setup_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    loop_id = id(loop)
+    lock = _wal_setup_locks.get(loop_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _wal_setup_locks[loop_id] = lock
+    return lock
 
 
 def make_connection_getter(
@@ -75,11 +89,15 @@ def make_connection_getter(
             conn = await aiosqlite.connect(path, timeout=_BUSY_TIMEOUT_SECONDS)
         try:
             if wal and path not in _wal_enabled_paths:
-                try:
-                    await conn.execute("PRAGMA journal_mode=WAL")
-                    _wal_enabled_paths.add(path)
-                except Exception as e:
-                    logger.warning("could not enable WAL for %s: %s", path, e)
+                async with _get_wal_setup_lock():
+                    # Re-check after acquiring the lock: another connection
+                    # may have completed WAL initialization while we waited.
+                    if path not in _wal_enabled_paths:
+                        try:
+                            await conn.execute("PRAGMA journal_mode=WAL")
+                            _wal_enabled_paths.add(path)
+                        except Exception as e:
+                            logger.warning("could not enable WAL for %s: %s", path, e)
             yield conn
         finally:
             await conn.close()
