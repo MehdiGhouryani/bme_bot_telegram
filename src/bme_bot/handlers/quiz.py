@@ -410,12 +410,12 @@ async def handle_quiz_document_message(update: Update, context: ContextTypes.DEF
         await update.message.reply_text(message)
         return
 
-    if document.file_size and document.file_size > _MAX_DOWNLOAD_BYTES:
+    if (getattr(document, "file_size", None) or 0) > _MAX_DOWNLOAD_BYTES:
         await update.message.reply_text(_FILE_TOO_LARGE_MESSAGE)
         return
 
     telegram_file = await context.bot.get_file(document.file_id)
-    if telegram_file.file_size and telegram_file.file_size > _MAX_DOWNLOAD_BYTES:
+    if (getattr(telegram_file, "file_size", None) or 0) > _MAX_DOWNLOAD_BYTES:
         await update.message.reply_text(_FILE_TOO_LARGE_MESSAGE)
         return
     file_bytes = bytes(await telegram_file.download_as_bytearray())
