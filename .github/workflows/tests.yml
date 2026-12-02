@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Keep the newest run for each ref; rapid pushes should not queue stale full suites.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
@@ -35,6 +40,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
+          python -m pip check
 
       - name: Audit tracked equipment database
         env:

@@ -20,6 +20,20 @@ from .. import config
 get_connection = make_connection_getter(lambda: config.USERS_DB_PATH, wal=True)
 
 
+async def _apply_column_migration(conn, statement: str) -> None:
+    """Apply an additive schema migration; ignore only an already-present column.
+
+    SQLite also raises OperationalError for locking, I/O, permission, and
+    corruption problems. Those must abort startup instead of leaving a
+    partially migrated users database that fails later during normal traffic.
+    """
+    try:
+        await conn.execute(statement)
+    except aiosqlite.OperationalError as exc:
+        if "duplicate column name" not in str(exc).casefold():
+            raise
+
+
 async def setup_users_database():
     """جدول‌های users، ai_usage، ocr_usage، stt_usage، quiz_usage،
     jozve_usage، feature_limits، feature_usage، admin_actions، admins،
@@ -157,10 +171,7 @@ async def setup_users_database():
             "ALTER TABLE users ADD COLUMN last_seen_at TEXT",
             "ALTER TABLE admin_actions ADD COLUMN operation_id TEXT",
         ):
-            try:
-                await conn.execute(alter_statement)
-            except aiosqlite.OperationalError:
-                pass
+            await _apply_column_migration(conn, alter_statement)
 
         # A partial unique index makes outbox replay safe while allowing
         # historical admin_actions rows to keep NULL operation_id.

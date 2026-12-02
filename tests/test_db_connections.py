@@ -91,6 +91,28 @@ async def test_app_and_equipment_connections_point_to_different_configured_paths
 
 
 @pytest.mark.asyncio
+async def test_setup_users_database_propagates_unexpected_migration_errors(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    class FailingConnection:
+        async def execute(self, statement, *args, **kwargs):
+            if statement.startswith("ALTER TABLE"):
+                raise aiosqlite.OperationalError("disk I/O error")
+
+        async def commit(self):
+            pass
+
+    @asynccontextmanager
+    async def failing_connection():
+        yield FailingConnection()
+
+    monkeypatch.setattr(app_connection, "get_connection", failing_connection)
+
+    with pytest.raises(aiosqlite.OperationalError, match="disk I/O error"):
+        await setup_users_database()
+
+
+@pytest.mark.asyncio
 async def test_setup_users_database_is_idempotent(tmp_path, monkeypatch):
     """رگرسیون مستقیم برای باگ پیداشده: فراخوانی دوم setup_users_database
     (شبیه‌سازی ری‌استارت ربات روی یک دیتابیس موجود) نباید NameError بدهد —
