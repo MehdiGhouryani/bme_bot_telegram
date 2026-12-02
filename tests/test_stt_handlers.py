@@ -422,3 +422,18 @@ async def test_admin_still_blocked_by_service_unavailable(monkeypatch):
 
     context.bot.get_file.assert_not_called()
     message.reply_text.assert_awaited_once_with(messages.STT_UNAVAILABLE)
+
+@pytest.mark.asyncio
+async def test_voice_rejected_when_duration_exceeds_hard_cap(monkeypatch):
+    update, message = _make_update_with_voice(duration=stt._MAX_AUDIO_DURATION_SECONDS + 1)
+    context = _make_context(user_data={"awaiting_stt_voice": True})
+    transcribe_mock = AsyncMock(side_effect=AssertionError("فایل طولانی نباید پردازش شود"))
+    monkeypatch.setattr(stt_service, "transcribe", transcribe_mock)
+
+    await stt.handle_voice_message(update, context)
+
+    context.bot.get_file.assert_not_called()
+    stt_usage_repository.reserve_stt_usage.assert_not_awaited()
+    transcribe_mock.assert_not_called()
+    message.reply_text.assert_awaited_once()
+    assert "۲۰ دقیقه" in message.reply_text.await_args.args[0]
