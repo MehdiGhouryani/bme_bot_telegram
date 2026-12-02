@@ -897,7 +897,10 @@ async def confirm_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.answer(answer)
     text, markup = await _render_item_menu_text(device, item_key)
     try:
-        await query.edit_message_text(text=text, reply_markup=markup)
+        await context.bot.edit_message_text(
+            chat_id=pending["chat_id"], message_id=pending["message_id"],
+            text=text, reply_markup=markup,
+        )
     except Exception as refresh_error:
         logger.warning(
             "maintenance menu refresh after add failed device=%s type=%s",
@@ -905,13 +908,20 @@ async def confirm_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         try:
             await context.bot.send_message(
-                chat_id=query.message.chat_id, text=text, reply_markup=markup,
+                chat_id=pending["chat_id"], text=text, reply_markup=markup,
             )
         except Exception as notice_error:
             logger.warning(
                 "maintenance menu fallback after add failed type=%s",
                 type(notice_error).__name__,
             )
+    try:
+        await query.edit_message_text(answer, reply_markup=None)
+    except Exception as confirmation_error:
+        logger.debug(
+            "maintenance add confirmation cleanup skipped type=%s",
+            type(confirmation_error).__name__,
+        )
     return MENU
 
 
@@ -932,7 +942,10 @@ async def cancel_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await query.answer("افزودن لغو شد؛ چیزی ذخیره نشد.")
     text, markup = await _render_item_menu_text(device, item_key)
     try:
-        await query.edit_message_text(text=text, reply_markup=markup)
+        await context.bot.edit_message_text(
+            chat_id=pending["chat_id"], message_id=pending["message_id"],
+            text=text, reply_markup=markup,
+        )
     except Exception as refresh_error:
         logger.debug(
             "maintenance menu refresh after add cancel failed type=%s",
@@ -940,13 +953,20 @@ async def cancel_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         )
         try:
             await context.bot.send_message(
-                chat_id=query.message.chat_id, text=text, reply_markup=markup,
+                chat_id=pending["chat_id"], text=text, reply_markup=markup,
             )
         except Exception as notice_error:
             logger.warning(
                 "maintenance menu fallback after add cancel failed type=%s",
                 type(notice_error).__name__,
             )
+    try:
+        await query.edit_message_text("افزودن لغو شد؛ چیزی ذخیره نشد.", reply_markup=None)
+    except Exception as confirmation_error:
+        logger.debug(
+            "maintenance add cancel confirmation cleanup skipped type=%s",
+            type(confirmation_error).__name__,
+        )
     return MENU
 
 
