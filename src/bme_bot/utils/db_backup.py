@@ -213,8 +213,6 @@ async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     archive_bytes = os.path.getsize(path)
-    source_bytes = os.path.getsize(config.EQUIPMENT_DB_PATH)
-    compression_ratio = (archive_bytes / source_bytes) if source_bytes else 0.0
 
     media_report = None
     try:
@@ -231,13 +229,20 @@ async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> Non
 
     media = media_report["media"] if media_report else {}
     database = media_report["database"] if media_report else {}
+    source_file_bytes = int(database.get("file_bytes", os.path.getsize(config.EQUIPMENT_DB_PATH)))
+    source_logical_bytes = int(database.get("logical_bytes", source_file_bytes))
+    compression_ratio = (archive_bytes / source_logical_bytes) if source_logical_bytes else 0.0
     logger.info(
         "weekly medical_device.db backup created locally: %s "
-        "database_file_bytes=%d archive_bytes=%d compression_ratio=%.3f "
+        "database_file_bytes=%d database_wal_bytes=%s database_total_on_disk_bytes=%s "
+        "database_logical_bytes=%d archive_bytes=%d archive_to_logical_ratio=%.3f "
         "photo_blob_count=%s photo_blob_bytes=%s legacy_photo_refs=%s "
         "freelist_bytes=%s",
         os.path.basename(path),
-        source_bytes,
+        source_file_bytes,
+        database.get("wal_bytes"),
+        database.get("total_on_disk_bytes"),
+        source_logical_bytes,
         archive_bytes,
         compression_ratio,
         media.get("blob_count"),
@@ -274,7 +279,7 @@ async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> Non
             "⚠️ پایش رسانه و بکاپ تجهیزات از آستانه عبور کرد. "
             "بکاپ محلی ساخته شده و تغییری در دیتابیس زنده انجام نشده است.\n\n"
             + "\n".join(f"• {item}" for item in warnings_to_send)
-            + f"\nنسبت حجم بکاپ به فایل دیتابیس: {compression_ratio:.1%}"
+            + f"\nنسبت حجم بکاپ به اندازهٔ منطقی دیتابیس: {compression_ratio:.1%}"
         )
         try:
             await admin_utils.notify_admins(context, notice)

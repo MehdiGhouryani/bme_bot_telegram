@@ -123,44 +123,54 @@ def inspect_equipment_media(db_path: str | os.PathLike[str], *, top_n: int = 10)
 
     uri = f"file:{quote(str(path), safe='/')}?mode=ro"
     connection = sqlite3.connect(uri, uri=True)
-    try:
-        connection.execute("PRAGMA query_only = ON")
-        page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
-        page_count = int(connection.execute("PRAGMA page_count").fetchone()[0])
-        freelist_count = int(connection.execute("PRAGMA freelist_count").fetchone()[0])
-        rows = connection.execute(
-            "SELECT name, photo FROM information ORDER BY name"
-        ).fetchall()
-    finally:
-        connection.close()
-
     blob_count = 0
     blob_bytes = 0
     legacy_reference_count = 0
     empty_count = 0
     other_value_count = 0
+    device_rows = 0
     hash_groups: dict[str, list[dict]] = defaultdict(list)
+    try:
+        connection.execute("PRAGMA query_only = ON")
+        page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
+        page_count = int(connection.execute("PRAGMA page_count").fetchone()[0])
+        freelist_count = int(connection.execute("PRAGMA freelist_count").fetchone()[0])
 
-    for device_name, photo in rows:
-        device = str(device_name)
-        if photo is None or photo == "":
-            empty_count += 1
-            continue
-        if isinstance(photo, (bytes, bytearray, memoryview)):
-            data = bytes(photo)
-            digest = hashlib.sha256(data).hexdigest()
-            size = len(data)
-            blob_count += 1
-            blob_bytes += size
-            hash_groups[digest].append({
-                "device": device,
-                "bytes": size,
-                "sha256": digest,
-            })
-        elif isinstance(photo, str):
-            legacy_reference_count += 1
-        else:
-            other_value_count += 1
+        # Iterate instead of fetchall(): only one image BLOB is materialized at
+        # a time, so a growing media library cannot create a second full-sized
+        # in-memory copy during the audit.
+        cursor = connection.execute(
+            "SELECT name, photo FROM information ORDER BY name"
+        )
+        for device_name, photo in cursor:
+            device_rows += 1
+            device = str(device_name)
+            if photo is None or photo == "":
+                empty_count += 1
+                continue
+            if isinstance(photo, (bytes, bytearray, memoryview)):
+                data = bytes(photo)
+                digest = hashlib.sha256(data).hexdigest()
+                size = len(data)
+                blob_count += 1
+                blob_bytes += size
+                hash_groups[digest].append({
+                    "device": device,
+                    "bytes": size,
+                    "sha256": digest,
+                })
+            elif isinstance(photo, str):
+                legacy_reference_count += 1
+            else:
+                other_value_count += 1
+    finally:
+        connection.close()
+
+    file_bytes = path.stat().st_size
+    wal_path = Path(f"{path}-wal")
+    shm_path = Path(f"{path}-shm")
+    wal_bytes = wal_path.stat().st_size if wal_path.is_file() else 0
+    shm_bytes = shm_path.stat().st_size if shm_path.is_file() else 0
 
     duplicate_groups = []
     duplicate_extra_bytes = 0
@@ -184,7 +194,10 @@ def inspect_equipment_media(db_path: str | os.PathLike[str], *, top_n: int = 10)
     return {
         "database": {
             "path": str(path),
-            "file_bytes": path.stat().st_size,
+            "file_bytes": file_bytes,
+            "wal_bytes": wal_bytes,
+            "shm_bytes": shm_bytes,
+            "total_on_disk_bytes": file_bytes + wal_bytes + shm_bytes,
             "page_size": page_size,
             "page_count": page_count,
             "freelist_pages": freelist_count,
@@ -192,7 +205,7 @@ def inspect_equipment_media(db_path: str | os.PathLike[str], *, top_n: int = 10)
             "logical_bytes": page_count * page_size,
         },
         "media": {
-            "device_rows": len(rows),
+            "device_rows": device_rows,
             "blob_count": blob_count,
             "blob_bytes": blob_bytes,
             "legacy_reference_count": legacy_reference_count,
