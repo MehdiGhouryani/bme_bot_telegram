@@ -326,12 +326,22 @@ async def get_usage_for_user(table_name: str, user_id: int) -> dict | None:
 
 
 async def reset_all_usage_for_user(user_id: int) -> None:
-    """شمارنده‌ی امروز هر ۴ فیچر مشترک (ai/ocr/quiz/jozve) را برای این
-    کاربر صفر می‌کند — دکمه‌ی «🔄 ریست محدودیت‌های امروز» تو پروفایل
-    جستجوی ادمین، برای پشتیبانی («سقفم پر شده، یه درخواست دیگه امروز
-    بده»). STT اینجا نیست، جدول/منطق کاملاً جداگونه‌ای دارد — رجوع به
-    stt_usage_repository.reset_usage_for_user که admin.py جدا صدا می‌زند."""
+    """Reset the four count-based feature quotas and release their pending reservations.
+
+    STT is reset separately by stt_usage_repository.reset_usage_for_user.
+    """
     async with app_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
         for table in _ALLOWED_TABLES:
-            await conn.execute(f"UPDATE {table} SET request_count = 0 WHERE user_id = ?", (user_id,))
+            await conn.execute(
+                f"UPDATE {table} SET request_count = 0 WHERE user_id = ?",
+                (user_id,),
+            )
+        placeholders = ", ".join("?" for _ in _ALLOWED_TABLES)
+        await conn.execute(
+            f"""UPDATE usage_reservations SET status = 'released'
+                WHERE user_id = ? AND status = 'reserved'
+                  AND table_name IN ({placeholders})""",
+            (user_id, *_ALLOWED_TABLES),
+        )
         await conn.commit()
