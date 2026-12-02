@@ -41,6 +41,23 @@ def temp_users_db(tmp_path, monkeypatch):
     conn.execute(
         "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds, unit) VALUES ('quiz', 3, 60, 'count')"
     )
+    conn.execute(
+        """CREATE TABLE usage_reservations (
+            reservation_id TEXT PRIMARY KEY,
+            feature_name TEXT NOT NULL,
+            table_name TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            usage_date TEXT NOT NULL,
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            reserved_at INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK (status IN ('reserved', 'committed', 'released', 'expired'))
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX idx_usage_reservations_lookup "
+        "ON usage_reservations(feature_name, user_id, usage_date, status)"
+    )
     conn.commit()
     conn.close()
     monkeypatch.setattr(config, "USERS_DB_PATH", str(db_path))
