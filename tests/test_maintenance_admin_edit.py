@@ -544,3 +544,44 @@ async def test_revoked_admin_cannot_clear_maintenance_section(temp_equipment_db,
     assert result == ConversationHandler.END
     assert await mr.get_items("xray", "common_failures") == [("text", "محتوا", None)]
     assert query.answers and query.answers[0][1] is True
+
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_confirm_item_edit(temp_equipment_db, monkeypatch):
+    await mr.add_item("xray", "common_failures", "text", "متن اصلی", None)
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "kind": "edit", "device": "xray", "item_key": "common_failures",
+            "item_id": 1, "pending_text": "متن غیرمجاز", "expected_revision": 1,
+            "confirmation_token": "valid-token", "operation_id": "edit-op",
+        },
+    })
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("maint_admin_edit_confirm:valid-token")
+
+    result = await mae.confirm_edit_item(_callback_update(query, user_id=42), context)
+
+    assert result == ConversationHandler.END
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن اصلی", None)]
+    assert "maint_admin_pending" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_confirm_single_item_delete(temp_equipment_db, monkeypatch):
+    await mr.add_item("xray", "common_failures", "text", "محتوای اصلی", None)
+    context = _context(user_data={
+        "maint_admin_delete_pending": {
+            "token": "valid-token", "device": "xray", "item_key": "common_failures",
+            "item_id": 1, "expected_revision": 1, "operation_id": "delete-op",
+            "message_id": 555,
+        },
+    })
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("maint_admin_delete_confirm:valid-token", message_id=555)
+
+    result = await mae.confirm_delete_item(_callback_update(query, user_id=42), context)
+
+    assert result == ConversationHandler.END
+    assert await mr.get_items("xray", "common_failures") == [("text", "محتوای اصلی", None)]
+    assert "maint_admin_delete_pending" not in context.user_data

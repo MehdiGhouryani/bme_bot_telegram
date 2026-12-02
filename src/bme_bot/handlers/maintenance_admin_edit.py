@@ -1,20 +1,20 @@
 # src/bme_bot/handlers/maintenance_admin_edit.py
 #
 # فاز M1: مدیریت بخش «تعمیرات و نگهداری» توسط
-# ادمین — فعال/غیرفعال‌کردن per-device + افزودن/پاک‌کردن محتوای هر زیربخش.
+# ادمین — فعال/غیرفعال‌کردن per-device، افزودن، ویرایش متن/کپشن و حذف تکی/کلی آیتم‌ها.
 #
 # چرا یک منوی صریح (state-machine چندمرحله‌ای)، نه یک حلقه‌ی ضمنی؟
 # طرح اولیه («بفرست تا بگی تمومه») رد شد چون ادمین همیشه دقیقاً نمی‌دانست در
 # چه مرحله‌ای است. اینجا هر پیام یک «صفحه»ی روشن با دکمه‌های مشخص است: صفحه‌ی
-# فهرست ۴ زیربخش (با تعداد آیتم فعلی جلوی هرکدوم) → صفحه‌ی مدیریت یک زیربخش
-# (افزودن متن/عکس/ویدیو، پاک‌کردن، بازگشت) → پرامپت صریح موقع افزودن → تایید و
-# بازگشت به همان صفحه با شمارش به‌روز.
+# فهرست زیربخش‌ها → صفحه‌ی مدیریت آیتم‌ها → انتخاب یک آیتم، ویرایش متن/کپشن
+# با پیش‌نمایش و تأیید، یا حذف تکی با تأیید؛ افزودن رسانه/متن و پاک‌سازی کلی هم
+# همچنان در دسترس است.
 #
 # --- طراحی state ---
 # تقریباً همه‌ی پیمایش (انتخاب زیربخش، افزودن، پاک‌کردن، toggle، خروج) در یک
 # state واحد (MENU) زندگی می‌کند، چون هیچ‌کدام منتظر پیام متنی/رسانه‌ای از
 # ادمین نیستند — فقط تپ روی دکمه. سه state جدا فقط برای «منتظر پیام واقعی
-# هستیم» لازم است: AWAITING_TEXT/AWAITING_PHOTO/AWAITING_VIDEO.
+# هستیم» لازم است: افزودن متن/رسانه و ویرایش متن، همراه با stateهای تأیید.
 #
 # نکته‌ی حیاتی (هم‌الگو با equipment_admin_edit.py): این ConversationHandler
 # باید *پیش از* CallbackQueryHandler(callback_handler) عمومی در app.py ثبت
@@ -56,6 +56,7 @@ from ..keyboards import menu_builder
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
 from . import maintenance_callbacks
+from ..utils.text_chunking import utf16_len
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,9 @@ MENU = "maint_admin_menu"
 AWAITING_TEXT = "maint_admin_awaiting_text"
 AWAITING_PHOTO = "maint_admin_awaiting_photo"
 AWAITING_VIDEO = "maint_admin_awaiting_video"
+AWAITING_EDIT_TEXT = "maint_admin_awaiting_edit_text"
+AWAITING_EDIT_CONFIRM = "maint_admin_awaiting_edit_confirm"
+AWAITING_DELETE_CONFIRM = "maint_admin_awaiting_delete_confirm"
 
 _CONVERSATION_TIMEOUT_SECONDS = 300
 
@@ -86,6 +90,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
         return True
 
     context.user_data.pop("maint_admin_pending", None)
+    context.user_data.pop("maint_admin_delete_pending", None)
     message = "دسترسی ادمین شما برای این عملیات معتبر نیست. از ابتدا وارد شوید."
     query = getattr(update, "callback_query", None)
     if query:
@@ -124,20 +129,35 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
 
 
 async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, InlineKeyboardMarkup]:
-    items = await maintenance_repository.get_items(device, item_key)
+    items = await maintenance_repository.get_items_with_ids(device, item_key)
     label = maintenance_catalog.get_label(item_key)
 
     text = f"«{label}» — دستگاه: {device}\n\nتعداد آیتم فعلی: {len(items)}"
-
     rows = [
         [InlineKeyboardButton("➕ افزودن متن", callback_data=f"maint_admin_add:{device}:{item_key}:text")],
         [InlineKeyboardButton("➕ افزودن عکس", callback_data=f"maint_admin_add:{device}:{item_key}:photo")],
         [InlineKeyboardButton("➕ افزودن ویدیو", callback_data=f"maint_admin_add:{device}:{item_key}:video")],
     ]
+
+    type_labels = {"text": "متن", "photo": "عکس", "video": "ویدیو"}
+    for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(items, start=1):
+        preview = (text_content or "").replace("\n", " ").strip()
+        if not preview:
+            preview = "بدون کپشن" if file_id else "محتوای خالی"
+        if len(preview) > 30:
+            preview = preview[:27] + "..."
+        button_text = f"#{index} {type_labels.get(content_type, 'آیتم')} — {preview}"
+        rows.append([
+            InlineKeyboardButton(
+                button_text,
+                callback_data=f"maint_admin_select:{item_id}:{revision}",
+            )
+        ])
+
     if items:
         rows.append([
             styled_button(
-                "🗑 پاک‌کردن این زیربخش", DANGER, callback_data=f"maint_admin_clear_ask:{device}:{item_key}",
+                "🗑 پاک‌کردن کل زیربخش", DANGER, callback_data=f"maint_admin_clear_ask:{device}:{item_key}",
             )
         ])
     rows.append([
@@ -145,6 +165,43 @@ async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, Inlin
     ])
 
     return text, InlineKeyboardMarkup(rows)
+
+
+async def _render_selected_item_menu_text(item_id: int):
+    snapshot = await maintenance_repository.get_item_snapshot(item_id)
+    if not snapshot:
+        return None
+
+    device, item_key, content_type, text_content, file_id, display_order, revision = snapshot
+    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+        return None
+
+    type_label = {"text": "متن", "photo": "عکس", "video": "ویدیو"}.get(content_type, content_type)
+    preview = (text_content or "").strip() or "متن یا کپشنی ثبت نشده است."
+    if len(preview) > 500:
+        preview = preview[:497] + "..."
+    media_line = f"\nشناسهٔ فایل تلگرام: ثبت شده" if file_id else ""
+    text = (
+        f"آیتم #{item_id} — {type_label}\n"
+        f"دستگاه: {device} | زیربخش: {maintenance_catalog.get_label(item_key)}\n"
+        f"ترتیب نمایش: {display_order + 1}{media_line}\n\n"
+        f"محتوا / کپشن فعلی:\n{preview}"
+    )
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            "✏️ ویرایش متن / کپشن",
+            callback_data=f"maint_admin_edit_item:{item_id}:{revision}",
+        )],
+        [styled_button(
+            "🗑 حذف همین آیتم", DANGER,
+            callback_data=f"maint_admin_delete_ask:{item_id}:{revision}",
+        )],
+        [InlineKeyboardButton(
+            "⬅️ بازگشت به فهرست آیتم‌ها",
+            callback_data=f"maint_admin_item:{device}:{item_key}",
+        )],
+    ])
+    return snapshot, text, markup
 
 
 async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -250,6 +307,331 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     await query.answer()
     text, markup = await _render_item_menu_text(device, item_key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def show_selected_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """callback_data: maint_admin_select:{item_id}:{section_revision}."""
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    parts = query.data.split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+        await _not_found_alert(query)
+        return ConversationHandler.END
+
+    item_id, expected_revision = int(parts[1]), int(parts[2])
+    rendered = await _render_selected_item_menu_text(item_id)
+    if not rendered:
+        await _not_found_alert(query)
+        return MENU
+    snapshot, text, markup = rendered
+    if int(snapshot[6]) != expected_revision:
+        await query.answer("این فهرست قدیمی است؛ آیتم‌ها دوباره بارگذاری شدند.", show_alert=True)
+        list_text, list_markup = await _render_item_menu_text(snapshot[0], snapshot[1])
+        await query.edit_message_text(text=list_text, reply_markup=list_markup)
+        return MENU
+
+    await query.answer()
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def start_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Start an edit after checking the item's current section revision."""
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    parts = query.data.split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+        await _not_found_alert(query)
+        return ConversationHandler.END
+
+    item_id, expected_revision = int(parts[1]), int(parts[2])
+    snapshot = await maintenance_repository.get_item_snapshot(item_id)
+    if not snapshot or not menu_builder.is_device(snapshot[0]) or snapshot[1] not in maintenance_catalog.ITEM_KEYS:
+        await _not_found_alert(query)
+        return MENU
+    device, item_key, content_type = snapshot[0], snapshot[1], snapshot[2]
+    if int(snapshot[6]) != expected_revision:
+        await query.answer("این دکمه قدیمی است؛ منو را دوباره باز کنید.", show_alert=True)
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+
+    await query.answer()
+    await query.edit_message_text(
+        text=(
+            f"ویرایش آیتم #{item_id} از «{maintenance_catalog.get_label(item_key)}»\n\n"
+            "متن جدید را بفرستید. برای آیتم رسانه‌ای، این متن جایگزین کپشن می‌شود.\n"
+            "برای انصراف /cancel را بفرستید."
+        )
+    )
+    context.user_data["maint_admin_pending"] = {
+        "kind": "edit",
+        "device": device,
+        "item_key": item_key,
+        "item_id": item_id,
+        "content_type": content_type,
+        "expected_revision": expected_revision,
+    }
+    return AWAITING_EDIT_TEXT
+
+
+async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "edit":
+        await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
+        return ConversationHandler.END
+
+    new_text = update.message.text
+    if not isinstance(new_text, str) or not new_text.strip():
+        await update.message.reply_text("متن خالی قابل ثبت نیست؛ متن جدید را بفرستید یا /cancel کنید.")
+        return AWAITING_EDIT_TEXT
+
+    token = uuid.uuid4().hex
+    preview_body = new_text
+    if utf16_len(preview_body) > 3500:
+        preview_body = preview_body[:1700] + "\n\n… ادامهٔ متن در پیش‌نمایش کوتاه شده است."
+    preview = f"پیش‌نمایش ویرایش آیتم #{pending['item_id']}:\n\n{preview_body}\n\nتغییر هنوز ذخیره نشده است."
+    reply = await update.message.reply_text(
+        preview,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ تأیید و ذخیره", callback_data=f"maint_admin_edit_confirm:{token}")],
+            [InlineKeyboardButton("لغو ویرایش", callback_data=f"maint_admin_edit_cancel:{token}")],
+        ]),
+    )
+    reply_id = getattr(reply, "message_id", None)
+    pending["pending_text"] = new_text
+    pending["confirmation_token"] = token
+    pending["confirmation_message_id"] = reply_id if type(reply_id) is int else None
+    pending["operation_id"] = uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-edit:{token}").hex
+    return AWAITING_EDIT_CONFIRM
+
+
+async def _edit_confirmation_matches(query, pending: dict, action: str) -> bool:
+    token = pending.get("confirmation_token")
+    if not token or query.data != f"maint_admin_edit_{action}:{token}":
+        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
+        return False
+    expected_message_id = pending.get("confirmation_message_id")
+    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
+    if expected_message_id is not None and actual_message_id != expected_message_id:
+        await query.answer("این دکمه مربوط به پیام دیگری است.", show_alert=True)
+        return False
+    return True
+
+
+async def confirm_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "edit":
+        await query.answer("پیش‌نمایش ویرایش منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _edit_confirmation_matches(query, pending, "confirm"):
+        return AWAITING_EDIT_CONFIRM
+
+    try:
+        applied = await maintenance_repository.update_item_text(
+            pending["device"], pending["item_key"], pending["item_id"], pending["pending_text"],
+            expected_revision=pending["expected_revision"],
+            operation_id=pending["operation_id"],
+            admin_id=update.effective_user.id,
+        )
+    except Exception:
+        logger.exception(
+            "maintenance item edit failed device=%s item=%s id=%s",
+            pending.get("device"), pending.get("item_key"), pending.get("item_id"),
+        )
+        await query.answer("ذخیره انجام نشد؛ پیش‌نمایش را دوباره تأیید کنید.", show_alert=True)
+        return AWAITING_EDIT_CONFIRM
+
+    audit_result = {"pending": False}
+    if applied:
+        try:
+            audit_result = await flush_pending_admin_audits()
+        except Exception as audit_error:
+            logger.warning("maintenance edit audit flush deferred type=%s", type(audit_error).__name__)
+
+    device, item_key, item_id = pending["device"], pending["item_key"], pending["item_id"]
+    context.user_data.pop("maint_admin_pending", None)
+    if not applied:
+        await query.answer("محتوا از زمان بازشدن فرم تغییر کرده؛ ویرایش اعمال نشد.", show_alert=True)
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+
+    answer = (
+        "✅ متن ذخیره شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
+        if audit_result.get("pending") else "✅ متن / کپشن با موفقیت ویرایش شد."
+    )
+    await query.answer(answer)
+    rendered = await _render_selected_item_menu_text(item_id)
+    if rendered:
+        _snapshot, text, markup = rendered
+        await query.edit_message_text(text=text, reply_markup=markup)
+    else:
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def cancel_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "edit":
+        await query.answer("پیش‌نمایش ویرایش منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _edit_confirmation_matches(query, pending, "cancel"):
+        return AWAITING_EDIT_CONFIRM
+
+    device, item_key, item_id = pending["device"], pending["item_key"], pending["item_id"]
+    context.user_data.pop("maint_admin_pending", None)
+    await query.answer("ویرایش لغو شد.")
+    rendered = await _render_selected_item_menu_text(item_id)
+    if rendered:
+        _snapshot, text, markup = rendered
+    else:
+        text, markup = await _render_item_menu_text(device, item_key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    parts = query.data.split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+        await _not_found_alert(query)
+        return ConversationHandler.END
+    item_id, expected_revision = int(parts[1]), int(parts[2])
+    snapshot = await maintenance_repository.get_item_snapshot(item_id)
+    if not snapshot or not menu_builder.is_device(snapshot[0]) or snapshot[1] not in maintenance_catalog.ITEM_KEYS:
+        await _not_found_alert(query)
+        return MENU
+    device, item_key = snapshot[0], snapshot[1]
+    if int(snapshot[6]) != expected_revision:
+        await query.answer("این فهرست قدیمی است؛ هیچ آیتمی حذف نشد.", show_alert=True)
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+
+    token = uuid.uuid4().hex
+    context.user_data["maint_admin_delete_pending"] = {
+        "token": token, "device": device, "item_key": item_key,
+        "item_id": item_id, "expected_revision": expected_revision,
+        "message_id": getattr(query.message, "message_id", None),
+        "operation_id": uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-delete:{token}").hex,
+    }
+    await query.answer()
+    await query.edit_message_text(
+        text=(
+            f"⚠️ آیتم #{item_id} از «{maintenance_catalog.get_label(item_key)}» حذف شود؟\n"
+            "این عملیات فقط همین آیتم را حذف می‌کند."
+        ),
+        reply_markup=InlineKeyboardMarkup([
+            [styled_button("بله، فقط همین آیتم حذف شود", DANGER, callback_data=f"maint_admin_delete_confirm:{token}")],
+            [InlineKeyboardButton("انصراف", callback_data=f"maint_admin_delete_cancel:{token}")],
+        ]),
+    )
+    return AWAITING_DELETE_CONFIRM
+
+
+async def _delete_confirmation_matches(query, pending: dict, action: str) -> bool:
+    token = pending.get("token")
+    if not token or query.data != f"maint_admin_delete_{action}:{token}":
+        await query.answer("این تأییدیه قدیمی است.", show_alert=True)
+        return False
+    expected_message_id = pending.get("message_id")
+    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
+    if type(expected_message_id) is int and actual_message_id != expected_message_id:
+        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
+        return False
+    return True
+
+
+async def confirm_delete_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_delete_pending")
+    if not isinstance(pending, dict):
+        await query.answer("تأییدیه حذف منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _delete_confirmation_matches(query, pending, "confirm"):
+        return AWAITING_DELETE_CONFIRM
+
+    try:
+        applied = await maintenance_repository.delete_single_item(
+            pending["device"], pending["item_key"], pending["item_id"],
+            expected_revision=pending["expected_revision"],
+            operation_id=pending["operation_id"],
+            admin_id=update.effective_user.id,
+        )
+    except Exception:
+        logger.exception(
+            "maintenance item delete failed device=%s item=%s id=%s",
+            pending.get("device"), pending.get("item_key"), pending.get("item_id"),
+        )
+        await query.answer("حذف انجام نشد؛ تأییدیه را دوباره بررسی کنید.", show_alert=True)
+        return AWAITING_DELETE_CONFIRM
+
+    audit_result = {"pending": False}
+    if applied:
+        try:
+            audit_result = await flush_pending_admin_audits()
+        except Exception as audit_error:
+            logger.warning("maintenance delete audit flush deferred type=%s", type(audit_error).__name__)
+
+    device, item_key = pending["device"], pending["item_key"]
+    context.user_data.pop("maint_admin_delete_pending", None)
+    if not applied:
+        await query.answer("محتوا تغییر کرده یا آیتم حذف شده است؛ عملیات انجام نشد.", show_alert=True)
+    elif audit_result.get("pending"):
+        await query.answer("✅ آیتم حذف شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند.")
+    else:
+        await query.answer("✅ آیتم حذف شد.")
+
+    text, markup = await _render_item_menu_text(device, item_key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def cancel_delete_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_delete_pending")
+    if not isinstance(pending, dict):
+        await query.answer("تأییدیه حذف منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _delete_confirmation_matches(query, pending, "cancel"):
+        return AWAITING_DELETE_CONFIRM
+
+    device, item_key, item_id = pending["device"], pending["item_key"], pending["item_id"]
+    context.user_data.pop("maint_admin_delete_pending", None)
+    await query.answer("حذف لغو شد.")
+    rendered = await _render_selected_item_menu_text(item_id)
+    if rendered:
+        _snapshot, text, markup = rendered
+    else:
+        text, markup = await _render_item_menu_text(device, item_key)
     await query.edit_message_text(text=text, reply_markup=markup)
     return MENU
 
@@ -511,6 +893,7 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     query = update.callback_query
     _, device = query.data.split(":", 1)
     context.user_data.pop("maint_admin_pending", None)
+    context.user_data.pop("maint_admin_delete_pending", None)
 
     if not menu_builder.is_device(device):
         await _not_found_alert(query)
@@ -533,6 +916,7 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     context.user_data.pop("maint_admin_pending", None)
+    context.user_data.pop("maint_admin_delete_pending", None)
     await update.message.reply_text("لغو شد.")
     return ConversationHandler.END
 
@@ -540,6 +924,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """هم‌الگو با equipment_admin_edit.handle_edit_timeout."""
     context.user_data.pop("maint_admin_pending", None)
+    context.user_data.pop("maint_admin_delete_pending", None)
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -555,6 +940,9 @@ maintenance_admin_conversation = ConversationHandler(
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
             CallbackQueryHandler(show_item_menu, pattern=r"^maint_admin_item:"),
+            CallbackQueryHandler(show_selected_item_menu, pattern=r"^maint_admin_select:"),
+            CallbackQueryHandler(start_edit_item, pattern=r"^maint_admin_edit_item:"),
+            CallbackQueryHandler(ask_delete_item_confirm, pattern=r"^maint_admin_delete_ask:"),
             CallbackQueryHandler(start_add_item, pattern=r"^maint_admin_add:"),
             CallbackQueryHandler(ask_clear_confirm, pattern=r"^maint_admin_clear_ask:"),
             CallbackQueryHandler(do_clear, pattern=r"^maint_admin_clear_do:"),
@@ -572,6 +960,18 @@ maintenance_admin_conversation = ConversationHandler(
         AWAITING_VIDEO: [
             MessageHandler(filters.VIDEO, receive_video_item),
             MessageHandler(~filters.COMMAND, remind_video_needed),
+        ],
+        AWAITING_EDIT_TEXT: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_item_text),
+            MessageHandler(~filters.COMMAND, remind_text_needed),
+        ],
+        AWAITING_EDIT_CONFIRM: [
+            CallbackQueryHandler(confirm_edit_item, pattern=r"^maint_admin_edit_confirm:"),
+            CallbackQueryHandler(cancel_edit_item, pattern=r"^maint_admin_edit_cancel:"),
+        ],
+        AWAITING_DELETE_CONFIRM: [
+            CallbackQueryHandler(confirm_delete_item, pattern=r"^maint_admin_delete_confirm:"),
+            CallbackQueryHandler(cancel_delete_item, pattern=r"^maint_admin_delete_cancel:"),
         ],
         ConversationHandler.TIMEOUT: [TypeHandler(Update, handle_timeout)],
     },
