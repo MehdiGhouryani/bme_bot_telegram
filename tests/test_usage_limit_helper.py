@@ -305,3 +305,15 @@ async def test_stale_reservation_is_charged_instead_of_releasing_daily_capacity(
         ) as cursor:
             row = await cursor.fetchone()
     assert row[0] == 1
+
+def test_usage_date_uses_tehran_timezone_not_server_local_date(monkeypatch):
+    from datetime import datetime, timezone
+
+    class FrozenDateTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 1, 1, 22, 0, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(usage_limit_helper, "datetime", FrozenDateTime)
+
+    assert usage_limit_helper.get_usage_date() == "2026-01-02"
