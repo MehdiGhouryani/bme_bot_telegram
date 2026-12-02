@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import maintenance_repository as mr  # noqa: E402
+from bme_bot.db import equipment_connection, maintenance_repository as mr  # noqa: E402
 
 
 @pytest.fixture
@@ -131,6 +131,54 @@ async def test_add_item_rejects_invalid_content_payload(
 async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
     with pytest.raises(ValueError):
         await mr.add_item("xray", "not_a_real_section", "text", "محتوا", None)
+
+
+@pytest.mark.asyncio
+async def test_update_item_text_retry_after_commit_is_idempotent_success(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _text, _file_id, _order, revision = items[0]
+
+    kwargs = {
+        "expected_revision": revision,
+        "operation_id": "maintenance-edit-retry",
+        "admin_id": 42,
+    }
+    first = await mr.update_item_text(
+        "xray", "common_failures", item_id, "متن اصلاح‌شده", **kwargs,
+    )
+    second = await mr.update_item_text(
+        "xray", "common_failures", item_id, "متن اصلاح‌شده", **kwargs,
+    )
+
+    assert first is True
+    assert second is True  # same committed operation is acknowledged, not called stale
+    updated = await mr.get_items_with_ids("xray", "common_failures")
+    assert updated[0][2] == "متن اصلاح‌شده"
+    assert updated[0][5] == revision + 1
+
+
+@pytest.mark.asyncio
+async def test_stale_maintenance_edit_does_not_leave_an_audit_outbox_record(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _text, _file_id, _order, revision = items[0]
+    await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
+
+    applied = await mr.update_item_text(
+        "xray", "common_failures", item_id, "نباید ذخیره شود",
+        expected_revision=revision, operation_id="stale-maintenance-edit", admin_id=42,
+    )
+
+    assert applied is False
+    assert (await mr.get_item_snapshot(item_id))[3] == "متن اولیه"
+    async with equipment_connection.get_connection() as conn:
+        async with conn.execute(
+            "SELECT COUNT(*) FROM equipment_admin_operation_ledger WHERE operation_id = ?",
+            ("stale-maintenance-edit",),
+        ) as cursor:
+            count = (await cursor.fetchone())[0]
+    assert count == 0
 
 
 @pytest.mark.asyncio
