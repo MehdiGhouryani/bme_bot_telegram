@@ -293,27 +293,6 @@ async def update_item_text(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if current_revision != expected_revision:
-                await conn.commit()
-                return False
-
-            async with conn.execute(
-                "SELECT 1 FROM device_maintenance_items "
-                "WHERE id = ? AND device_name = ? AND item_key = ?",
-                (item_id, device_name, item_key),
-            ) as cursor:
-                item_exists = await cursor.fetchone()
-            if not item_exists:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -333,7 +312,29 @@ async def update_item_text(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return False
+                    return True
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+            async with conn.execute(
+                "SELECT 1 FROM device_maintenance_items "
+                "WHERE id = ? AND device_name = ? AND item_key = ?",
+                (item_id, device_name, item_key),
+            ) as cursor:
+                item_exists = await cursor.fetchone()
+            if not item_exists:
+                await conn.rollback()
+                return False
+
+
 
             await conn.execute(
                 "UPDATE device_maintenance_items SET text_content = ? "
@@ -361,28 +362,6 @@ async def delete_single_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if current_revision != expected_revision:
-                await conn.commit()
-                return False
-
-            async with conn.execute(
-                "SELECT display_order FROM device_maintenance_items "
-                "WHERE id = ? AND device_name = ? AND item_key = ?",
-                (item_id, device_name, item_key),
-            ) as cursor:
-                item_row = await cursor.fetchone()
-            if not item_row:
-                await conn.commit()
-                return False
-            deleted_order = int(item_row[0])
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -401,7 +380,30 @@ async def delete_single_item(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return False
+                    return True
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+            async with conn.execute(
+                "SELECT display_order FROM device_maintenance_items "
+                "WHERE id = ? AND device_name = ? AND item_key = ?",
+                (item_id, device_name, item_key),
+            ) as cursor:
+                item_row = await cursor.fetchone()
+            if not item_row:
+                await conn.rollback()
+                return False
+            deleted_order = int(item_row[0])
+
+
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items "
@@ -502,17 +504,6 @@ async def clear_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if expected_revision is not None and current_revision != expected_revision:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -528,7 +519,19 @@ async def clear_item(
                 )
                 if not is_new_operation:
                     await conn.commit()
-                    return False
+                    return True
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if expected_revision is not None and current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
