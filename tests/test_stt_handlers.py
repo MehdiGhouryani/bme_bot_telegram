@@ -3,8 +3,8 @@
 # تست‌های هندلر STT: مدیریت پرچم awaiting_stt_voice، عدم تداخل با ویس‌های
 # نامرتبط، و مسیر کامل موفق/ناموفق.
 #
-# duration_seconds از متادیتای voice خونده می‌شه و به
-# check_stt_limit/increment_stt_usage پاس داده می‌شه؛ ادمین‌ها کامل معافن.
+# مدت voice قبل از دانلود سقف‌گذاری می‌شود و سهمیه‌ی ثانیه‌ای با رزرو
+# اتمیک کنترل می‌شود؛ ادمین‌ها از سهمیه معاف‌اند اما از سقف منابع نه.
 
 import sys
 from pathlib import Path
@@ -32,8 +32,9 @@ def _allow_stt_by_default(monkeypatch):
     monkeypatch.setattr(stt_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(stt_usage_repository, "check_stt_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(stt_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(stt_usage_repository, "increment_stt_usage", AsyncMock())
+    monkeypatch.setattr(stt_usage_repository, "reserve_stt_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(stt_usage_repository, "complete_stt_reservation", AsyncMock())
+    monkeypatch.setattr(stt_usage_repository, "release_stt_reservation", AsyncMock())
 
 
 def _make_update_with_voice(duration=_DEFAULT_DURATION):
@@ -288,8 +289,8 @@ async def test_voice_provider_error_shows_distinct_message_and_skips_usage_incre
     await stt.handle_voice_message(update, context)
 
     processing_msg.edit_text.assert_awaited_once_with(stt._PROVIDER_ERROR_MESSAGE)
-    stt_usage_repository.record_attempt.assert_awaited_once_with(4242)
-    stt_usage_repository.increment_stt_usage.assert_not_called()
+    stt_usage_repository.release_stt_reservation.assert_awaited_once_with("reservation-1")
+    stt_usage_repository.complete_stt_reservation.assert_not_awaited()
     report_issue_mock.assert_awaited_once()
     args, kwargs = report_issue_mock.call_args
     assert "all providers failed" in args[1]
@@ -309,7 +310,7 @@ async def test_voice_increments_usage_with_duration_after_successful_processing(
 
     await stt.handle_voice_message(update, context)
 
-    stt_usage_repository.increment_stt_usage.assert_awaited_once_with(4242, 42)
+    stt_usage_repository.complete_stt_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -325,7 +326,7 @@ async def test_voice_increments_usage_even_when_genuinely_no_text_found(monkeypa
 
     await stt.handle_voice_message(update, context)
 
-    stt_usage_repository.increment_stt_usage.assert_awaited_once_with(4242, 15)
+    stt_usage_repository.complete_stt_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -405,8 +406,8 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     await stt.handle_voice_message(update, context)
 
-    stt_usage_repository.record_attempt.assert_not_called()
-    stt_usage_repository.increment_stt_usage.assert_not_called()
+    stt_usage_repository.reserve_stt_usage.assert_not_awaited()
+    stt_usage_repository.complete_stt_reservation.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -421,3 +422,18 @@ async def test_admin_still_blocked_by_service_unavailable(monkeypatch):
 
     context.bot.get_file.assert_not_called()
     message.reply_text.assert_awaited_once_with(messages.STT_UNAVAILABLE)
+
+@pytest.mark.asyncio
+async def test_voice_rejected_when_duration_exceeds_hard_cap(monkeypatch):
+    update, message = _make_update_with_voice(duration=stt._MAX_AUDIO_DURATION_SECONDS + 1)
+    context = _make_context(user_data={"awaiting_stt_voice": True})
+    transcribe_mock = AsyncMock(side_effect=AssertionError("فایل طولانی نباید پردازش شود"))
+    monkeypatch.setattr(stt_service, "transcribe", transcribe_mock)
+
+    await stt.handle_voice_message(update, context)
+
+    context.bot.get_file.assert_not_called()
+    stt_usage_repository.reserve_stt_usage.assert_not_awaited()
+    transcribe_mock.assert_not_called()
+    message.reply_text.assert_awaited_once()
+    assert "۲۰ دقیقه" in message.reply_text.await_args.args[0]

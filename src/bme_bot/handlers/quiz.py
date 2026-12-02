@@ -9,9 +9,9 @@
 # - تعداد سوال قبلاً هاردکد ۵ بود؛ الان با دکمه انتخاب می‌شه و در پرامپت
 #   جایگزین __QUESTION_COUNT__ می‌شه (نه str.format — چون خودِ پرامپت مثال
 #   JSON با آکولاد واقعی داره که format() را می‌شکست).
-# - استخراج متن از فایل با docx2txt (pure-Python، بدون وابستگی C، برخلاف
-#   python-docx که به lxml نیاز داره — چون فقط متن خام برای پرامپت AI لازمه،
-#   نه دستکاری ساختاریافته‌ی خودِ Word).
+# - استخراج متن DOCX پس از اعتبارسنجی ZIP (تعداد اعضا، اندازه‌ی بازشده،
+#   نسبت فشرده‌سازی و منع DTD/entity) در thread انجام می‌شود تا event loop
+#   مسدود نشود و فایل فشرده نتواند منابع را بی‌حد مصرف کند.
 # - سقف طول متن استخراج‌شده (۴۰۹۶ کاراکتر): قبل از این فیچر، کوییز-از-متن
 #   عملاً به همین عدد محدود بود چون ورودی از یه پیام متنی تلگرام می‌اومد
 #   (سقف خودِ تلگرام برای طول پیام). با آپلود فایل این سقف طبیعی از بین
@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -54,6 +55,10 @@ _MAX_EXPLANATION_LENGTH = 195  # سقف واقعی تلگرام ۲۰۰ است
 # سقف مستند Telegram Bot API برای دانلود فایل توسط بات (همون سقف پلتفرمی که
 # jozve.py هم استفاده می‌کنه، نه یه تصمیم محصولی جدا).
 _MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+_MAX_DOCX_ZIP_ENTRIES = 2_000
+_MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+_MAX_DOCX_MEMBER_BYTES = 16 * 1024 * 1024
+_MAX_DOCX_COMPRESSION_RATIO = 200
 # دلیل عدد در بالای فایل مستند شده — عمداً همون سقف ضمنی قبلی کوییز-از-متن.
 _MAX_UPLOADED_TEXT_LENGTH = 4096
 
@@ -119,14 +124,63 @@ def _get_extension(filename: str | None) -> str:
     return filename.rsplit(".", 1)[-1].lower()
 
 
+def _validate_docx_archive(file_bytes: bytes) -> None:
+    """Reject malformed or expansion-heavy DOCX archives before parsing XML."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+            members = archive.infolist()
+            if len(members) > _MAX_DOCX_ZIP_ENTRIES:
+                raise DocumentExtractionFailed("DOCX has too many ZIP entries")
+
+            filenames = {member.filename for member in members}
+            if len(filenames) != len(members):
+                raise DocumentExtractionFailed("DOCX contains duplicate ZIP member names")
+            if "word/document.xml" not in filenames:
+                raise DocumentExtractionFailed("DOCX main document part is missing")
+
+            total_uncompressed = 0
+            for member in members:
+                if member.is_dir():
+                    continue
+                if member.file_size > _MAX_DOCX_MEMBER_BYTES:
+                    raise DocumentExtractionFailed("DOCX contains an oversized part")
+                total_uncompressed += member.file_size
+                if total_uncompressed > _MAX_DOCX_UNCOMPRESSED_BYTES:
+                    raise DocumentExtractionFailed("DOCX expands beyond the allowed size")
+
+                if member.file_size:
+                    if member.compress_size <= 0:
+                        raise DocumentExtractionFailed("DOCX contains an invalid compressed part")
+                    ratio = member.file_size / member.compress_size
+                    if ratio > _MAX_DOCX_COMPRESSION_RATIO:
+                        raise DocumentExtractionFailed("DOCX compression ratio is too high")
+
+                if member.filename.lower().endswith(".xml"):
+                    # OOXML does not need DTDs or custom entities. Reject them
+                    # before handing XML to the third-party parser to avoid
+                    # entity-expansion attacks.
+                    xml_payload = archive.read(member)
+                    if xml_payload.startswith((b"\xff\xfe", b"\xfe\xff")):
+                        xml_text = xml_payload.decode("utf-16", errors="replace").casefold()
+                    else:
+                        xml_text = xml_payload.decode("utf-8", errors="replace").casefold()
+                    if "<!doctype" in xml_text or "<!entity" in xml_text:
+                        raise DocumentExtractionFailed("DOCX XML contains a forbidden DTD/entity declaration")
+    except DocumentExtractionFailed:
+        raise
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, ValueError) as exc:
+        raise DocumentExtractionFailed("DOCX archive is invalid") from exc
+
+
 def _extract_text_from_bytes(file_bytes: bytes, extension: str) -> str:
     if extension == "txt":
         return file_bytes.decode("utf-8", errors="replace")
     if extension == "docx":
+        _validate_docx_archive(file_bytes)
         try:
             return docx2txt.process(io.BytesIO(file_bytes))
-        except (zipfile.BadZipFile, KeyError) as e:
-            raise DocumentExtractionFailed(str(e)) from e
+        except Exception as exc:
+            raise DocumentExtractionFailed("DOCX content could not be parsed") from exc
     raise UnsupportedDocumentFormat(extension)
 
 
@@ -250,14 +304,19 @@ async def _generate_and_send_quiz(
         return
 
     is_admin_user = admin_utils.is_admin(user_id)
+    reservation_id = None
     if not is_admin_user:
-        can_process, limit_message = await quiz_usage_repository.check_quiz_limit(user_id)
+        can_process, limit_message, reservation_id = await quiz_usage_repository.reserve_quiz_usage(user_id)
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
-        await quiz_usage_repository.record_attempt(user_id)
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, chat_id)
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, chat_id)
+    except Exception:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
+        raise
 
     try:
         raw_text, model_used = await ai_service.ask(study_text, _format_prompt(question_count))
@@ -268,20 +327,24 @@ async def _generate_and_send_quiz(
         # توکن مصرف شده، فقط محتوا خالی/بلاک‌شده بوده — همون منطقی که
         # jozve.py برای AIResponseEmpty در مرحله‌ی ساختاردهی به کار می‌بره
         # (رجوع به تست‌های متناظر در هردو فایل).
-        if not is_admin_user:
-            await quiz_usage_repository.increment_quiz_usage(user_id)
+        if reservation_id:
+            await quiz_usage_repository.complete_quiz_reservation(reservation_id)
         await processing_message.edit_text(
             "متاسفانه به دلیل محدودیت‌های ایمنی، امکان ساخت کوییز از این متن نیست."
             if e.blocked else _EMPTY_RESPONSE_MESSAGE
         )
         return
     except ai_service.AIServiceUnavailable as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         await processing_message.edit_text(messages.AI_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="quiz", failure_feature="quiz", user_id=user_id,
         )
         return
     except QuizGenerationError as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         logger.warning("Quiz JSON validation failed for user %s: %s", user_id, e)
         await processing_message.edit_text(_EMPTY_RESPONSE_MESSAGE)
         await error_reporting.report_service_issue(
@@ -290,6 +353,8 @@ async def _generate_and_send_quiz(
         )
         return
     except Exception as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         logger.exception("Quiz unexpected error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -297,8 +362,8 @@ async def _generate_and_send_quiz(
         )
         return
 
-    if not is_admin_user:
-        await quiz_usage_repository.increment_quiz_usage(user_id)
+    if reservation_id:
+        await quiz_usage_repository.complete_quiz_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
     await quiz_archive.archive_quiz(user_id, questions, model_used)
 
@@ -350,6 +415,9 @@ async def handle_quiz_document_message(update: Update, context: ContextTypes.DEF
         return
 
     telegram_file = await context.bot.get_file(document.file_id)
+    if telegram_file.file_size and telegram_file.file_size > _MAX_DOWNLOAD_BYTES:
+        await update.message.reply_text(_FILE_TOO_LARGE_MESSAGE)
+        return
     file_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(file_bytes) > _MAX_DOWNLOAD_BYTES:
@@ -357,7 +425,7 @@ async def handle_quiz_document_message(update: Update, context: ContextTypes.DEF
         return
 
     try:
-        extracted_text = _extract_text_from_bytes(file_bytes, extension)
+        extracted_text = await asyncio.to_thread(_extract_text_from_bytes, file_bytes, extension)
     except DocumentExtractionFailed as e:
         logger.warning("Quiz document extraction failed for user %s: %s", update.effective_user.id, e)
         await update.message.reply_text(_EXTRACTION_FAILED_MESSAGE)

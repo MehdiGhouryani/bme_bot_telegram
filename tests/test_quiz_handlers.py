@@ -70,8 +70,9 @@ def _configured_and_allowed_by_default(monkeypatch):
     monkeypatch.setattr(ai_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     # پیش‌فرض mock می‌شه تا هیچ تست عادی‌ای فایل آرشیو واقعی رو ننویسه —
     # تست‌های خودِ آرشیو (پایین‌تر) دوباره monkeypatch می‌کنن تا این
     # پیش‌فرض رو override کنن.
@@ -177,7 +178,7 @@ async def test_successful_quiz_sends_five_native_polls(monkeypatch):
 
     typing_mock.assert_awaited_once_with(context.bot, 777)
     assert context.bot.send_poll.await_count == 5
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
     # پیام موقت دیگه delete نمی‌شه — edit به یه خلاصه‌ی کوتاه می‌شه (بند
     # «ارتباط بهتر با کاربر»: همون پیام به‌جای ناپدیدشدن، هِدِر کوییزها می‌شه).
     processing_msg.delete.assert_not_called()
@@ -221,8 +222,8 @@ async def test_rejected_when_daily_limit_reached(monkeypatch):
     update, message = _make_update_with_text()
     context = _make_context(user_data={"awaiting_quiz_text": True})
     monkeypatch.setattr(
-        quiz_usage_repository, "check_quiz_limit",
-        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.")),
+        quiz_usage_repository, "reserve_quiz_usage",
+        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.", None)),
     )
     ask_mock = AsyncMock(side_effect=AssertionError("ask نباید صدا زده بشه"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -267,7 +268,8 @@ async def test_malformed_ai_json_reports_to_admin_and_shows_friendly_message(mon
     processing_msg.edit_text.assert_awaited_once_with(quiz._EMPTY_RESPONSE_MESSAGE)
     report_mock.assert_awaited_once()
     context.bot.send_poll.assert_not_called()
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.release_quiz_reservation.assert_awaited_once_with("reservation-1")
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -284,7 +286,7 @@ async def test_ai_response_empty_blocked_shows_safety_message(monkeypatch):
     assert "ایمنی" in processing_msg.edit_text.await_args.args[0]
     # درخواست AI واقعی زده شده (توکن مصرف شده)، پس برخلاف JSON نامعتبر،
     # سهمیه باید مصرف بشه — هم‌راستا با jozve.py برای همین exception.
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
     context.bot.send_poll.assert_not_called()
 
 
@@ -299,7 +301,7 @@ async def test_ai_response_empty_not_blocked_still_consumes_quota(monkeypatch):
     await quiz.handle_quiz_text_message(update, context)
 
     processing_msg.edit_text.assert_awaited_once_with(quiz._EMPTY_RESPONSE_MESSAGE)
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -313,7 +315,8 @@ async def test_admin_ai_response_empty_does_not_consume_quota(monkeypatch):
 
     await quiz.handle_quiz_text_message(update, context)
 
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.reserve_quiz_usage.assert_not_awaited()
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -507,8 +510,8 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     await quiz.handle_quiz_text_message(update, context)
 
-    quiz_usage_repository.record_attempt.assert_not_called()
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.reserve_quiz_usage.assert_not_awaited()
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 # ------------------------------- فاز Q1: انتخاب تعداد سوال -------------------------------
@@ -746,8 +749,9 @@ async def test_txt_document_generates_quiz_successfully(monkeypatch):
     message.reply_text = AsyncMock(return_value=processing_msg)
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key")
     ask_mock = AsyncMock(return_value=(_valid_quiz_json(), "gemini/gemini-2.5-flash"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -769,8 +773,9 @@ async def test_docx_document_generates_quiz_successfully(monkeypatch):
     message.reply_text = AsyncMock(return_value=SimpleNamespace(edit_text=AsyncMock(), delete=AsyncMock()))
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key")
     ask_mock = AsyncMock(return_value=(_valid_quiz_json(count=2), "gemini/gemini-2.5-flash"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -875,8 +880,8 @@ async def test_document_path_respects_daily_limit(monkeypatch):
     )
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(
-        quiz_usage_repository, "check_quiz_limit",
-        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.")),
+        quiz_usage_repository, "reserve_quiz_usage",
+        AsyncMock(return_value=(False, "شما از تمام 5 کوییز روزانه‌ی خود استفاده کرده‌اید.", None)),
     )
     ask_mock = AsyncMock(side_effect=AssertionError("ask نباید صدا زده بشه"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -952,3 +957,73 @@ async def test_random_quiz_never_touches_daily_limit_repository(monkeypatch):
     await quiz.handle_random_quiz_selected(update, context)
 
     check_mock.assert_not_called()
+
+def test_docx_rejects_archive_with_too_many_zip_entries(monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("word/document.xml", "<document/>")
+        archive.writestr("word/styles.xml", "<styles/>")
+    monkeypatch.setattr(quiz, "_MAX_DOCX_ZIP_ENTRIES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="too many"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+
+def test_docx_rejects_total_uncompressed_size_over_limit(monkeypatch):
+    docx_bytes = _make_minimal_docx(["متن معمولی"])
+    monkeypatch.setattr(quiz, "_MAX_DOCX_UNCOMPRESSED_BYTES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="expands"):
+        quiz._extract_text_from_bytes(docx_bytes, "docx")
+
+
+def test_docx_rejects_oversized_single_member(monkeypatch):
+    docx_bytes = _make_minimal_docx(["متن معمولی"])
+    monkeypatch.setattr(quiz, "_MAX_DOCX_MEMBER_BYTES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="oversized"):
+        quiz._validate_docx_archive(docx_bytes)
+
+
+def test_docx_rejects_suspicious_compression_ratio(monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "<document>" + ("تکرار" * 50_000) + "</document>")
+    monkeypatch.setattr(quiz, "_MAX_DOCX_COMPRESSION_RATIO", 2)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="ratio"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+
+def test_docx_rejects_duplicate_member_names():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("word/document.xml", "<document/>")
+        archive.writestr("word/document.xml", "<document>duplicate</document>")
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="duplicate"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+def test_docx_rejects_xml_dtd_and_entity_declarations():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            '<!DOCTYPE document [<!ENTITY x "expanded">]><document>&x;</document>',
+        )
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="DTD/entity"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+@pytest.mark.asyncio
+async def test_telegram_file_size_checked_before_quiz_document_download():
+    update, message = _make_document_update(filename="notes.docx", file_size=0)
+    context = _make_document_context(user_data={"awaiting_quiz_text": True})
+    telegram_file = context.bot.get_file.return_value
+    telegram_file.file_size = quiz._MAX_DOWNLOAD_BYTES + 1
+
+    await quiz.handle_quiz_document_message(update, context)
+
+    context.bot.get_file.assert_awaited_once_with("file123")
+    telegram_file.download_as_bytearray.assert_not_awaited()
+    message.reply_text.assert_awaited_once_with(quiz._FILE_TOO_LARGE_MESSAGE)

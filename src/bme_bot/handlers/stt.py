@@ -1,9 +1,8 @@
 # src/bme_bot/handlers/stt.py
 # هندلر ابزار «تبدیل ویس به متن». ساختار عیناً از handlers/ocr.py کپی شده.
 #
-# duration ویس از متادیتای پیام (voice.duration) قبل از پردازش خوانده و به
-# check_stt_limit/increment_stt_usage پاس داده می‌شود (سقف بر مبنای مجموع
-# دقیقه‌ی صدا است، نه تعداد فایل — رجوع به db/stt_usage_repository.py).
+# مدت ویس از متادیتای پیام پیش از دانلود محدود می‌شود؛ سهمیه‌ی ثانیه‌ای
+# در زمان شروع پردازش با رزرو اتمیک (usage_reservations) نهایی می‌شود.
 # ادمین‌ها کامل از این محدودیت معافند (utils.admin.is_admin).
 
 import logging
@@ -21,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 # زیر سقف ۲۵MB فایل Groq (تنگ‌ترین محدودیت میان تایرهای زنجیره)، با حاشیه.
 _MAX_AUDIO_BYTES = 20 * 1024 * 1024
+_MAX_AUDIO_DURATION_SECONDS = 20 * 60
 
 _PROCESSING_MESSAGE = "⏳ در حال تبدیل ویس به متن... (ممکن است چند ثانیه طول بکشد)"
 _NO_TEXT_FOUND_MESSAGE = "متنی در این ویس پیدا نشد. لطفاً یک ویس واضح‌تر امتحان کنید."
@@ -62,7 +62,14 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     voice = update.message.voice
-    duration_seconds = voice.duration or 0
+    # Telegram exposes whole-second duration; charge a minimum second for
+    # unusually short clips instead of rejecting a valid zero-rounded value.
+    duration_seconds = max(1, int(voice.duration or 0))
+    if duration_seconds > _MAX_AUDIO_DURATION_SECONDS:
+        await update.message.reply_text(
+            "مدت هر فایل صوتی حداکثر ۲۰ دقیقه است. لطفاً فایل کوتاه‌تری ارسال کنید."
+        )
+        return
     is_admin_user = admin_utils.is_admin(user_id)
 
     if not is_admin_user:
@@ -93,20 +100,35 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
+    reservation_id = None
     if not is_admin_user:
-        await stt_usage_repository.record_attempt(user_id)
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+        can_process, limit_message, reservation_id = await stt_usage_repository.reserve_stt_usage(
+            user_id, duration_seconds,
+        )
+        if not can_process:
+            await update.message.reply_text(f"⚠️ {limit_message}")
+            return
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
+        raise
 
     try:
         result = await stt_service.transcribe(audio_bytes)
     except stt_service.SttServiceUnavailable as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         await processing_message.edit_text(messages.STT_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="stt", failure_feature="stt", user_id=user_id,
         )
         return
     except stt_service.SttProviderError as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         logger.warning("STT provider chain failed for user %s", user_id)
         await processing_message.edit_text(_PROVIDER_ERROR_MESSAGE)
         alert = str(e)
@@ -117,6 +139,8 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
     except Exception as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         logger.exception("STT unexpected error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -124,8 +148,8 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if not is_admin_user:
-        await stt_usage_repository.increment_stt_usage(user_id, duration_seconds)
+    if reservation_id:
+        await stt_usage_repository.complete_stt_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
 
     if not result.text:

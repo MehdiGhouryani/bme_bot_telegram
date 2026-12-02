@@ -35,10 +35,11 @@ async def _apply_column_migration(conn, statement: str) -> None:
 
 
 async def setup_users_database():
-    """جدول‌های users، ai_usage، ocr_usage، stt_usage، quiz_usage،
-    jozve_usage، feature_limits، feature_usage، admin_actions، admins،
-    bot_settings و error_log را در صورت نبود می‌سازد (معادل
-    setup_database قدیمی)."""
+    """Create users.db tables and apply additive schema migrations.
+
+    Includes per-feature usage, the atomic usage_reservations ledger, limits,
+    admin metadata, settings, and error records.
+    """
     async with get_connection() as conn:
         await conn.execute('''CREATE TABLE IF NOT EXISTS users
                           (user_id INTEGER PRIMARY KEY,
@@ -79,6 +80,24 @@ async def setup_users_database():
                            request_count INTEGER DEFAULT 0,
                            last_request_date TEXT,
                            last_request_timestamp INTEGER DEFAULT 0)''')
+
+        # Reservation ledger for atomic daily quota enforcement. Pending
+        # operations count against limits; only successful operations become
+        # part of the visible request_count.
+        await conn.execute('''CREATE TABLE IF NOT EXISTS usage_reservations
+                          (reservation_id TEXT PRIMARY KEY,
+                           feature_name TEXT NOT NULL,
+                           table_name TEXT NOT NULL,
+                           user_id INTEGER NOT NULL,
+                           usage_date TEXT NOT NULL,
+                           amount INTEGER NOT NULL CHECK (amount > 0),
+                           reserved_at INTEGER NOT NULL,
+                           status TEXT NOT NULL DEFAULT 'reserved'
+                               CHECK (status IN ('reserved', 'committed', 'released', 'expired')))''')
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup "
+            "ON usage_reservations(feature_name, user_id, usage_date, status)"
+        )
 
         # منبع واحد سقف روزانه/کول‌داون هر فیچر، قابل‌تغییر از پنل ادمین
         # (db/feature_limits_repository.py). unit فقط برای stt برابر

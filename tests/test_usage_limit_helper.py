@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import app_connection, usage_limit_helper  # noqa: E402
+from bme_bot.db import app_connection, stt_usage_repository, usage_limit_helper  # noqa: E402
 
 
 @pytest.fixture
@@ -41,6 +41,23 @@ def temp_users_db(tmp_path, monkeypatch):
     conn.execute(
         "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds, unit) VALUES ('quiz', 3, 60, 'count')"
     )
+    conn.execute(
+        """CREATE TABLE usage_reservations (
+            reservation_id TEXT PRIMARY KEY,
+            feature_name TEXT NOT NULL,
+            table_name TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            usage_date TEXT NOT NULL,
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            reserved_at INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK (status IN ('reserved', 'committed', 'released', 'expired'))
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX idx_usage_reservations_lookup "
+        "ON usage_reservations(feature_name, user_id, usage_date, status)"
+    )
     conn.commit()
     conn.close()
     monkeypatch.setattr(config, "USERS_DB_PATH", str(db_path))
@@ -62,7 +79,7 @@ async def test_daily_limit_enforced_via_shared_helper(temp_users_db):
         await conn.execute(
             "INSERT INTO quiz_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, 3, ?, 0)",
-            (user_id, __import__("datetime").date.today().isoformat()),
+            (user_id, usage_limit_helper.get_usage_date()),
         )
         await conn.commit()
 
@@ -142,7 +159,7 @@ async def test_get_usage_for_user_reflects_real_count_and_date(full_users_db):
 
     assert result["count"] == 2
     import datetime
-    assert result["last_date"] == datetime.date.today().isoformat()
+    assert result["last_date"] == usage_limit_helper.get_usage_date()
 
 
 @pytest.mark.asyncio
@@ -168,3 +185,175 @@ async def test_reset_all_usage_for_user_zeroes_every_feature_for_that_user_only(
 
     other_user_result = await usage_limit_helper.get_usage_for_user("ai_usage", 99)
     assert other_user_result["count"] == 1  # کاربر دیگه دست‌نخورده موند
+
+@pytest.mark.asyncio
+async def test_reservations_enforce_daily_limit_atomically_under_concurrency(temp_users_db):
+    import asyncio
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 3, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    results = await asyncio.gather(*[
+        usage_limit_helper.reserve_usage("quiz_usage", "quiz", 4242)
+        for _ in range(12)
+    ])
+    accepted = [reservation for reservation in results if reservation[0]]
+    rejected = [reservation for reservation in results if not reservation[0]]
+
+    assert len(accepted) == 3
+    assert len(rejected) == 9
+    reservation_ids = [reservation[2] for reservation in accepted]
+    assert all(reservation_ids)
+
+    assert await usage_limit_helper.complete_usage_reservation(reservation_ids[0]) is True
+    # Retrying a completion must not double-count the same reservation.
+    assert await usage_limit_helper.complete_usage_reservation(reservation_ids[0]) is False
+    for reservation_id in reservation_ids[1:]:
+        assert await usage_limit_helper.release_usage_reservation(reservation_id) is True
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM quiz_usage WHERE user_id = 4242"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_released_reservation_returns_daily_capacity(temp_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    first = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 5151)
+    assert first[0] is True
+    assert await usage_limit_helper.release_usage_reservation(first[2]) is True
+
+    second = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 5151)
+    assert second[0] is True
+    assert await usage_limit_helper.complete_usage_reservation(second[2]) is True
+
+
+@pytest.mark.asyncio
+async def test_stt_reservation_counts_audio_seconds_not_file_count(temp_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            """CREATE TABLE stt_usage (
+                user_id INTEGER PRIMARY KEY,
+                request_count INTEGER DEFAULT 0,
+                last_request_date TEXT,
+                last_request_timestamp INTEGER DEFAULT 0
+            )"""
+        )
+        await conn.execute(
+            "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds, unit) "
+            "VALUES ('stt', 90, 0, 'seconds')"
+        )
+        await conn.commit()
+
+    accepted = await usage_limit_helper.reserve_usage(
+        "stt_usage", "stt", 6161, amount=60,
+    )
+    rejected = await usage_limit_helper.reserve_usage(
+        "stt_usage", "stt", 6161, amount=31,
+    )
+    assert accepted[0] is True
+    assert rejected[0] is False
+
+    await usage_limit_helper.complete_usage_reservation(accepted[2])
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM stt_usage WHERE user_id = 6161"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 60
+
+@pytest.mark.asyncio
+async def test_stale_reservation_is_charged_instead_of_releasing_daily_capacity(temp_users_db, monkeypatch):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    clock = {"now": 1_000_000}
+    monkeypatch.setattr(usage_limit_helper.time, "time", lambda: clock["now"])
+    first = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 7171)
+    assert first[0] is True
+
+    # Simulate a worker crash and a retry after the one-hour reservation TTL.
+    clock["now"] += usage_limit_helper._RESERVATION_TTL_SECONDS + 1
+    second = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 7171)
+
+    assert second[0] is False
+    assert await usage_limit_helper.release_usage_reservation(first[2]) is False
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM quiz_usage WHERE user_id = 7171"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 1
+
+def test_usage_date_uses_tehran_timezone_not_server_local_date(monkeypatch):
+    from datetime import datetime, timezone
+
+    class FrozenDateTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 1, 1, 22, 0, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(usage_limit_helper, "datetime", FrozenDateTime)
+
+    assert usage_limit_helper.get_usage_date() == "2026-01-02"
+
+@pytest.mark.asyncio
+async def test_admin_reset_releases_pending_reservations_for_count_based_features(full_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET cooldown_seconds = 0 WHERE feature_name = 'ai'"
+        )
+        await conn.commit()
+
+    first = await usage_limit_helper.reserve_usage("ai_usage", "ai", 8181)
+    assert first[0] is True
+
+    await usage_limit_helper.reset_all_usage_for_user(8181)
+
+    # A late completion from a job started before the admin reset is ignored.
+    assert await usage_limit_helper.complete_usage_reservation(first[2]) is False
+    second = await usage_limit_helper.reserve_usage("ai_usage", "ai", 8181)
+    assert second[0] is True
+
+
+@pytest.mark.asyncio
+async def test_admin_stt_reset_releases_pending_audio_reservation(full_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET cooldown_seconds = 0 WHERE feature_name = 'stt'"
+        )
+        await conn.commit()
+
+    first = await stt_usage_repository.reserve_stt_usage(8282, 45)
+    assert first[0] is True
+
+    await stt_usage_repository.reset_usage_for_user(8282)
+
+    assert await stt_usage_repository.complete_stt_reservation(first[2]) is False
+    second = await stt_usage_repository.reserve_stt_usage(8282, 45)
+    assert second[0] is True

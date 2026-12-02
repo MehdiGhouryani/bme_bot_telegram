@@ -133,26 +133,42 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
 
     filename = _determine_filename(message)
     telegram_file = await context.bot.get_file(media.file_id)
+    if telegram_file.file_size and telegram_file.file_size > _MAX_DOWNLOAD_BYTES:
+        await message.reply_text(_TOO_LARGE_MESSAGE)
+        return
     audio_bytes = bytes(await telegram_file.download_as_bytearray())
 
     if len(audio_bytes) > _MAX_DOWNLOAD_BYTES:
         await message.reply_text(_TOO_LARGE_MESSAGE)
         return
 
+    reservation_id = None
     if not is_admin_user:
-        await jozve_usage_repository.record_attempt(user_id)
-    processing_message = await message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+        can_process, limit_message, reservation_id = await jozve_usage_repository.reserve_jozve_usage(user_id)
+        if not can_process:
+            await message.reply_text(f"⚠️ {limit_message}")
+            return
+    try:
+        processing_message = await message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
+        raise
 
     try:
         stt_result = await stt_service.transcribe(audio_bytes, filename=filename)
     except stt_service.SttServiceUnavailable as e:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
         await processing_message.edit_text(messages.STT_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="jozve.stt", failure_feature="jozve", user_id=user_id,
         )
         return
     except stt_service.SttProviderError as e:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
         logger.warning("Jozve STT chain failed for user %s", user_id)
         await processing_message.edit_text(_STT_ERROR_MESSAGE)
         await error_reporting.report_service_issue(
@@ -160,6 +176,8 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         )
         return
     except Exception as e:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
         logger.exception("Jozve unexpected STT error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -170,8 +188,8 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     if not stt_result.text:
         # پیاده‌سازی موفق بود، فقط واقعاً حرفی زده نشده - سهمیه مصرف می‌شه
         # (تلاش واقعی انجام شد)، ولی هرگز به مرحله‌ی ساختاردهی نمی‌رسیم.
-        if not is_admin_user:
-            await jozve_usage_repository.increment_jozve_usage(user_id)
+        if reservation_id:
+            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
         await feature_usage_repository.log_usage(user_id, "jozve", detail="empty_stt")
         await processing_message.edit_text(_NO_SPEECH_MESSAGE)
         return
@@ -181,8 +199,8 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         await send_typing(context.bot, update.effective_chat.id)
         structured_md, model_used = await ai_service.ask(stt_result.text, _load_prompt())
     except ai_service.AIResponseEmpty as e:
-        if not is_admin_user:
-            await jozve_usage_repository.increment_jozve_usage(user_id)
+        if reservation_id:
+            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
         msg = (
             "متاسفانه به دلیل محدودیت‌های ایمنی، امکان ساخت جزوه از این متن نیست."
             if e.blocked else _STRUCTURING_ERROR_MESSAGE
@@ -190,12 +208,16 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         await processing_message.edit_text(msg)
         return
     except ai_service.AIServiceUnavailable as e:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
         await processing_message.edit_text(_AI_UNAVAILABLE_MESSAGE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="jozve.structuring", failure_feature="jozve", user_id=user_id,
         )
         return
     except Exception as e:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
         logger.exception("Jozve unexpected structuring error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -203,8 +225,8 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         )
         return
 
-    if not is_admin_user:
-        await jozve_usage_repository.increment_jozve_usage(user_id)
+    if reservation_id:
+        await jozve_usage_repository.complete_jozve_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "jozve", detail=model_used)
 
     await processing_message.delete()

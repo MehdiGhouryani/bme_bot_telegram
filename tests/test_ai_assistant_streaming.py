@@ -32,9 +32,9 @@ def _setup(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(config, "AI_STREAMING_ENABLED", True)
     monkeypatch.setattr(draft_stream, "_STEP_DELAY_SECONDS", 0)
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(ai_usage_repository, "increment_ai_usage", AsyncMock())
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", AsyncMock())
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", AsyncMock())
     monkeypatch.setattr(feature_usage_repository, "log_usage", AsyncMock())
     monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("پاسخ کامل آزمایشی", "gemini/gemini-2.5-flash")))
 

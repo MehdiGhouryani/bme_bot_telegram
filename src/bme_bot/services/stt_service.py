@@ -42,7 +42,10 @@ logger = logging.getLogger(__name__)
 _HTTP_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 _MAX_RETRIES = 1  # صدا سنگین‌تر از عکس است؛ عمداً کمتر از OCR (که ۲ است)
 
-_FFMPEG_TIMEOUT_SECONDS = 30
+_FFMPEG_TIMEOUT_SECONDS = 60
+_MAX_INPUT_AUDIO_BYTES = 20 * 1024 * 1024
+_MAX_AUDIO_DURATION_SECONDS = 20 * 60
+_MAX_WAV_OUTPUT_BYTES = 40 * 1024 * 1024
 _ASSEMBLYAI_POLL_INTERVAL_SECONDS = 2
 _ASSEMBLYAI_POLL_MAX_ATTEMPTS = 15  # حداکثر ۳۰ ثانیه انتظار
 
@@ -121,12 +124,20 @@ class SttResult:
 # قرارداد خطای زنجیره را نقض می‌کرد)، هم نشتی فایل ناقص را از بین می‌برد.
 # ----------------------------------------------------------------------
 async def _ogg_to_wav_bytes(ogg_bytes: bytes) -> bytes:
+    """Convert audio to bounded 16 kHz mono WAV without unbounded expansion."""
+    if len(ogg_bytes) > _MAX_INPUT_AUDIO_BYTES:
+        raise SttProviderError("حجم فایل صوتی از سقف مجاز ۲۰ مگابایت بیشتر است.")
+
     try:
         proc = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-y", "-i", "pipe:0", "-ar", "16000", "-ac", "1", "-f", "wav", "pipe:1",
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", "pipe:0",
+            "-t", str(_MAX_AUDIO_DURATION_SECONDS),
+            "-fs", str(_MAX_WAV_OUTPUT_BYTES),
+            "-ar", "16000", "-ac", "1", "-f", "wav", "pipe:1",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
     except FileNotFoundError:
         raise SttProviderError("ffmpeg نصب نیست (apt install ffmpeg)")
@@ -136,12 +147,20 @@ async def _ogg_to_wav_bytes(ogg_bytes: bytes) -> bytes:
             proc.communicate(input=ogg_bytes), timeout=_FFMPEG_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError:
-        proc.kill()
+        if proc.returncode is None:
+            proc.kill()
         await proc.wait()
         raise SttProviderError("تبدیل ffmpeg بیش از حد طول کشید")
+    except asyncio.CancelledError:
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+        raise
 
     if proc.returncode != 0 or not stdout:
-        raise SttProviderError(f"تبدیل ffmpeg شکست خورد: {stderr.decode(errors='ignore')[:200]}")
+        raise SttProviderError("تبدیل فایل صوتی به WAV ناموفق بود.")
+    if len(stdout) > _MAX_WAV_OUTPUT_BYTES:
+        raise SttProviderError("حجم صدای تبدیل‌شده از سقف مجاز بیشتر شد.")
     return stdout
 
 
@@ -506,10 +525,17 @@ async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.
 
 
 async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResult:
-    """Run the entire STT provider chain under one deadline, including retries and polling."""
+    """Run the STT provider chain under one deadline and a hard input-size cap."""
+    if not isinstance(audio_bytes, (bytes, bytearray, memoryview)):
+        raise SttProviderError("ورودی صوتی معتبر نیست.")
+    if not audio_bytes:
+        raise SttProviderError("فایل صوتی خالی است.")
+    if len(audio_bytes) > _MAX_INPUT_AUDIO_BYTES:
+        raise SttProviderError("حجم فایل صوتی از سقف مجاز ۲۰ مگابایت بیشتر است.")
+
     try:
         async with asyncio.timeout(config.STT_CHAIN_TIMEOUT_SECONDS):
-            return await _transcribe_from_providers(audio_bytes, filename)
+            return await _transcribe_from_providers(bytes(audio_bytes), filename)
     except TimeoutError as exc:
         logger.warning(
             "STT provider chain exceeded total timeout of %ss",

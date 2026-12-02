@@ -4,16 +4,17 @@
 # ثانیه‌ی صدای پردازش‌شده‌ی امروز» است، نه «تعداد درخواست» — چون هزینه‌ی
 # واقعی این فیچر (سهمیه‌ی provider ها) بر مبنای audio-second حساب می‌شود،
 # نه تعداد فایل. به همین دلیل این فایل برخلاف ai/ocr/quiz/jozve به
-# db/usage_limit_helper.py مشترک منتقل نشده — منطقش کاملاً متفاوت است.
+# بررسی مدت/پیام سقف همچنان این‌جا اختصاصی است؛ رزرو اتمیک از ledger
+# مشترک استفاده می‌کند تا هم شمارنده و هم ثانیه‌ها تحت یک تراکنش SQLite
+# سریالی شوند.
 #
 # ستون request_count همچنان همین نام را دارد ولی معنایش «ثانیه‌ی
 # مصرف‌شده‌ی امروز» است، نه تعداد فایل.
 
 import time
-from datetime import date
 from typing import Tuple
 
-from . import app_connection, feature_limits_repository
+from . import app_connection, feature_limits_repository, usage_limit_helper
 
 _FEATURE_NAME = "stt"
 
@@ -23,7 +24,7 @@ async def check_stt_limit(user_id: int, duration_seconds: int) -> Tuple[bool, st
     duration_seconds مدت *همین* فایلی است که می‌خواهد پردازش شود - قبل از
     پردازش چک می‌شود که اضافه‌شدنش سقف را رد نکند."""
     daily_limit_seconds, cooldown_seconds, _ = await feature_limits_repository.get_limit(_FEATURE_NAME)
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
     current_time = int(time.time())
 
     async with app_connection.get_connection() as conn:
@@ -91,7 +92,7 @@ async def record_attempt(user_id: int) -> None:
 async def increment_stt_usage(user_id: int, duration_seconds: int) -> None:
     """مجموع ثانیه‌ی مصرف‌شده‌ی امروز را با مدت *واقعی* فایل پردازش‌شده
     جمع می‌زند (نه +۱ ثابت مثل قبل)."""
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
 
     async with app_connection.get_connection() as conn:
         await conn.execute(
@@ -123,9 +124,33 @@ async def get_usage_for_user(user_id: int) -> dict | None:
 
 
 async def reset_usage_for_user(user_id: int) -> None:
-    """ثانیه‌ی مصرف‌شده‌ی امروز رو برای این کاربر صفر می‌کنه — همتای STT
-    برای usage_limit_helper.reset_all_usage_for_user (که این جدول رو
-    پوشش نمی‌ده، چون STT جدول/منطق جداگونه‌ای داره)."""
+    """Reset the STT seconds quota and release its pending reservations."""
     async with app_connection.get_connection() as conn:
-        await conn.execute("UPDATE stt_usage SET request_count = 0 WHERE user_id = ?", (user_id,))
+        await conn.execute("BEGIN IMMEDIATE")
+        await conn.execute(
+            "UPDATE stt_usage SET request_count = 0 WHERE user_id = ?",
+            (user_id,),
+        )
+        await conn.execute(
+            """UPDATE usage_reservations SET status = 'released'
+               WHERE user_id = ? AND table_name = 'stt_usage'
+                 AND status = 'reserved'""",
+            (user_id,),
+        )
         await conn.commit()
+
+async def reserve_stt_usage(user_id: int, duration_seconds: int):
+    """Atomically reserve the audio seconds against the shared quota ledger."""
+    if duration_seconds <= 0:
+        raise ValueError("duration_seconds must be positive")
+    return await usage_limit_helper.reserve_usage(
+        "stt_usage", _FEATURE_NAME, user_id, amount=duration_seconds,
+    )
+
+
+async def complete_stt_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.complete_usage_reservation(reservation_id)
+
+
+async def release_stt_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.release_usage_reservation(reservation_id)

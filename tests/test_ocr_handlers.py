@@ -35,8 +35,9 @@ def _allow_ocr_by_default(monkeypatch):
     monkeypatch.setattr(ocr_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(ocr_usage_repository, "check_ocr_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(ocr_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(ocr_usage_repository, "increment_ocr_usage", AsyncMock())
+    monkeypatch.setattr(ocr_usage_repository, "reserve_ocr_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(ocr_usage_repository, "complete_ocr_reservation", AsyncMock())
+    monkeypatch.setattr(ocr_usage_repository, "release_ocr_reservation", AsyncMock())
 
 
 def _make_update_with_photo():
@@ -296,8 +297,8 @@ async def test_photo_provider_error_shows_distinct_message_and_skips_usage_incre
     await ocr.handle_photo_message(update, context)
 
     processing_msg.edit_text.assert_awaited_once_with(ocr._PROVIDER_ERROR_MESSAGE)
-    ocr_usage_repository.record_attempt.assert_awaited_once_with(4242)
-    ocr_usage_repository.increment_ocr_usage.assert_not_called()
+    ocr_usage_repository.release_ocr_reservation.assert_awaited_once_with("reservation-1")
+    ocr_usage_repository.complete_ocr_reservation.assert_not_awaited()
     report_issue_mock.assert_awaited_once()
     args, kwargs = report_issue_mock.call_args
     assert "google failed with 500" in args[1]
@@ -317,7 +318,7 @@ async def test_photo_increments_usage_after_successful_processing_with_text(monk
 
     await ocr.handle_photo_message(update, context)
 
-    ocr_usage_repository.increment_ocr_usage.assert_awaited_once_with(4242)
+    ocr_usage_repository.complete_ocr_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -337,7 +338,7 @@ async def test_photo_increments_usage_even_when_genuinely_no_text_found(monkeypa
 
     await ocr.handle_photo_message(update, context)
 
-    ocr_usage_repository.increment_ocr_usage.assert_awaited_once_with(4242)
+    ocr_usage_repository.complete_ocr_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -393,8 +394,8 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     await ocr.handle_photo_message(update, context)
 
-    ocr_usage_repository.record_attempt.assert_not_called()
-    ocr_usage_repository.increment_ocr_usage.assert_not_called()
+    ocr_usage_repository.reserve_ocr_usage.assert_not_awaited()
+    ocr_usage_repository.complete_ocr_reservation.assert_not_awaited()
 
 
 # --- handle_group_ocr_request (بند ۵: Ephemeral Messages) ---
@@ -508,9 +509,11 @@ async def test_group_ocr_admin_bypasses_daily_limit_and_usage_increment(monkeypa
     update, message, context = _make_group_update_and_context()
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: True)
     check_mock = AsyncMock()
-    increment_mock = AsyncMock()
+    reserve_mock = AsyncMock(side_effect=AssertionError("ادمین نباید سهمیه رزرو کند"))
+    complete_mock = AsyncMock()
     monkeypatch.setattr(ocr_usage_repository, "check_ocr_limit", check_mock)
-    monkeypatch.setattr(ocr_usage_repository, "increment_ocr_usage", increment_mock)
+    monkeypatch.setattr(ocr_usage_repository, "reserve_ocr_usage", reserve_mock)
+    monkeypatch.setattr(ocr_usage_repository, "complete_ocr_reservation", complete_mock)
     monkeypatch.setattr(
         ocr_service, "extract_text",
         AsyncMock(return_value=ocr_service.OcrResult(text="سلام", provider="google")),
@@ -519,7 +522,8 @@ async def test_group_ocr_admin_bypasses_daily_limit_and_usage_increment(monkeypa
     await ocr.handle_group_ocr_request(update, context)
 
     check_mock.assert_not_called()
-    increment_mock.assert_not_called()
+    reserve_mock.assert_not_called()
+    complete_mock.assert_not_called()
 
 
 @pytest.mark.asyncio

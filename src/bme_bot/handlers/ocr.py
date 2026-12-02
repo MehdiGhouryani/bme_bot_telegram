@@ -106,20 +106,33 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
+    reservation_id = None
     if not is_admin_user:
-        await ocr_usage_repository.record_attempt(user_id)
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+        can_process, limit_message, reservation_id = await ocr_usage_repository.reserve_ocr_usage(user_id)
+        if not can_process:
+            await update.message.reply_text(f"⚠️ {limit_message}")
+            return
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
+        raise
 
     try:
         result = await ocr_service.extract_text(image_bytes)
     except ocr_service.OcrServiceUnavailable as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         await processing_message.edit_text(messages.OCR_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="ocr", failure_feature="ocr", user_id=user_id,
         )
         return
     except ocr_service.OcrProviderError as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         logger.warning("OCR provider chain failed for user %s", user_id)
         await processing_message.edit_text(_PROVIDER_ERROR_MESSAGE)
         alert = str(e)
@@ -130,6 +143,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
     except Exception as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         logger.exception("OCR unexpected error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -137,8 +152,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if not is_admin_user:
-        await ocr_usage_repository.increment_ocr_usage(user_id)
+    if reservation_id:
+        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "ocr", detail=result.provider)
 
     if not result.text:
@@ -212,14 +227,23 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
         await reply("حجم این عکس بیش‌ازحد بزرگ است. لطفاً یک عکس کوچک‌تر ارسال کنید.")
         return
 
+    reservation_id = None
     if not is_admin_user:
-        await ocr_usage_repository.record_attempt(user_id)
+        can_process, limit_message, reservation_id = await ocr_usage_repository.reserve_ocr_usage(user_id)
+        if not can_process:
+            await reply(f"⚠️ {limit_message}")
+            return
     # برخلاف نسخه‌ی خصوصی، پیام «در حال پردازش» این‌جا عمداً *معمولی*
     # (نه ephemeral) است — چون فقط چند ثانیه دیده می‌شه و بلافاصله حذف
     # می‌شه، نیازی به زیرساخت edit/delete مخصوص ephemeral (که این پروژه
     # هنوز پیاده نکرده، رجوع به utils/ephemeral.py) نیست.
-    processing_message = await update.message.reply_text(_GROUP_PROCESSING_MESSAGE)
-    await send_typing(context.bot, chat_id)
+    try:
+        processing_message = await update.message.reply_text(_GROUP_PROCESSING_MESSAGE)
+        await send_typing(context.bot, chat_id)
+    except Exception:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
+        raise
 
     async def finish(text: str):
         await context.bot.delete_message(chat_id=chat_id, message_id=processing_message.message_id)
@@ -228,12 +252,16 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
     try:
         result = await ocr_service.extract_text(image_bytes)
     except ocr_service.OcrServiceUnavailable as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         await finish(messages.OCR_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="ocr", failure_feature="ocr", user_id=user_id,
         )
         return
     except ocr_service.OcrProviderError as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         logger.warning("OCR provider chain failed for user %s (group)", user_id)
         await finish(_PROVIDER_ERROR_MESSAGE)
         alert = str(e)
@@ -244,6 +272,8 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
         )
         return
     except Exception as e:
+        if reservation_id:
+            await ocr_usage_repository.release_ocr_reservation(reservation_id)
         logger.exception("OCR unexpected error for user %s (group)", user_id)
         await finish(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -251,8 +281,8 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
         )
         return
 
-    if not is_admin_user:
-        await ocr_usage_repository.increment_ocr_usage(user_id)
+    if reservation_id:
+        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
     # نام جداگانه‌ی «ocr_group» (نه «ocr») عمداً است — فقط برای آمار
     # «پربازدیدترین بخش‌ها» تا ادمین بتونه سهم گروه رو از چت خصوصی جدا
     # ببینه؛ سقف روزانه (بالاتر) کاملاً مستقل از این نام و مشترکه. مثل

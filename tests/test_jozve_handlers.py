@@ -27,8 +27,9 @@ def _allow_by_default(monkeypatch):
     monkeypatch.setattr(stt_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(jozve_usage_repository, "check_jozve_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(jozve_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(jozve_usage_repository, "increment_jozve_usage", AsyncMock())
+    monkeypatch.setattr(jozve_usage_repository, "reserve_jozve_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(jozve_usage_repository, "complete_jozve_reservation", AsyncMock())
+    monkeypatch.setattr(jozve_usage_repository, "release_jozve_reservation", AsyncMock())
 
 
 def _make_voice_update(duration=600, file_size=5_000_000):
@@ -227,7 +228,7 @@ async def test_full_success_path_still_sends_file_if_rich_message_fails(monkeypa
     await jozve.handle_jozve_audio_message(update, context)
 
     context.bot.send_document.assert_awaited_once()
-    jozve_usage_repository.increment_jozve_usage.assert_awaited_once_with(4242)
+    jozve_usage_repository.complete_jozve_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -314,7 +315,7 @@ async def test_empty_stt_result_increments_usage_but_skips_structuring(monkeypat
 
     ask_mock.assert_not_called()
     processing_msg.edit_text.assert_awaited_once_with(jozve._NO_SPEECH_MESSAGE)
-    jozve_usage_repository.increment_jozve_usage.assert_awaited_once_with(4242)
+    jozve_usage_repository.complete_jozve_reservation.assert_awaited_once_with("reservation-1")
 
 
 # ------------------------------- مسیرهای خطا: ساختاردهی -------------------------------
@@ -356,7 +357,7 @@ async def test_structuring_empty_response_still_counts_usage(monkeypatch):
 
     await jozve.handle_jozve_audio_message(update, context)
 
-    jozve_usage_repository.increment_jozve_usage.assert_awaited_once_with(4242)
+    jozve_usage_repository.complete_jozve_reservation.assert_awaited_once_with("reservation-1")
     context.bot.send_document.assert_not_called()
 
 
@@ -419,5 +420,18 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     await jozve.handle_jozve_audio_message(update, context)
 
-    jozve_usage_repository.record_attempt.assert_not_called()
-    jozve_usage_repository.increment_jozve_usage.assert_not_called()
+    jozve_usage_repository.reserve_jozve_usage.assert_not_awaited()
+    jozve_usage_repository.complete_jozve_reservation.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_rejected_when_telegram_file_metadata_exceeds_cap_before_download():
+    update, message = _make_voice_update(duration=600, file_size=0)
+    context = _make_context(user_data={"awaiting_jozve_audio": True})
+    telegram_file = context.bot.get_file.return_value
+    telegram_file.file_size = jozve._MAX_DOWNLOAD_BYTES + 1
+
+    await jozve.handle_jozve_audio_message(update, context)
+
+    context.bot.get_file.assert_awaited_once_with("voice-id")
+    telegram_file.download_as_bytearray.assert_not_awaited()
+    message.reply_text.assert_awaited_once_with(jozve._TOO_LARGE_MESSAGE)
