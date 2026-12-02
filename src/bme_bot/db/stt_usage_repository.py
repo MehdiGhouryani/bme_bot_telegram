@@ -92,7 +92,7 @@ async def record_attempt(user_id: int) -> None:
 async def increment_stt_usage(user_id: int, duration_seconds: int) -> None:
     """مجموع ثانیه‌ی مصرف‌شده‌ی امروز را با مدت *واقعی* فایل پردازش‌شده
     جمع می‌زند (نه +۱ ثابت مثل قبل)."""
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
 
     async with app_connection.get_connection() as conn:
         await conn.execute(
