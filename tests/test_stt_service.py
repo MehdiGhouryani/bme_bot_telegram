@@ -747,6 +747,7 @@ async def test_ogg_to_wav_applies_duration_and_output_caps(monkeypatch):
     assert call["args"][call["args"].index("-t") + 1] == "120"
     assert call["args"][call["args"].index("-fs") + 1] == "1024"
     assert call["kwargs"]["stdin"] == stt_service.asyncio.subprocess.PIPE
+    assert call["kwargs"]["stderr"] == stt_service.asyncio.subprocess.DEVNULL
     assert process.input == b"compressed-audio"
 
 
