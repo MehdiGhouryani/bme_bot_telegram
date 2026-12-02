@@ -33,6 +33,32 @@ from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog
 
 
+def _validate_section(device_name: str, item_key: str) -> None:
+    if not isinstance(device_name, str) or not device_name.strip():
+        raise ValueError("device_name must be a non-empty string")
+    if item_key not in maintenance_catalog.ITEM_KEYS:
+        raise ValueError(f"unknown maintenance item_key: {item_key!r}")
+
+
+def _validate_new_item(
+    device_name: str, item_key: str, content_type: str,
+    text_content: str | None, file_id: str | None,
+) -> None:
+    _validate_section(device_name, item_key)
+    if content_type == "text":
+        if not isinstance(text_content, str) or not text_content.strip():
+            raise ValueError("text items require non-empty text_content")
+        if file_id is not None:
+            raise ValueError("text items must not have a file_id")
+        return
+    if content_type not in {"photo", "video"}:
+        raise ValueError(f"unsupported maintenance content_type: {content_type!r}")
+    if not isinstance(file_id, str) or not file_id.strip():
+        raise ValueError("media items require a non-empty Telegram file_id")
+    if text_content is not None and not isinstance(text_content, str):
+        raise ValueError("media caption must be a string or None")
+
+
 async def _ensure_item_revisions_table(conn) -> None:
     """Create per-section content revisions for optimistic concurrency checks."""
     await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_revisions
@@ -257,8 +283,9 @@ async def update_item_text(
     expected_revision: int, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
     """Update an item's text/caption only if its section revision is current."""
-    if not isinstance(text_content, str):
-        raise TypeError("text_content must be a string")
+    _validate_section(device_name, item_key)
+    if not isinstance(text_content, str) or not text_content.strip():
+        raise ValueError("text_content must be a non-empty string")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -326,6 +353,7 @@ async def delete_single_item(
     expected_revision: int, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
     """Delete one item and close the display-order gap atomically."""
+    _validate_section(device_name, item_key)
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -411,13 +439,8 @@ async def add_item(
     device_name: str, item_key: str, content_type: str, text_content: str | None, file_id: str | None,
     *, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
-    """یک آیتم جدید به انتهای زیربخش اضافه می‌کند. item_key باید از قبل در
-    maintenance_catalog.ITEM_KEYS معتبر شده باشد (فراخواننده مسئول است —
-    همان الگوی equipment_repository.update_action_text که allow-list را قبل
-    از فراخوانی چک می‌کند، نه اینجا با raise، چون اینجا item_key هرگز
-    مستقیماً در متن کوئری استفاده نمی‌شود — فقط پارامتر، پس ریسک تزریق SQL
-    بند ۳.۱ اصلاً مصداق ندارد؛ اعتبارسنجی صرفاً برای رد callback_data
-    دستکاری‌شده لازم است، نه امنیت کوئری)."""
+    """یک آیتم جدید را پس از اعتبارسنجی نوع و داده به انتهای زیربخش اضافه می‌کند."""
+    _validate_new_item(device_name, item_key, content_type, text_content, file_id)
     async with equipment_connection.get_connection() as conn:
         # Serialize order allocation + insert. COUNT(*) outside a write
         # transaction can assign the same display_order to concurrent admins.
@@ -474,6 +497,7 @@ async def clear_item(
 ) -> bool:
     """همه‌ی آیتم‌های یک زیربخش را یکجا پاک می‌کند (تصمیم شما: نسخه‌ی ساده،
     نه حذف تک‌تک)."""
+    _validate_section(device_name, item_key)
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
