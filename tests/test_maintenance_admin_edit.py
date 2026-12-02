@@ -561,6 +561,37 @@ async def test_cancel_add_confirmation_does_not_save_content(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+async def test_failed_replacement_preview_keeps_previous_draft_confirmable(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "kind": "add", "device": "xray", "item_key": "common_failures",
+            "content_type": "text", "chat_id": 111, "message_id": 555,
+            "pending_text": "پیش‌نویس قبلی", "pending_file_id": None,
+            "confirmation_token": "previous-token", "confirmation_message_id": 888,
+            "confirmation_chat_id": 111, "operation_id": "previous-operation",
+        },
+    })
+    update = _message_update(text="پیش‌نویس جایگزین")
+    update.message.reply_text.side_effect = [
+        RuntimeError("simulated Telegram preview failure"),
+        SimpleNamespace(message_id=999),
+    ]
+
+    result = await mae.receive_text_item(update, context)
+
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert context.user_data["maint_admin_pending"]["pending_text"] == "پیش‌نویس قبلی"
+    assert context.user_data["maint_admin_pending"]["confirmation_token"] == "previous-token"
+    assert await mr.get_items("xray", "common_failures") == []
+
+    old_query = FakeQuery("maint_admin_add_confirm:previous-token", chat_id=111, message_id=888)
+    result = await mae.confirm_add_item(_callback_update(old_query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [("text", "پیش‌نویس قبلی", None)]
+
+
+@pytest.mark.asyncio
 async def test_old_add_confirmation_cannot_save_replacement_draft(temp_equipment_db):
     context = _context(user_data={
         "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
