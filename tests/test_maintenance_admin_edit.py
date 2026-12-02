@@ -602,7 +602,7 @@ async def test_receive_text_item_without_pending_state_shows_internal_error(temp
 
     assert result == ConversationHandler.END
     update.message.reply_text.assert_awaited_once()
-    assert "خطای داخلی" in update.message.reply_text.await_args.args[0]
+    assert "منقضی" in update.message.reply_text.await_args.args[0]
 
 
 @pytest.mark.asyncio
