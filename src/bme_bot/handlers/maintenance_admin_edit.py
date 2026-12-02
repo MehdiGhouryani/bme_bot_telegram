@@ -884,6 +884,10 @@ async def _preview_add_item(
         await update.message.reply_text(
             "پیش‌نمایش ارسال نشد؛ هیچ محتوایی ذخیره نشده است. دوباره ارسال کنید."
         )
+        if pending.get("confirmation_token"):
+            # The previously previewed draft is still valid. Keep its callback
+            # state active when a replacement preview could not be delivered.
+            return AWAITING_ADD_CONFIRM
         return AWAITING_TEXT if content_type == "text" else (
             AWAITING_PHOTO if content_type == "photo" else AWAITING_VIDEO
         )
