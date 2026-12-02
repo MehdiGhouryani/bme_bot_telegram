@@ -142,20 +142,6 @@ async def set_enabled(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_status_version_column(conn)
-            async with conn.execute(
-                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
-                (device_name,),
-            ) as cursor:
-                row = await cursor.fetchone()
-            current_version = int(row[1]) if row else 0
-
-            # A stale menu must not overwrite a newer state. This is separate
-            # from operation-id dedupe because two distinct rapid taps have
-            # different Telegram callback IDs.
-            if expected_version is not None and current_version != expected_version:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -176,6 +162,22 @@ async def set_enabled(
                 if not is_new_operation:
                     await conn.commit()
                     return False
+
+            async with conn.execute(
+                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
+                (device_name,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            current_version = int(row[1]) if row else 0
+
+            # Check the durable operation ID first: an exact replay must be
+            # acknowledged even though the successful first write bumped version.
+            if expected_version is not None and current_version != expected_version:
+                if operation_id is not None:
+                    await conn.rollback()
+                else:
+                    await conn.commit()
+                return False
 
             await conn.execute(
                 "INSERT INTO device_maintenance_status (device_name, enabled, version) "
