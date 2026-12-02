@@ -85,6 +85,18 @@ AI_CHAIN_TIMEOUT_SECONDS = max(
 # کوتاه‌تری منطقیه.
 AI_HEALTH_CHECK_TIMEOUT_SECONDS = int(os.getenv("AI_HEALTH_CHECK_TIMEOUT_SECONDS", "15"))
 
+# سقف خروجی برای مهار هزینه‌ی توکن؛ سقف واقعی هر درخواست را نوع کار تعیین می‌کند.
+# این مقادیر سقف‌اند، نه تعداد توکنی که الزاماً مصرف می‌شود.
+AI_DEFAULT_MAX_OUTPUT_TOKENS = max(128, int(os.getenv("AI_DEFAULT_MAX_OUTPUT_TOKENS", "600")))
+AI_QUIZ_BASE_OUTPUT_TOKENS = max(64, int(os.getenv("AI_QUIZ_BASE_OUTPUT_TOKENS", "100")))
+AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION = max(
+    64, int(os.getenv("AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION", "220"))
+)
+AI_JOZVE_MAX_OUTPUT_TOKENS = max(256, int(os.getenv("AI_JOZVE_MAX_OUTPUT_TOKENS", "1400")))
+AI_MAX_OUTPUT_TOKENS_CAP = max(
+    512, int(os.getenv("AI_MAX_OUTPUT_TOKENS_CAP", "4096"))
+)
+
 # --- استریم پیش‌نمایش /ask با sendRichMessageDraft (Bot API 10.1+، فقط چت خصوصی) ---
 # قابلیت کاملاً افزوده با auto-fallback خودکار روی هر خطای واقعی API (رجوع
 # به utils/draft_stream.py) — نیازی به دخالت دستی برای اون حالت نیست. این
