@@ -106,6 +106,34 @@ async def test_add_item_then_get_items_round_trip(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content_type,text_content,file_id",
+    [
+        ("text", "", None),
+        ("text", None, None),
+        ("text", "متن", "unexpected-file-id"),
+        ("photo", "کپشن", None),
+        ("video", None, ""),
+        ("document", "متن", "file-id"),
+    ],
+)
+async def test_add_item_rejects_invalid_content_payload(
+    temp_equipment_db, content_type, text_content, file_id,
+):
+    with pytest.raises(ValueError):
+        await mr.add_item(
+            "xray", "common_failures", content_type, text_content, file_id,
+        )
+    assert await mr.get_items("xray", "common_failures") == []
+
+
+@pytest.mark.asyncio
+async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
+    with pytest.raises(ValueError):
+        await mr.add_item("xray", "not_a_real_section", "text", "محتوا", None)
+
+
+@pytest.mark.asyncio
 async def test_add_item_preserves_insertion_order_via_display_order(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "اول", None)
     await mr.add_item("xray", "common_failures", "photo", "دوم", "file_2")
