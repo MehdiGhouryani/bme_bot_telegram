@@ -124,11 +124,19 @@ async def get_usage_for_user(user_id: int) -> dict | None:
 
 
 async def reset_usage_for_user(user_id: int) -> None:
-    """ثانیه‌ی مصرف‌شده‌ی امروز رو برای این کاربر صفر می‌کنه — همتای STT
-    برای usage_limit_helper.reset_all_usage_for_user (که این جدول رو
-    پوشش نمی‌ده، چون STT جدول/منطق جداگونه‌ای داره)."""
+    """Reset the STT seconds quota and release its pending reservations."""
     async with app_connection.get_connection() as conn:
-        await conn.execute("UPDATE stt_usage SET request_count = 0 WHERE user_id = ?", (user_id,))
+        await conn.execute("BEGIN IMMEDIATE")
+        await conn.execute(
+            "UPDATE stt_usage SET request_count = 0 WHERE user_id = ?",
+            (user_id,),
+        )
+        await conn.execute(
+            """UPDATE usage_reservations SET status = 'released'
+               WHERE user_id = ? AND table_name = 'stt_usage'
+                 AND status = 'reserved'""",
+            (user_id,),
+        )
         await conn.commit()
 
 async def reserve_stt_usage(user_id: int, duration_seconds: int):
