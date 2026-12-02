@@ -70,8 +70,9 @@ def _configured_and_allowed_by_default(monkeypatch):
     monkeypatch.setattr(ai_service, "is_configured", lambda: True)
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     # پیش‌فرض mock می‌شه تا هیچ تست عادی‌ای فایل آرشیو واقعی رو ننویسه —
     # تست‌های خودِ آرشیو (پایین‌تر) دوباره monkeypatch می‌کنن تا این
     # پیش‌فرض رو override کنن.
@@ -177,7 +178,7 @@ async def test_successful_quiz_sends_five_native_polls(monkeypatch):
 
     typing_mock.assert_awaited_once_with(context.bot, 777)
     assert context.bot.send_poll.await_count == 5
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
     # پیام موقت دیگه delete نمی‌شه — edit به یه خلاصه‌ی کوتاه می‌شه (بند
     # «ارتباط بهتر با کاربر»: همون پیام به‌جای ناپدیدشدن، هِدِر کوییزها می‌شه).
     processing_msg.delete.assert_not_called()
@@ -267,7 +268,8 @@ async def test_malformed_ai_json_reports_to_admin_and_shows_friendly_message(mon
     processing_msg.edit_text.assert_awaited_once_with(quiz._EMPTY_RESPONSE_MESSAGE)
     report_mock.assert_awaited_once()
     context.bot.send_poll.assert_not_called()
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.release_quiz_reservation.assert_awaited_once_with("reservation-1")
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 @pytest.mark.asyncio
