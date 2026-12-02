@@ -62,7 +62,9 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     voice = update.message.voice
-    duration_seconds = voice.duration or 0
+    # Telegram exposes whole-second duration; charge a minimum second for
+    # unusually short clips instead of rejecting a valid zero-rounded value.
+    duration_seconds = max(1, int(voice.duration or 0))
     is_admin_user = admin_utils.is_admin(user_id)
 
     if not is_admin_user:
