@@ -260,3 +260,31 @@ async def test_stt_reservation_counts_audio_seconds_not_file_count(temp_users_db
         ) as cursor:
             row = await cursor.fetchone()
     assert row[0] == 60
+
+@pytest.mark.asyncio
+async def test_stale_reservation_is_charged_instead_of_releasing_daily_capacity(temp_users_db, monkeypatch):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 WHERE feature_name = 'quiz'"
+        )
+        await conn.commit()
+
+    clock = {"now": 1_000_000}
+    monkeypatch.setattr(usage_limit_helper.time, "time", lambda: clock["now"])
+    first = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 7171)
+    assert first[0] is True
+
+    # Simulate a worker crash and a retry after the one-hour reservation TTL.
+    clock["now"] += usage_limit_helper._RESERVATION_TTL_SECONDS + 1
+    second = await usage_limit_helper.reserve_usage("quiz_usage", "quiz", 7171)
+
+    assert second[0] is False
+    assert await usage_limit_helper.release_usage_reservation(first[2]) is False
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM quiz_usage WHERE user_id = 7171"
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 1
