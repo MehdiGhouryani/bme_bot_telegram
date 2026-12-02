@@ -411,3 +411,8 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     assert calls["ai_conversation_retention"].kwargs["first"] == 60 * 60
     cleanup_mock.assert_awaited_once_with()
     setup_mock.assert_awaited_once_with()
+
+    # The hourly recovery job retries schema setup and context cleanup, too.
+    await app._cleanup_ai_conversation_context_job(SimpleNamespace())
+    assert cleanup_mock.await_count == 2
+    assert setup_mock.await_count == 2
