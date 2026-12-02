@@ -512,7 +512,10 @@ async def clear_item(
                     operation_id=operation_id,
                     operation_type="clear_maintenance_item",
                     target=f"{device_name}:{item_key}",
-                    payload={"device": device_name, "item_key": item_key},
+                    payload={
+                        "device": device_name, "item_key": item_key,
+                        "expected_revision": expected_revision,
+                    },
                     admin_id=admin_id,
                     audit_action="clear_maintenance_item",
                     audit_target=f"{device_name}:{item_key}",
