@@ -159,12 +159,12 @@ async def ask_user_question(
     if not await _require_ai_key_configured(context, chat_id, context_label="/ask", user_id=user_id):
         return False
 
+    reservation_id = None
     if not is_admin(user_id):
-        can_ask, limit_message = await ai_usage_repository.check_ai_limit(user_id)
+        can_ask, limit_message, reservation_id = await ai_usage_repository.reserve_ai_usage(user_id)
         if not can_ask:
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {limit_message}")
             return False
-        await ai_usage_repository.record_attempt(user_id)
 
     try:
         processing_message = await context.bot.send_message(
@@ -176,6 +176,8 @@ async def ask_user_question(
         try:
             full_text, model_used = await ai_service.ask(user_question, system_prompt)
         except ai_service.AIResponseEmpty as e:
+            if reservation_id:
+                await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
             msg = (
                 "متاسفانه به دلیل محدودیت‌های ایمنی، امکان پاسخ به این سوال وجود ندارد."
@@ -185,6 +187,8 @@ async def ask_user_question(
             await context.bot.send_message(chat_id=chat_id, text=msg)
             return True
         except ai_service.AIServiceUnavailable as e:
+            if reservation_id:
+                await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
             await error_reporting.report_service_issue(
@@ -192,8 +196,8 @@ async def ask_user_question(
             )
             return True
 
-        if not is_admin(user_id):
-            await ai_usage_repository.increment_ai_usage(user_id)
+        if reservation_id:
+            await ai_usage_repository.complete_ai_reservation(reservation_id)
         await feature_usage_repository.log_usage(user_id, "ai", detail=model_used)
         await _safe_delete(context, chat_id, processing_message.message_id)
 
@@ -211,6 +215,8 @@ async def ask_user_question(
         return True
 
     except Exception as e:
+        if reservation_id:
+            await ai_usage_repository.release_ai_reservation(reservation_id)
         await _report_unexpected_error(
             context, e, command_name="ask", chat_id=chat_id, user_id=user_id,
         )
