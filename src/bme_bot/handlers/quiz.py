@@ -250,12 +250,12 @@ async def _generate_and_send_quiz(
         return
 
     is_admin_user = admin_utils.is_admin(user_id)
+    reservation_id = None
     if not is_admin_user:
-        can_process, limit_message = await quiz_usage_repository.check_quiz_limit(user_id)
+        can_process, limit_message, reservation_id = await quiz_usage_repository.reserve_quiz_usage(user_id)
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
-        await quiz_usage_repository.record_attempt(user_id)
     processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
     await send_typing(context.bot, chat_id)
 
@@ -268,20 +268,24 @@ async def _generate_and_send_quiz(
         # توکن مصرف شده، فقط محتوا خالی/بلاک‌شده بوده — همون منطقی که
         # jozve.py برای AIResponseEmpty در مرحله‌ی ساختاردهی به کار می‌بره
         # (رجوع به تست‌های متناظر در هردو فایل).
-        if not is_admin_user:
-            await quiz_usage_repository.increment_quiz_usage(user_id)
+        if reservation_id:
+            await quiz_usage_repository.complete_quiz_reservation(reservation_id)
         await processing_message.edit_text(
             "متاسفانه به دلیل محدودیت‌های ایمنی، امکان ساخت کوییز از این متن نیست."
             if e.blocked else _EMPTY_RESPONSE_MESSAGE
         )
         return
     except ai_service.AIServiceUnavailable as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         await processing_message.edit_text(messages.AI_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="quiz", failure_feature="quiz", user_id=user_id,
         )
         return
     except QuizGenerationError as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         logger.warning("Quiz JSON validation failed for user %s: %s", user_id, e)
         await processing_message.edit_text(_EMPTY_RESPONSE_MESSAGE)
         await error_reporting.report_service_issue(
@@ -290,6 +294,8 @@ async def _generate_and_send_quiz(
         )
         return
     except Exception as e:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
         logger.exception("Quiz unexpected error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -297,8 +303,8 @@ async def _generate_and_send_quiz(
         )
         return
 
-    if not is_admin_user:
-        await quiz_usage_repository.increment_quiz_usage(user_id)
+    if reservation_id:
+        await quiz_usage_repository.complete_quiz_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
     await quiz_archive.archive_quiz(user_id, questions, model_used)
 
