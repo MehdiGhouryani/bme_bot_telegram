@@ -257,13 +257,16 @@ async def update_definition_photo(
                 row = await _fetch_unique_row(cursor, device=device)
 
             raw_photo = row[0] if row is not None else None
-            if raw_photo is None:
+            if raw_photo is None or raw_photo == "" or raw_photo == b"":
                 current_photo = None
             elif isinstance(raw_photo, str):
                 # Legacy databases may still contain a Telegram file_id string.
                 current_photo = raw_photo.encode("utf-8")
+            elif isinstance(raw_photo, (bytes, bytearray, memoryview)):
+                current_photo = bytes(raw_photo) or None
             else:
-                current_photo = bytes(raw_photo)
+                # A malformed legacy scalar should not cause bytes(int) allocation.
+                current_photo = str(raw_photo).encode("utf-8")
             current_photo_sha256 = (
                 hashlib.sha256(current_photo).hexdigest() if current_photo is not None else None
             )
