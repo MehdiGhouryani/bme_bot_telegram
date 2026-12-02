@@ -109,6 +109,22 @@ async def register_operation(
     return True
 
 
+async def operation_exists(operation_id: str) -> bool:
+    """Return whether an operation ID was committed, for stale-vs-replay UI handling."""
+    operation_id = str(operation_id).strip()
+    if not operation_id or len(operation_id) > 128:
+        return False
+    async with equipment_connection.get_connection() as conn:
+        await ensure_operation_ledger(conn)
+        async with conn.execute(
+            "SELECT 1 FROM equipment_admin_operation_ledger WHERE operation_id = ?",
+            (operation_id,),
+        ) as cursor:
+            exists = await cursor.fetchone() is not None
+        await conn.commit()
+    return exists
+
+
 async def get_pending_audit_operations(limit: int = 100) -> list[dict]:
     async with equipment_connection.get_connection() as conn:
         await ensure_operation_ledger(conn)
