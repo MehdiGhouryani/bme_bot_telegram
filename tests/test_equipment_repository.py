@@ -385,6 +385,22 @@ async def test_update_definition_photo_creates_missing_device_row(tmp_path, monk
 
 
 @pytest.mark.asyncio
+async def test_update_definition_photo_treats_empty_legacy_value_as_no_image(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute("UPDATE information SET photo = '' WHERE name = 'xray'")
+    conn.commit()
+    conn.close()
+
+    applied = await equipment_repository.update_definition_photo(
+        "xray", b"\xff\xd8\xffnew-photo",
+        expected_photo_sha256=None, check_expected_photo=True,
+    )
+
+    assert applied is True
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xffnew-photo"
+
+
+@pytest.mark.asyncio
 async def test_update_definition_photo_rejects_stale_expected_image(temp_equipment_db):
     import hashlib
 
