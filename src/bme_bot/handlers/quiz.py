@@ -319,7 +319,15 @@ async def _generate_and_send_quiz(
         raise
 
     try:
-        raw_text, model_used = await ai_service.ask(study_text, _format_prompt(question_count))
+        output_budget = (
+            config.AI_QUIZ_BASE_OUTPUT_TOKENS
+            + question_count * config.AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION
+        )
+        raw_text, model_used = await ai_service.ask(
+            study_text,
+            _format_prompt(question_count),
+            max_tokens=output_budget,
+        )
         questions = _parse_and_validate_quiz(raw_text)
     except ai_service.AIResponseEmpty as e:
         # برخلاف QuizGenerationError پایین‌تر (که AI واقعاً پاسخ داده ولی
