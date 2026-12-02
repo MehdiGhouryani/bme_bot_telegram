@@ -256,8 +256,13 @@ async def _generate_and_send_quiz(
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
-    processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, chat_id)
+    try:
+        processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, chat_id)
+    except Exception:
+        if reservation_id:
+            await quiz_usage_repository.release_quiz_reservation(reservation_id)
+        raise
 
     try:
         raw_text, model_used = await ai_service.ask(study_text, _format_prompt(question_count))
