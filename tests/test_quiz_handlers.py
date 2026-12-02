@@ -286,7 +286,7 @@ async def test_ai_response_empty_blocked_shows_safety_message(monkeypatch):
     assert "ایمنی" in processing_msg.edit_text.await_args.args[0]
     # درخواست AI واقعی زده شده (توکن مصرف شده)، پس برخلاف JSON نامعتبر،
     # سهمیه باید مصرف بشه — هم‌راستا با jozve.py برای همین exception.
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
     context.bot.send_poll.assert_not_called()
 
 
@@ -301,7 +301,7 @@ async def test_ai_response_empty_not_blocked_still_consumes_quota(monkeypatch):
     await quiz.handle_quiz_text_message(update, context)
 
     processing_msg.edit_text.assert_awaited_once_with(quiz._EMPTY_RESPONSE_MESSAGE)
-    quiz_usage_repository.increment_quiz_usage.assert_awaited_once_with(4242)
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -509,8 +509,8 @@ async def test_admin_does_not_consume_usage_quota(monkeypatch):
 
     await quiz.handle_quiz_text_message(update, context)
 
-    quiz_usage_repository.record_attempt.assert_not_called()
-    quiz_usage_repository.increment_quiz_usage.assert_not_called()
+    quiz_usage_repository.reserve_quiz_usage.assert_not_awaited()
+    quiz_usage_repository.complete_quiz_reservation.assert_not_awaited()
 
 
 # ------------------------------- فاز Q1: انتخاب تعداد سوال -------------------------------
@@ -748,8 +748,9 @@ async def test_txt_document_generates_quiz_successfully(monkeypatch):
     message.reply_text = AsyncMock(return_value=processing_msg)
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key")
     ask_mock = AsyncMock(return_value=(_valid_quiz_json(), "gemini/gemini-2.5-flash"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -771,8 +772,9 @@ async def test_docx_document_generates_quiz_successfully(monkeypatch):
     message.reply_text = AsyncMock(return_value=SimpleNamespace(edit_text=AsyncMock(), delete=AsyncMock()))
     monkeypatch.setattr(admin_utils, "is_admin", lambda uid: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(quiz_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(quiz_usage_repository, "increment_quiz_usage", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(quiz_usage_repository, "complete_quiz_reservation", AsyncMock())
+    monkeypatch.setattr(quiz_usage_repository, "release_quiz_reservation", AsyncMock())
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key")
     ask_mock = AsyncMock(return_value=(_valid_quiz_json(count=2), "gemini/gemini-2.5-flash"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
