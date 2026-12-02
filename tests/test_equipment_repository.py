@@ -198,6 +198,41 @@ async def test_update_action_text_changes_stored_value(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+async def test_update_action_text_rejects_stale_expected_value_without_overwriting_newer_edit(temp_equipment_db):
+    applied = await equipment_repository.update_action_text(
+        "xray", "structure", "ویرایش ادمین اول",
+        expected_text="ساختار دستگاه", check_expected_text=True,
+        operation_id="equipment-text-first", admin_id=42,
+    )
+    assert applied is True
+
+    with pytest.raises(equipment_repository.ConcurrentEquipmentEditError):
+        await equipment_repository.update_action_text(
+            "xray", "structure", "ویرایش ادمین دوم",
+            expected_text="ساختار دستگاه", check_expected_text=True,
+            operation_id="equipment-text-second", admin_id=43,
+        )
+
+    assert await equipment_repository.get_action_text("xray", "structure") == "ویرایش ادمین اول"
+
+
+@pytest.mark.asyncio
+async def test_update_action_text_retry_is_idempotent_before_stale_value_check(temp_equipment_db):
+    kwargs = {
+        "expected_text": "ساختار دستگاه",
+        "check_expected_text": True,
+        "operation_id": "equipment-text-retry",
+        "admin_id": 42,
+    }
+    first = await equipment_repository.update_action_text("xray", "structure", "نسخهٔ ذخیره‌شده", **kwargs)
+    retry = await equipment_repository.update_action_text("xray", "structure", "نسخهٔ ذخیره‌شده", **kwargs)
+
+    assert first is True
+    assert retry is False
+    assert await equipment_repository.get_action_text("xray", "structure") == "نسخهٔ ذخیره‌شده"
+
+
+@pytest.mark.asyncio
 async def test_update_action_text_only_touches_the_given_column(temp_equipment_db):
     """آپدیت یک ستون نباید هیچ ستون دیگری از همان ردیف را دست بزند."""
     await equipment_repository.update_action_text("xray", "structure", "ساختار جدید")
@@ -347,6 +382,23 @@ async def test_update_definition_photo_creates_missing_device_row(tmp_path, monk
 
     assert await equipment_repository.update_definition_photo("new_device", b"\xff\xd8\xffphoto") is True
     assert await equipment_repository.get_definition_with_photo("new_device") == (None, b"\xff\xd8\xffphoto")
+
+
+@pytest.mark.asyncio
+async def test_update_definition_photo_rejects_stale_expected_image(temp_equipment_db):
+    import hashlib
+
+    initial = (await equipment_repository.get_definition_with_photo("xray"))[1]
+    expected_hash = hashlib.sha256(initial.encode("utf-8")).hexdigest()
+    await equipment_repository.update_definition_photo("xray", b"\xff\xd8\xffnewer-photo")
+
+    with pytest.raises(equipment_repository.ConcurrentEquipmentEditError):
+        await equipment_repository.update_definition_photo(
+            "xray", b"\xff\xd8\xffstale-photo",
+            expected_photo_sha256=expected_hash, check_expected_photo=True,
+        )
+
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xffnewer-photo"
 
 
 @pytest.mark.asyncio
