@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -54,6 +55,10 @@ _MAX_EXPLANATION_LENGTH = 195  # سقف واقعی تلگرام ۲۰۰ است
 # سقف مستند Telegram Bot API برای دانلود فایل توسط بات (همون سقف پلتفرمی که
 # jozve.py هم استفاده می‌کنه، نه یه تصمیم محصولی جدا).
 _MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+_MAX_DOCX_ZIP_ENTRIES = 2_000
+_MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+_MAX_DOCX_MEMBER_BYTES = 16 * 1024 * 1024
+_MAX_DOCX_COMPRESSION_RATIO = 200
 # دلیل عدد در بالای فایل مستند شده — عمداً همون سقف ضمنی قبلی کوییز-از-متن.
 _MAX_UPLOADED_TEXT_LENGTH = 4096
 
@@ -119,14 +124,49 @@ def _get_extension(filename: str | None) -> str:
     return filename.rsplit(".", 1)[-1].lower()
 
 
+def _validate_docx_archive(file_bytes: bytes) -> None:
+    """Reject malformed or expansion-heavy DOCX archives before parsing XML."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+            members = archive.infolist()
+            if len(members) > _MAX_DOCX_ZIP_ENTRIES:
+                raise DocumentExtractionFailed("DOCX has too many ZIP entries")
+
+            filenames = {member.filename for member in members}
+            if "word/document.xml" not in filenames:
+                raise DocumentExtractionFailed("DOCX main document part is missing")
+
+            total_uncompressed = 0
+            for member in members:
+                if member.is_dir():
+                    continue
+                if member.file_size > _MAX_DOCX_MEMBER_BYTES:
+                    raise DocumentExtractionFailed("DOCX contains an oversized part")
+                total_uncompressed += member.file_size
+                if total_uncompressed > _MAX_DOCX_UNCOMPRESSED_BYTES:
+                    raise DocumentExtractionFailed("DOCX expands beyond the allowed size")
+
+                if member.file_size:
+                    if member.compress_size <= 0:
+                        raise DocumentExtractionFailed("DOCX contains an invalid compressed part")
+                    ratio = member.file_size / member.compress_size
+                    if ratio > _MAX_DOCX_COMPRESSION_RATIO:
+                        raise DocumentExtractionFailed("DOCX compression ratio is too high")
+    except DocumentExtractionFailed:
+        raise
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, ValueError) as exc:
+        raise DocumentExtractionFailed("DOCX archive is invalid") from exc
+
+
 def _extract_text_from_bytes(file_bytes: bytes, extension: str) -> str:
     if extension == "txt":
         return file_bytes.decode("utf-8", errors="replace")
     if extension == "docx":
+        _validate_docx_archive(file_bytes)
         try:
             return docx2txt.process(io.BytesIO(file_bytes))
-        except (zipfile.BadZipFile, KeyError) as e:
-            raise DocumentExtractionFailed(str(e)) from e
+        except (zipfile.BadZipFile, KeyError, OSError, RuntimeError, ValueError) as exc:
+            raise DocumentExtractionFailed("DOCX content could not be parsed") from exc
     raise UnsupportedDocumentFormat(extension)
 
 
@@ -368,7 +408,7 @@ async def handle_quiz_document_message(update: Update, context: ContextTypes.DEF
         return
 
     try:
-        extracted_text = _extract_text_from_bytes(file_bytes, extension)
+        extracted_text = await asyncio.to_thread(_extract_text_from_bytes, file_bytes, extension)
     except DocumentExtractionFailed as e:
         logger.warning("Quiz document extraction failed for user %s: %s", update.effective_user.id, e)
         await update.message.reply_text(_EXTRACTION_FAILED_MESSAGE)
