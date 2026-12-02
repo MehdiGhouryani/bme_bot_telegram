@@ -13,7 +13,7 @@ import time
 from datetime import date
 from typing import Tuple
 
-from . import app_connection, feature_limits_repository
+from . import app_connection, feature_limits_repository, usage_limit_helper
 
 _FEATURE_NAME = "stt"
 
@@ -129,3 +129,19 @@ async def reset_usage_for_user(user_id: int) -> None:
     async with app_connection.get_connection() as conn:
         await conn.execute("UPDATE stt_usage SET request_count = 0 WHERE user_id = ?", (user_id,))
         await conn.commit()
+
+async def reserve_stt_usage(user_id: int, duration_seconds: int):
+    """Atomically reserve the audio seconds against the shared quota ledger."""
+    if duration_seconds <= 0:
+        raise ValueError("duration_seconds must be positive")
+    return await usage_limit_helper.reserve_usage(
+        "stt_usage", _FEATURE_NAME, user_id, amount=duration_seconds,
+    )
+
+
+async def complete_stt_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.complete_usage_reservation(reservation_id)
+
+
+async def release_stt_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.release_usage_reservation(reservation_id)
