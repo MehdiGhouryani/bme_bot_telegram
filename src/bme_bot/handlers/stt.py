@@ -93,20 +93,30 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
+    reservation_id = None
     if not is_admin_user:
-        await stt_usage_repository.record_attempt(user_id)
+        can_process, limit_message, reservation_id = await stt_usage_repository.reserve_stt_usage(
+            user_id, duration_seconds,
+        )
+        if not can_process:
+            await update.message.reply_text(f"⚠️ {limit_message}")
+            return
     processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
     await send_typing(context.bot, update.effective_chat.id)
 
     try:
         result = await stt_service.transcribe(audio_bytes)
     except stt_service.SttServiceUnavailable as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         await processing_message.edit_text(messages.STT_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, str(e), context_label="stt", failure_feature="stt", user_id=user_id,
         )
         return
     except stt_service.SttProviderError as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         logger.warning("STT provider chain failed for user %s", user_id)
         await processing_message.edit_text(_PROVIDER_ERROR_MESSAGE)
         alert = str(e)
@@ -117,6 +127,8 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
     except Exception as e:
+        if reservation_id:
+            await stt_usage_repository.release_stt_reservation(reservation_id)
         logger.exception("STT unexpected error for user %s", user_id)
         await processing_message.edit_text(_GENERIC_ERROR_MESSAGE)
         await error_reporting.report_error(
@@ -124,8 +136,8 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if not is_admin_user:
-        await stt_usage_repository.increment_stt_usage(user_id, duration_seconds)
+    if reservation_id:
+        await stt_usage_repository.complete_stt_reservation(reservation_id)
     await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
 
     if not result.text:
