@@ -250,7 +250,9 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_typing(context.bot, admin_id)
         system_prompt = _admin_system_prompt()
         try:
-            full_text, _model_used = await ai_service.ask(user_question, system_prompt)
+            full_text, _model_used = await ai_service.ask(
+                user_question, system_prompt, usage_label="admin",
+            )
         except ai_service.AIResponseEmpty:
             await _safe_delete(context, admin_id, processing_message.message_id)
             await context.bot.send_message(
