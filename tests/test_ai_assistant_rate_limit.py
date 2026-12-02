@@ -183,6 +183,51 @@ async def test_ask_command_alerts_admins_when_ai_service_unavailable(monkeypatch
     assert kwargs["user_id"] == 4242
 
 
+@pytest.mark.asyncio
+async def test_ask_command_uses_recent_history_and_saves_successful_answer(monkeypatch):
+    from bme_bot.db import feature_usage_repository
+
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    monkeypatch.setattr(ai_assistant, "is_admin", lambda _user_id: False)
+    monkeypatch.setattr(
+        ai_usage_repository, "reserve_ai_usage",
+        AsyncMock(return_value=(True, "OK", "reservation-1")),
+    )
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", AsyncMock())
+    monkeypatch.setattr(feature_usage_repository, "log_usage", AsyncMock())
+    monkeypatch.setattr(ai_assistant, "_send_reply_chunks", AsyncMock())
+
+    history = [
+        {"role": "user", "content": "موضوع قبلی"},
+        {"role": "assistant", "content": "پاسخ قبلی"},
+    ]
+    get_history = AsyncMock(return_value=history)
+    save_exchange = AsyncMock(return_value=2)
+    monkeypatch.setattr(ai_conversation_repository, "get_recent_messages", get_history)
+    monkeypatch.setattr(ai_conversation_repository, "save_exchange", save_exchange)
+    ask_mock = AsyncMock(return_value=("پاسخ تازه", "groq/model"))
+    monkeypatch.setattr(ai_service, "ask", ask_mock)
+
+    update, context, _ = _fake_update_and_context()
+    await ai_assistant.ask_command(update, context)
+
+    get_history.assert_awaited_once_with(4242, 555)
+    assert ask_mock.await_args.kwargs["conversation_history"] == history
+    save_exchange.assert_awaited_once_with(4242, 555, "یک سوال آزمایشی", "پاسخ تازه")
+
+
+@pytest.mark.asyncio
+async def test_reset_ai_command_clears_only_current_user_and_chat(monkeypatch):
+    clear_mock = AsyncMock(return_value=2)
+    monkeypatch.setattr(ai_conversation_repository, "clear_conversation", clear_mock)
+    update, context, sent_messages = _fake_update_and_context()
+
+    await ai_assistant.reset_ai_conversation(update, context)
+
+    clear_mock.assert_awaited_once_with(4242, 555)
+    assert any("سابقه گفتگوی هوش مصنوعی" in text for _, text in sent_messages)
+
+
 # --- معافیت کامل ادمین (همون مدار محدود این فایل، فقط برای /ask) ---
 
 @pytest.mark.asyncio
