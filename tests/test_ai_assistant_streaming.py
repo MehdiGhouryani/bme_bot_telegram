@@ -21,7 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import ai_usage_repository, feature_usage_repository  # noqa: E402
+from bme_bot.db import ai_conversation_repository, ai_usage_repository, feature_usage_repository  # noqa: E402
 from bme_bot.handlers import ai_assistant  # noqa: E402
 from bme_bot.services import ai_service  # noqa: E402
 from bme_bot.utils import draft_stream  # noqa: E402
@@ -31,6 +31,13 @@ from bme_bot.utils import draft_stream  # noqa: E402
 def _setup(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(config, "AI_STREAMING_ENABLED", True)
+    monkeypatch.setattr(
+        ai_conversation_repository, "get_recent_messages",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        ai_conversation_repository, "save_exchange", AsyncMock(return_value=2),
+    )
     monkeypatch.setattr(draft_stream, "_STEP_DELAY_SECONDS", 0)
     monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
     monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", AsyncMock())
