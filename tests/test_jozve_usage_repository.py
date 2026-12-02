@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import jozve_usage_repository  # noqa: E402
+from bme_bot.db import jozve_usage_repository, usage_limit_helper  # noqa: E402
 
 JOZVE_DAILY_LIMIT_SEED = 1
 JOZVE_COOLDOWN_SEED = 120
@@ -86,7 +86,7 @@ async def test_daily_limit_enforced_after_seed_requests(temp_users_db):
         await conn.execute(
             "INSERT INTO jozve_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, ?, ?, ?)",
-            (user_id, JOZVE_DAILY_LIMIT_SEED, __import__("datetime").date.today().isoformat(), 0),
+            (user_id, JOZVE_DAILY_LIMIT_SEED, usage_limit_helper.get_usage_date(), 0),
         )
         await conn.commit()
 
@@ -125,7 +125,7 @@ async def test_admin_can_raise_limit_from_panel(temp_users_db):
         await conn.execute(
             "INSERT INTO jozve_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, ?, ?, ?)",
-            (user_id, 3, __import__("datetime").date.today().isoformat(), 0),
+            (user_id, 3, usage_limit_helper.get_usage_date(), 0),
         )
         await conn.commit()
 

@@ -22,6 +22,7 @@
 # دستگاه/اکشن جزئیات پردازش می‌کند و دکمه‌ی ✏️ عملاً کار نمی‌کند.
 
 import asyncio
+import hashlib
 import logging
 import uuid
 
@@ -108,6 +109,8 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         "line": line,
         "chat_id": query.message.chat_id,
         "message_id": query.message.message_id,
+        "original_text": current_text,
+        "check_expected_text": True,
     }
 
     await context.bot.send_message(
@@ -148,6 +151,16 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     line = menu_builder.get_device_line(device)
     has_photo = bool(existing and existing[1])
+    raw_existing_photo = existing[1] if existing and existing[1] is not None else None
+    if raw_existing_photo is None or raw_existing_photo == "" or raw_existing_photo == b"":
+        existing_photo = None
+    elif isinstance(raw_existing_photo, str):
+        # Support legacy Telegram file_id values during the BLOB transition.
+        existing_photo = raw_existing_photo.encode("utf-8")
+    elif isinstance(raw_existing_photo, (bytes, bytearray, memoryview)):
+        existing_photo = bytes(raw_existing_photo) or None
+    else:
+        existing_photo = str(raw_existing_photo).encode("utf-8")
     context.user_data["equipment_edit"] = {
         "device": device,
         "action": "definition",
@@ -155,6 +168,8 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         "chat_id": query.message.chat_id,
         "message_id": query.message.message_id,
         "edit_mode": "photo",
+        "expected_photo_sha256": hashlib.sha256(existing_photo).hexdigest() if existing_photo is not None else None,
+        "check_expected_photo": True,
     }
 
     await query.answer()
@@ -544,9 +559,26 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
             photo_data,
             operation_id=operation_id,
             admin_id=user.id,
+            expected_photo_sha256=edit_state.get("expected_photo_sha256"),
+            check_expected_photo=edit_state.get("check_expected_photo", False),
         )
         audit_result = await flush_pending_admin_audits()
         current_definition = await equipment_repository.get_action_text(device, "definition") or ""
+    except equipment_repository.ConcurrentEquipmentEditError:
+        context.user_data.pop("equipment_edit", None)
+        logger.info("stale equipment photo edit rejected device=%s", device)
+        try:
+            await context.bot.send_message(
+                chat_id=query.message.chat_id,
+                text="تصویر دستگاه از زمان شروع ویرایش توسط ادمین دیگری تغییر کرده است؛ تصویر قدیمی ذخیره نشد. صفحهٔ دستگاه را دوباره باز کنید و در صورت نیاز مجدداً تصویر را جایگزین کنید.",
+            )
+            await query.edit_message_reply_markup(reply_markup=None)
+        except Exception as notice_error:
+            logger.warning(
+                "stale equipment photo edit notice failed type=%s",
+                type(notice_error).__name__,
+            )
+        return ConversationHandler.END
     except Exception as exc:
         logger.exception(
             "equipment photo edit could not be committed device=%s operation_id=%s",
@@ -679,8 +711,25 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
             device, action, new_text,
             operation_id=operation_id,
             admin_id=update.effective_user.id,
+            expected_text=edit_state.get("original_text"),
+            check_expected_text=edit_state.get("check_expected_text", False),
         )
         audit_result = await flush_pending_admin_audits()
+    except equipment_repository.ConcurrentEquipmentEditError:
+        context.user_data.pop("equipment_edit", None)
+        logger.info("stale equipment text edit rejected device=%s action=%s", device, action)
+        try:
+            await context.bot.send_message(
+                chat_id=query.message.chat_id,
+                text="متن این بخش از زمان شروع ویرایش توسط ادمین دیگری تغییر کرده است؛ نسخهٔ قدیمی ذخیره نشد. صفحهٔ دستگاه را دوباره باز کنید و تغییر را روی نسخهٔ جدید اعمال کنید.",
+            )
+            await query.edit_message_reply_markup(reply_markup=None)
+        except Exception as notice_error:
+            logger.warning(
+                "stale equipment text edit notice failed type=%s",
+                type(notice_error).__name__,
+            )
+        return ConversationHandler.END
     except Exception as e:
         logger.exception(
             "equipment edit could not be committed device=%s action=%s operation_id=%s",

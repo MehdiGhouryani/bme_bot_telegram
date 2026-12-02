@@ -18,7 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import ai_usage_repository  # noqa: E402
+from bme_bot.db import ai_usage_repository, usage_limit_helper  # noqa: E402
 
 AI_DAILY_LIMIT_SEED = 5
 AI_COOLDOWN_SEED = 60
@@ -115,7 +115,7 @@ async def test_daily_limit_enforced_after_seed_requests(temp_users_db):
         await conn.execute(
             "INSERT INTO ai_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, ?, ?, ?)",
-            (user_id, AI_DAILY_LIMIT_SEED, __import__("datetime").date.today().isoformat(), 0),
+            (user_id, AI_DAILY_LIMIT_SEED, usage_limit_helper.get_usage_date(), 0),
         )
         await conn.commit()
 
@@ -155,7 +155,7 @@ async def test_limit_is_read_from_feature_limits_table_not_hardcoded(temp_users_
         await conn.execute(
             "INSERT INTO ai_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, ?, ?, ?)",
-            (user_id, 1, __import__("datetime").date.today().isoformat(), 0),
+            (user_id, 1, usage_limit_helper.get_usage_date(), 0),
         )
         await conn.commit()
 

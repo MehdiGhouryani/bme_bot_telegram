@@ -33,6 +33,32 @@ from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog
 
 
+def _validate_section(device_name: str, item_key: str) -> None:
+    if not isinstance(device_name, str) or not device_name.strip():
+        raise ValueError("device_name must be a non-empty string")
+    if item_key not in maintenance_catalog.ITEM_KEYS:
+        raise ValueError(f"unknown maintenance item_key: {item_key!r}")
+
+
+def _validate_new_item(
+    device_name: str, item_key: str, content_type: str,
+    text_content: str | None, file_id: str | None,
+) -> None:
+    _validate_section(device_name, item_key)
+    if content_type == "text":
+        if not isinstance(text_content, str) or not text_content.strip():
+            raise ValueError("text items require non-empty text_content")
+        if file_id is not None:
+            raise ValueError("text items must not have a file_id")
+        return
+    if not isinstance(content_type, str) or content_type not in {"photo", "video"}:
+        raise ValueError(f"unsupported maintenance content_type: {content_type!r}")
+    if not isinstance(file_id, str) or not file_id.strip() or len(file_id) > 4096:
+        raise ValueError("media items require a valid, non-empty Telegram file_id")
+    if text_content is not None and not isinstance(text_content, str):
+        raise ValueError("media caption must be a string or None")
+
+
 async def _ensure_item_revisions_table(conn) -> None:
     """Create per-section content revisions for optimistic concurrency checks."""
     await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_revisions
@@ -116,20 +142,6 @@ async def set_enabled(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_status_version_column(conn)
-            async with conn.execute(
-                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
-                (device_name,),
-            ) as cursor:
-                row = await cursor.fetchone()
-            current_version = int(row[1]) if row else 0
-
-            # A stale menu must not overwrite a newer state. This is separate
-            # from operation-id dedupe because two distinct rapid taps have
-            # different Telegram callback IDs.
-            if expected_version is not None and current_version != expected_version:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -150,6 +162,22 @@ async def set_enabled(
                 if not is_new_operation:
                     await conn.commit()
                     return False
+
+            async with conn.execute(
+                "SELECT enabled, version FROM device_maintenance_status WHERE device_name = ?",
+                (device_name,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            current_version = int(row[1]) if row else 0
+
+            # Check the durable operation ID first: an exact replay must be
+            # acknowledged even though the successful first write bumped version.
+            if expected_version is not None and current_version != expected_version:
+                if operation_id is not None:
+                    await conn.rollback()
+                else:
+                    await conn.commit()
+                return False
 
             await conn.execute(
                 "INSERT INTO device_maintenance_status (device_name, enabled, version) "
@@ -257,8 +285,9 @@ async def update_item_text(
     expected_revision: int, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
     """Update an item's text/caption only if its section revision is current."""
-    if not isinstance(text_content, str):
-        raise TypeError("text_content must be a string")
+    _validate_section(device_name, item_key)
+    if not isinstance(text_content, str) or not text_content.strip():
+        raise ValueError("text_content must be a non-empty string")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -266,27 +295,6 @@ async def update_item_text(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if current_revision != expected_revision:
-                await conn.commit()
-                return False
-
-            async with conn.execute(
-                "SELECT 1 FROM device_maintenance_items "
-                "WHERE id = ? AND device_name = ? AND item_key = ?",
-                (item_id, device_name, item_key),
-            ) as cursor:
-                item_exists = await cursor.fetchone()
-            if not item_exists:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -307,6 +315,28 @@ async def update_item_text(
                 if not is_new_operation:
                     await conn.commit()
                     return False
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+            async with conn.execute(
+                "SELECT 1 FROM device_maintenance_items "
+                "WHERE id = ? AND device_name = ? AND item_key = ?",
+                (item_id, device_name, item_key),
+            ) as cursor:
+                item_exists = await cursor.fetchone()
+            if not item_exists:
+                await conn.rollback()
+                return False
+
+
 
             await conn.execute(
                 "UPDATE device_maintenance_items SET text_content = ? "
@@ -326,6 +356,7 @@ async def delete_single_item(
     expected_revision: int, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
     """Delete one item and close the display-order gap atomically."""
+    _validate_section(device_name, item_key)
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -333,28 +364,6 @@ async def delete_single_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if current_revision != expected_revision:
-                await conn.commit()
-                return False
-
-            async with conn.execute(
-                "SELECT display_order FROM device_maintenance_items "
-                "WHERE id = ? AND device_name = ? AND item_key = ?",
-                (item_id, device_name, item_key),
-            ) as cursor:
-                item_row = await cursor.fetchone()
-            if not item_row:
-                await conn.commit()
-                return False
-            deleted_order = int(item_row[0])
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -374,6 +383,29 @@ async def delete_single_item(
                 if not is_new_operation:
                     await conn.commit()
                     return False
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+            async with conn.execute(
+                "SELECT display_order FROM device_maintenance_items "
+                "WHERE id = ? AND device_name = ? AND item_key = ?",
+                (item_id, device_name, item_key),
+            ) as cursor:
+                item_row = await cursor.fetchone()
+            if not item_row:
+                await conn.rollback()
+                return False
+            deleted_order = int(item_row[0])
+
+
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items "
@@ -411,13 +443,8 @@ async def add_item(
     device_name: str, item_key: str, content_type: str, text_content: str | None, file_id: str | None,
     *, operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
-    """یک آیتم جدید به انتهای زیربخش اضافه می‌کند. item_key باید از قبل در
-    maintenance_catalog.ITEM_KEYS معتبر شده باشد (فراخواننده مسئول است —
-    همان الگوی equipment_repository.update_action_text که allow-list را قبل
-    از فراخوانی چک می‌کند، نه اینجا با raise، چون اینجا item_key هرگز
-    مستقیماً در متن کوئری استفاده نمی‌شود — فقط پارامتر، پس ریسک تزریق SQL
-    بند ۳.۱ اصلاً مصداق ندارد؛ اعتبارسنجی صرفاً برای رد callback_data
-    دستکاری‌شده لازم است، نه امنیت کوئری)."""
+    """یک آیتم جدید را پس از اعتبارسنجی نوع و داده به انتهای زیربخش اضافه می‌کند."""
+    _validate_new_item(device_name, item_key, content_type, text_content, file_id)
     async with equipment_connection.get_connection() as conn:
         # Serialize order allocation + insert. COUNT(*) outside a write
         # transaction can assign the same display_order to concurrent admins.
@@ -474,21 +501,11 @@ async def clear_item(
 ) -> bool:
     """همه‌ی آیتم‌های یک زیربخش را یکجا پاک می‌کند (تصمیم شما: نسخه‌ی ساده،
     نه حذف تک‌تک)."""
+    _validate_section(device_name, item_key)
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
-            if expected_revision is not None and current_revision != expected_revision:
-                await conn.commit()
-                return False
-
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -497,7 +514,10 @@ async def clear_item(
                     operation_id=operation_id,
                     operation_type="clear_maintenance_item",
                     target=f"{device_name}:{item_key}",
-                    payload={"device": device_name, "item_key": item_key},
+                    payload={
+                        "device": device_name, "item_key": item_key,
+                        "expected_revision": expected_revision,
+                    },
                     admin_id=admin_id,
                     audit_action="clear_maintenance_item",
                     audit_target=f"{device_name}:{item_key}",
@@ -505,6 +525,18 @@ async def clear_item(
                 if not is_new_operation:
                     await conn.commit()
                     return False
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if expected_revision is not None and current_revision != expected_revision:
+                await conn.rollback()
+                return False
+
+
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",

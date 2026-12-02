@@ -110,7 +110,7 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     if media.duration and media.duration > _MAX_DURATION_SECONDS:
         await message.reply_text(_TOO_LONG_MESSAGE)
         return
-    if media.file_size and media.file_size > _MAX_DOWNLOAD_BYTES:
+    if (getattr(media, "file_size", None) or 0) > _MAX_DOWNLOAD_BYTES:
         await message.reply_text(_TOO_LARGE_MESSAGE)
         return
 
@@ -133,7 +133,7 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
 
     filename = _determine_filename(message)
     telegram_file = await context.bot.get_file(media.file_id)
-    if telegram_file.file_size and telegram_file.file_size > _MAX_DOWNLOAD_BYTES:
+    if (getattr(telegram_file, "file_size", None) or 0) > _MAX_DOWNLOAD_BYTES:
         await message.reply_text(_TOO_LARGE_MESSAGE)
         return
     audio_bytes = bytes(await telegram_file.download_as_bytearray())

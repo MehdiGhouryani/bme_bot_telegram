@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import maintenance_repository as mr  # noqa: E402
+from bme_bot.db import equipment_connection, equipment_operation_ledger, maintenance_repository as mr  # noqa: E402
 
 
 @pytest.fixture
@@ -103,6 +103,87 @@ async def test_add_item_then_get_items_round_trip(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "خرابی یک", None)
     items = await mr.get_items("xray", "common_failures")
     assert items == [("text", "خرابی یک", None)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content_type,text_content,file_id",
+    [
+        ("text", "", None),
+        ("text", None, None),
+        ("text", "متن", "unexpected-file-id"),
+        ("photo", "کپشن", None),
+        ("video", None, ""),
+        ("document", "متن", "file-id"),
+    ],
+)
+async def test_add_item_rejects_invalid_content_payload(
+    temp_equipment_db, content_type, text_content, file_id,
+):
+    with pytest.raises(ValueError):
+        await mr.add_item(
+            "xray", "common_failures", content_type, text_content, file_id,
+        )
+    assert await mr.get_items("xray", "common_failures") == []
+
+
+@pytest.mark.asyncio
+async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
+    with pytest.raises(ValueError):
+        await mr.add_item("xray", "not_a_real_section", "text", "محتوا", None)
+
+
+@pytest.mark.asyncio
+async def test_update_item_text_retry_after_commit_keeps_duplicate_contract(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _text, _file_id, _order, revision = items[0]
+
+    kwargs = {
+        "expected_revision": revision,
+        "operation_id": "maintenance-edit-retry",
+        "admin_id": 42,
+    }
+    first = await mr.update_item_text(
+        "xray", "common_failures", item_id, "متن اصلاح‌شده", **kwargs,
+    )
+    second = await mr.update_item_text(
+        "xray", "common_failures", item_id, "متن اصلاح‌شده", **kwargs,
+    )
+
+    assert first is True
+    assert second is False  # duplicate operations keep the repository's established contract
+    updated = await mr.get_items_with_ids("xray", "common_failures")
+    assert updated[0][2] == "متن اصلاح‌شده"
+    assert updated[0][5] == revision + 1
+
+
+@pytest.mark.asyncio
+async def test_stale_maintenance_edit_does_not_leave_an_audit_outbox_record(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _text, _file_id, _order, revision = items[0]
+    await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
+    # Keep the ledger table outside the stale transaction so a rollback can be
+    # verified as an empty operation row rather than a rolled-back schema create.
+    async with equipment_connection.get_connection() as conn:
+        await equipment_operation_ledger.ensure_operation_ledger(conn)
+        await conn.commit()
+
+    applied = await mr.update_item_text(
+        "xray", "common_failures", item_id, "نباید ذخیره شود",
+        expected_revision=revision, operation_id="stale-maintenance-edit", admin_id=42,
+    )
+
+    assert applied is False
+    assert (await mr.get_item_snapshot(item_id))[3] == "متن اولیه"
+    async with equipment_connection.get_connection() as conn:
+        async with conn.execute(
+            "SELECT COUNT(*) FROM equipment_admin_operation_ledger WHERE operation_id = ?",
+            ("stale-maintenance-edit",),
+        ) as cursor:
+            count = (await cursor.fetchone())[0]
+    assert count == 0
 
 
 @pytest.mark.asyncio
