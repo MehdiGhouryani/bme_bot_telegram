@@ -256,7 +256,14 @@ async def update_definition_photo(
             ) as cursor:
                 row = await _fetch_unique_row(cursor, device=device)
 
-            current_photo = bytes(row[0]) if row is not None and row[0] is not None else None
+            raw_photo = row[0] if row is not None else None
+            if raw_photo is None:
+                current_photo = None
+            elif isinstance(raw_photo, str):
+                # Legacy databases may still contain a Telegram file_id string.
+                current_photo = raw_photo.encode("utf-8")
+            else:
+                current_photo = bytes(raw_photo)
             current_photo_sha256 = (
                 hashlib.sha256(current_photo).hexdigest() if current_photo is not None else None
             )
