@@ -79,6 +79,21 @@ def _not_found_alert(query):
     return query.answer("اطلاعاتی یافت نشد.", show_alert=True)
 
 
+async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Re-check permissions on every state transition, not only conversation entry."""
+    user = update.effective_user
+    if user and is_admin(user.id):
+        return True
+
+    context.user_data.pop("maint_admin_pending", None)
+    message = "دسترسی ادمین شما برای این عملیات معتبر نیست. از ابتدا وارد شوید."
+    if update.callback_query:
+        await update.callback_query.answer(message, show_alert=True)
+    elif update.effective_message:
+        await update.effective_message.reply_text(message)
+    return False
+
+
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
     enabled, status_version = await maintenance_repository.get_enabled_state(device)
     counts = await maintenance_repository.get_item_counts(device)
@@ -155,6 +170,9 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """Set the desired state encoded in the menu and reject stale menu versions."""
     query = update.callback_query
     parts = query.data.split(":")
@@ -210,6 +228,9 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_item:{device}:{item_key}."""
     query = update.callback_query
     parts = query.data.split(":", 2)
@@ -229,6 +250,9 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_add:{device}:{item_key}:{content_type}."""
     query = update.callback_query
     parts = query.data.split(":", 3)
@@ -273,6 +297,9 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def _save_and_return_to_item_menu(
     update: Update, context: ContextTypes.DEFAULT_TYPE, *, text_content: str | None, file_id: str | None,
 ) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     pending = context.user_data.get("maint_admin_pending")
     if not pending:
         await update.message.reply_text("خطای داخلی — لطفاً دوباره از روی «🔧 مدیریت تعمیرات» شروع کنید.")
@@ -354,6 +381,9 @@ async def remind_video_needed(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_clear_ask:{device}:{item_key}."""
     query = update.callback_query
     parts = query.data.split(":", 2)
@@ -366,17 +396,23 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await _not_found_alert(query)
         return ConversationHandler.END
 
-    items = await maintenance_repository.get_items(device, item_key)
+    item_count, content_revision = await maintenance_repository.get_item_clear_snapshot(device, item_key)
+    if item_count <= 0:
+        await _not_found_alert(query)
+        return MENU
     label = maintenance_catalog.get_label(item_key)
 
     await query.answer()
     await query.edit_message_text(
         text=(
-            f"⚠️ مطمئنید می‌خواید همه‌ی {len(items)} آیتم «{label}» رو پاک کنید؟\n"
+            f"⚠️ مطمئنید می‌خواید همه‌ی {item_count} آیتم «{label}» رو پاک کنید؟\n"
             "این عمل قابل بازگشت نیست."
         ),
         reply_markup=InlineKeyboardMarkup([
-            [styled_button("بله، پاک کن", DANGER, callback_data=f"maint_admin_clear_do:{device}:{item_key}")],
+            [styled_button(
+                "بله، پاک کن", DANGER,
+                callback_data=f"maint_admin_clear_do:{device}:{item_key}:{content_revision}",
+            )],
             [InlineKeyboardButton("انصراف", callback_data=f"maint_admin_clear_no:{device}:{item_key}")],
         ]),
     )
@@ -384,18 +420,22 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_clear_do:{device}:{item_key}."""
     query = update.callback_query
-    parts = query.data.split(":", 2)
-    if len(parts) != 3:
+    parts = query.data.split(":", 3)
+    if len(parts) != 4 or not parts[3].isdigit():
         await _not_found_alert(query)
         return ConversationHandler.END
-    _, device, item_key = parts
+    _, device, item_key, revision_value = parts
 
     if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
         await _not_found_alert(query)
         return ConversationHandler.END
 
+    expected_revision = int(revision_value)
     query_id = getattr(query, "id", None)
     operation_id = (
         uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-clear:{query_id}:{update.effective_user.id}").hex
@@ -405,15 +445,23 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         device, item_key,
         operation_id=operation_id,
         admin_id=update.effective_user.id,
+        expected_revision=expected_revision,
     )
+    if not applied:
+        await query.answer(
+            "این تأییدیه قدیمی است یا محتوا قبلاً تغییر کرده؛ چیزی حذف نشد. منو را دوباره باز کنید.",
+            show_alert=True,
+        )
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+
     audit_result = await flush_pending_admin_audits()
 
     if audit_result["pending"]:
         answer = "✅ پاک‌سازی انجام شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
-    elif applied:
-        answer = "✅ پاک شد."
     else:
-        answer = "✅ این پاک‌سازی قبلاً انجام شده بود."
+        answer = "✅ پاک شد."
 
     await query.answer(answer)
     text, markup = await _render_item_menu_text(device, item_key)
@@ -422,6 +470,9 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_clear_no:{device}:{item_key}."""
     query = update.callback_query
     parts = query.data.split(":", 2)
@@ -441,6 +492,9 @@ async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 
 async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
     """callback_data: maint_admin_exit:{device}. بازگشت به صفحه‌ی ۸-دکمه‌ای
     دستگاه، با همان دکمه‌ی «مدیریت تعمیرات» که maintenance_callbacks.with_maintenance_button
     برای ادمین اضافه می‌کند (تا از همین‌جا دوباره بشود وارد این مکالمه شد)."""

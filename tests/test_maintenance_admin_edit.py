@@ -383,7 +383,7 @@ async def test_ask_clear_confirm_shows_count_and_two_buttons(temp_equipment_db):
     assert result == mae.MENU
     assert "2 آیتم" in query.edited_text
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_do:xray:common_failures" in callback_datas
+    assert "maint_admin_clear_do:xray:common_failures:0" in callback_datas
     assert "maint_admin_clear_no:xray:common_failures" in callback_datas
 
 
@@ -477,3 +477,56 @@ async def test_stale_maintenance_status_button_cannot_overwrite_newer_state(temp
 
     assert await mr.get_enabled_state("xray") == (True, 1)
     assert "قدیمی" in stale_query.answers[0][0]
+
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_toggle_maintenance(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("maint_admin_set_enabled:xray:1:0")
+
+    result = await mae.toggle_enabled(_callback_update(query, user_id=42), _context())
+
+    assert result == ConversationHandler.END
+    assert await mr.is_enabled("xray") is False
+    assert query.answers[0][1] is True
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_save_pending_maintenance_item(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "device": "xray", "item_key": "common_failures", "content_type": "text",
+            "chat_id": 111, "message_id": 555, "operation_id": "pending-op",
+        },
+    })
+    update = _message_update(text="محتوای غیرمجاز")
+
+    result = await mae.receive_text_item(update, context)
+
+    assert result == ConversationHandler.END
+    assert await mr.get_items("xray", "common_failures") == []
+    assert "maint_admin_pending" not in context.user_data
+    assert "دسترسی ادمین" in update.message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_stale_clear_confirmation_does_not_delete_new_items(temp_equipment_db, monkeypatch):
+    await mr.add_item("xray", "common_failures", "text", "آیتم اول", None)
+    ask_query = FakeQuery("maint_admin_clear_ask:xray:common_failures")
+    await mae.ask_clear_confirm(_callback_update(ask_query), _context())
+    clear_callback = next(
+        data for data in _flatten(ask_query.edited_reply_markup)
+        if data.startswith("maint_admin_clear_do:")
+    )
+
+    await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
+    clear_query = FakeQuery(clear_callback)
+    result = await mae.do_clear(_callback_update(clear_query), _context())
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == [
+        ("text", "آیتم اول", None), ("text", "آیتم جدید", None),
+    ]
+    assert clear_query.answers[0][1] is True

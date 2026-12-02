@@ -172,6 +172,12 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        context.user_data.pop("equipment_edit", None)
+        await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
+        return ConversationHandler.END
+
     """متن جدید رو می‌گیره، پیش‌نمایشش می‌کنه، ولی *ذخیره نمی‌کنه* — فقط
     منتظر تایید صریح از دکمه‌ی confirm_edit می‌مونه. اگه ادمین (چه تو
     حالت AWAITING_NEW_TEXT چه بعد از دیدن یه پیش‌نمایش، تو
@@ -306,6 +312,12 @@ def _photo_confirmation_markup() -> InlineKeyboardMarkup:
 
 async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Preview a Telegram photo and wait for explicit admin confirmation."""
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        edit_state = context.user_data.pop("equipment_edit", None)
+        await _clear_photo_preview_keyboard(context, edit_state)
+        await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
+        return ConversationHandler.END
     edit_state = context.user_data.get("equipment_edit")
     if not edit_state or edit_state.get("edit_mode") != "photo":
         await update.message.reply_text("وضعیت ویرایش تصویر منقضی شده است؛ دوباره از منوی دستگاه شروع کنید.")
@@ -600,6 +612,11 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دکمه‌ی تایید — تغییر و ثبت Audit با یک operation_id پایدار و قابل replay."""
     query = update.callback_query
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        context.user_data.pop("equipment_edit", None)
+        await query.answer("دسترسی ادمین شما برای این ویرایش معتبر نیست.", show_alert=True)
+        return ConversationHandler.END
     edit_state = context.user_data.get("equipment_edit")
     if not edit_state or "pending_text" not in edit_state:
         await query.answer("این تاییدیه دیگه معتبر نیست — از روی ✏️ دوباره شروع کنید.", show_alert=True)

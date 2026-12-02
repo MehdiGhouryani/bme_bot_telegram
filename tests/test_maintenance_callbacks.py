@@ -162,6 +162,7 @@ async def test_view_open_alerts_when_nothing_populated(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_view_open_lists_only_populated_sub_items_in_catalog_order(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     await mr.add_item("xray", "calibration", "text", "a", None)
     await mr.add_item("xray", "common_failures", "text", "b", None)
     query = FakeQuery("maint_view_open:xray")
@@ -198,6 +199,7 @@ async def test_view_item_alerts_when_empty(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "text", "متن اول", None)
     await mr.add_item("xray", "common_failures", "photo", "کپشن", "file_abc")
     await mr.add_item("xray", "common_failures", "video", None, "file_xyz")
@@ -213,6 +215,7 @@ async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_view_item_sends_trailing_back_button(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "text", "متن", None)
     bot = FakeBot()
     query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
@@ -227,6 +230,7 @@ async def test_view_item_sends_trailing_back_button(temp_equipment_db):
 
 @pytest.mark.asyncio
 async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_partial_result(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "photo", None, "bad-file-id")
     await mr.add_item("xray", "common_failures", "video", "ویدیوی بعدی", "video-ok")
 
@@ -245,6 +249,7 @@ async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_part
 
 @pytest.mark.asyncio
 async def test_long_maintenance_caption_is_sent_as_follow_up_text(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     long_caption = "😀" * 600
     await mr.add_item("xray", "common_failures", "photo", long_caption, "photo-ok")
     bot = FakeBot()
@@ -259,6 +264,7 @@ async def test_long_maintenance_caption_is_sent_as_follow_up_text(temp_equipment
 
 @pytest.mark.asyncio
 async def test_unknown_maintenance_menu_edit_does_not_send_duplicate_menu(temp_equipment_db):
+    await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "text", "متن", None)
 
     class _UnknownEditQuery(FakeQuery):
@@ -272,3 +278,33 @@ async def test_unknown_maintenance_menu_edit_does_not_send_duplicate_menu(temp_e
 
     assert query.answers == [(None, False)]
     assert bot.sent_messages == []
+
+
+
+@pytest.mark.asyncio
+async def test_old_view_item_callback_cannot_reveal_content_after_disable(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "text", "محتوای تعمیرات", None)
+    await mr.set_enabled("xray", False)
+    bot = FakeBot()
+    query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert query.answers and query.answers[-1][1] is True
+    assert bot.sent_messages == []
+    assert bot.sent_photos == []
+    assert bot.sent_videos == []
+
+
+@pytest.mark.asyncio
+async def test_old_view_open_callback_is_rejected_after_disable(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "text", "متن", None)
+    await mr.set_enabled("xray", False)
+    query = FakeQuery("maint_view_open:xray")
+
+    await mc.route(_callback_update(query), _context(), query.data)
+
+    assert query.answers and query.answers[-1][1] is True
+    assert query.edited_text is None

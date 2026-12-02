@@ -32,6 +32,24 @@ from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog
 
 
+async def _ensure_item_revisions_table(conn) -> None:
+    """Create per-section content revisions for optimistic concurrency checks."""
+    await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_revisions
+                      (device_name TEXT NOT NULL,
+                       item_key TEXT NOT NULL,
+                       revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+                       PRIMARY KEY (device_name, item_key))""")
+
+
+async def _bump_item_revision(conn, device_name: str, item_key: str) -> None:
+    await conn.execute(
+        "INSERT INTO device_maintenance_revisions (device_name, item_key, revision) "
+        "VALUES (?, ?, 1) ON CONFLICT(device_name, item_key) DO UPDATE SET "
+        "revision = device_maintenance_revisions.revision + 1",
+        (device_name, item_key),
+    )
+
+
 async def setup_tables() -> None:
     """جدول‌های device_maintenance_status و device_maintenance_items را در
     صورت نبود می‌سازد (هم‌الگو با app_connection.setup_users_database؛ از
@@ -55,6 +73,7 @@ async def setup_tables() -> None:
             "CREATE INDEX IF NOT EXISTS idx_maintenance_items_lookup "
             "ON device_maintenance_items(device_name, item_key)"
         )
+        await _ensure_item_revisions_table(conn)
         await equipment_operation_ledger.ensure_operation_ledger(conn)
         await conn.commit()
 
@@ -188,6 +207,20 @@ async def get_items(device_name: str, item_key: str) -> list:
             return await cursor.fetchall()
 
 
+async def get_item_clear_snapshot(device_name: str, item_key: str) -> tuple[int, int]:
+    """Return (item_count, revision) from one SQLite statement snapshot."""
+    async with equipment_connection.get_connection() as conn:
+        await _ensure_item_revisions_table(conn)
+        async with conn.execute(
+            "SELECT COUNT(*), COALESCE((SELECT revision FROM device_maintenance_revisions "
+            "WHERE device_name = ? AND item_key = ?), 0) "
+            "FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
+            (device_name, item_key, device_name, item_key),
+        ) as cursor:
+            row = await cursor.fetchone()
+        return (int(row[0]), int(row[1])) if row else (0, 0)
+
+
 async def add_item(
     device_name: str, item_key: str, content_type: str, text_content: str | None, file_id: str | None,
     *, operation_id: str | None = None, admin_id: int | None = None,
@@ -204,6 +237,7 @@ async def add_item(
         # transaction can assign the same display_order to concurrent admins.
         await conn.execute("BEGIN IMMEDIATE")
         try:
+            await _ensure_item_revisions_table(conn)
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -239,6 +273,7 @@ async def add_item(
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (device_name, item_key, content_type, text_content, file_id, next_order),
             )
+            await _bump_item_revision(conn, device_name, item_key)
             await conn.commit()
             return True
         except Exception:
@@ -249,12 +284,25 @@ async def add_item(
 async def clear_item(
     device_name: str, item_key: str, *,
     operation_id: str | None = None, admin_id: int | None = None,
+    expected_revision: int | None = None,
 ) -> bool:
     """همه‌ی آیتم‌های یک زیربخش را یکجا پاک می‌کند (تصمیم شما: نسخه‌ی ساده،
     نه حذف تک‌تک)."""
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
+            await _ensure_item_revisions_table(conn)
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if expected_revision is not None and current_revision != expected_revision:
+                await conn.commit()
+                return False
+
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -276,6 +324,7 @@ async def clear_item(
                 "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
                 (device_name, item_key),
             )
+            await _bump_item_revision(conn, device_name, item_key)
             await conn.commit()
             return True
         except Exception:

@@ -55,6 +55,9 @@ async def with_maintenance_button(
 
 async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str) -> None:
     query = update.callback_query
+    if not await maintenance_repository.is_enabled(device):
+        await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
+        return
     populated_keys = await maintenance_repository.get_populated_item_keys(device)
     if not populated_keys:
         await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
@@ -174,6 +177,9 @@ async def _send_item(
 
 async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str, item_key: str) -> None:
     query = update.callback_query
+    if not await maintenance_repository.is_enabled(device):
+        await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
+        return
     items = await maintenance_repository.get_items(device, item_key)
     if not items:
         await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)

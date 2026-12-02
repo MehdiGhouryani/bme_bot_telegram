@@ -825,3 +825,44 @@ async def test_handle_edit_timeout_clears_state_and_notifies():
     assert "equipment_edit" not in context.user_data
     bot.send_message.assert_awaited_once()
     assert bot.send_message.await_args.kwargs["chat_id"] == 111
+
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_confirm_equipment_text_edit(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    query = FakeQuery("equipment_edit_confirm", chat_id=111, message_id=555)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "pending_text": "نباید ذخیره شود",
+        },
+    })
+    update = _make_callback_update(query)
+
+    result = await equipment_admin_edit.confirm_edit(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers and query.answers[0][1] is True
+    assert "equipment_edit" not in context.user_data
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
+
+
+@pytest.mark.asyncio
+async def test_revoked_admin_cannot_prepare_equipment_text_edit(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    bot = FakeBot()
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555,
+        },
+    })
+    update = _make_message_update("نباید پیش‌نمایش شود")
+
+    result = await equipment_admin_edit.receive_new_text(update, context)
+
+    assert result == ConversationHandler.END
+    assert "equipment_edit" not in context.user_data
+    assert not bot.rich_calls
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
