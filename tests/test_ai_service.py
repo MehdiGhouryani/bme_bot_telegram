@@ -65,6 +65,33 @@ async def test_ask_returns_text_from_litellm_response(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_ask_includes_only_valid_bounded_conversation_history(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    mock_completion = AsyncMock(return_value=_fake_litellm_response(content="پاسخ"))
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+
+    history = [
+        {"role": "user", "content": "سؤال قبلی"},
+        {"role": "assistant", "content": "پاسخ قبلی"},
+        {"role": "system", "content": "این نقش نباید پذیرفته شود"},
+        {"role": "tool", "content": "این نقش هم نباید پذیرفته شود"},
+        None,
+    ]
+    await ai_service.ask(
+        "سؤال فعلی",
+        "پرامپت سیستم",
+        conversation_history=history,
+    )
+
+    assert mock_completion.await_args.kwargs["messages"] == [
+        {"role": "system", "content": "پرامپت سیستم"},
+        {"role": "user", "content": "سؤال قبلی"},
+        {"role": "assistant", "content": "پاسخ قبلی"},
+        {"role": "user", "content": "سؤال فعلی"},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_ask_falls_back_when_primary_provider_fails(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
     monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
