@@ -51,10 +51,10 @@ def _validate_new_item(
         if file_id is not None:
             raise ValueError("text items must not have a file_id")
         return
-    if content_type not in {"photo", "video"}:
+    if not isinstance(content_type, str) or content_type not in {"photo", "video"}:
         raise ValueError(f"unsupported maintenance content_type: {content_type!r}")
-    if not isinstance(file_id, str) or not file_id.strip():
-        raise ValueError("media items require a non-empty Telegram file_id")
+    if not isinstance(file_id, str) or not file_id.strip() or len(file_id) > 4096:
+        raise ValueError("media items require a valid, non-empty Telegram file_id")
     if text_content is not None and not isinstance(text_content, str):
         raise ValueError("media caption must be a string or None")
 
