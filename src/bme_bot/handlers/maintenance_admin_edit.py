@@ -761,6 +761,45 @@ def _add_confirmation_markup(token: str) -> InlineKeyboardMarkup:
     ])
 
 
+async def _cancel_add_on_menu_button(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, *,
+    content_type: str, text_content: str | None,
+) -> bool:
+    """Treat reply-keyboard navigation as cancellation, never as maintenance content."""
+    if content_type != "text" or not isinstance(text_content, str):
+        return False
+    if text_content not in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
+        return False
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "add":
+        return False
+
+    await _clear_pending_preview_keyboard(context, pending)
+    context.user_data.pop("maint_admin_pending", None)
+    await update.message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
+    text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
+    try:
+        await context.bot.edit_message_text(
+            chat_id=pending["chat_id"], message_id=pending["message_id"],
+            text=text, reply_markup=markup,
+        )
+    except Exception as refresh_error:
+        logger.warning(
+            "maintenance menu refresh after add cancellation failed type=%s",
+            type(refresh_error).__name__,
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=pending["chat_id"], text=text, reply_markup=markup,
+            )
+        except Exception as notice_error:
+            logger.warning(
+                "maintenance menu fallback after add cancellation failed type=%s",
+                type(notice_error).__name__,
+            )
+    return True
+
+
 async def _preview_add_item(
     update: Update, context: ContextTypes.DEFAULT_TYPE, *,
     content_type: str, text_content: str | None, file_id: str | None,
@@ -769,30 +808,12 @@ async def _preview_add_item(
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    pending = context.user_data.get("maint_admin_pending")
-    if (
-        content_type == "text"
-        and isinstance(text_content, str)
-        and text_content in reply_keyboards.ALL_MENU_BUTTON_TEXTS
-        and isinstance(pending, dict)
-        and pending.get("kind") == "add"
+    if await _cancel_add_on_menu_button(
+        update, context, content_type=content_type, text_content=text_content,
     ):
-        await _clear_pending_preview_keyboard(context, pending)
-        context.user_data.pop("maint_admin_pending", None)
-        await update.message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
-        text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
-        try:
-            await context.bot.edit_message_text(
-                chat_id=pending["chat_id"], message_id=pending["message_id"],
-                text=text, reply_markup=markup,
-            )
-        except Exception as refresh_error:
-            logger.warning(
-                "maintenance menu refresh after add cancellation failed type=%s",
-                type(refresh_error).__name__,
-            )
         return MENU
 
+    pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") != "add":
         await update.message.reply_text(
             "درخواست افزودن منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید."
@@ -1052,11 +1073,21 @@ async def remind_text_needed(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def remind_photo_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await _cancel_add_on_menu_button(
+        update, context, content_type="text", text_content=update.message.text,
+    ):
+        return MENU
     await update.message.reply_text("لطفاً یه عکس بفرستید، یا /cancel بزنید.")
+    return AWAITING_PHOTO
 
 
 async def remind_video_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await _cancel_add_on_menu_button(
+        update, context, content_type="text", text_content=update.message.text,
+    ):
+        return MENU
     await update.message.reply_text("لطفاً یه ویدیو بفرستید، یا /cancel بزنید.")
+    return AWAITING_VIDEO
 
 
 async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
