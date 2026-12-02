@@ -63,6 +63,21 @@ async def test_setup_database_creates_isolated_context_schema(tmp_path, monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("conflicting_setting", ["USERS_DB_PATH", "EQUIPMENT_DB_PATH"])
+async def test_context_database_must_not_alias_core_databases(
+    tmp_path, monkeypatch, conflicting_setting,
+):
+    core_path = tmp_path / "core.db"
+    monkeypatch.setattr(config, conflicting_setting, str(core_path))
+    monkeypatch.setattr(config, "AI_CONTEXT_DB_PATH", str(core_path))
+
+    with pytest.raises(ValueError, match="must be separate"):
+        await conversations.setup_database()
+
+    assert not core_path.exists()
+
+
+@pytest.mark.asyncio
 async def test_save_and_read_exchange_in_chronological_order(conversation_db):
     await conversations.save_exchange(11, -100, "سؤال اول", "پاسخ اول", now=1000)
     await conversations.save_exchange(11, -100, "سؤال دوم", "پاسخ دوم", now=1001)
