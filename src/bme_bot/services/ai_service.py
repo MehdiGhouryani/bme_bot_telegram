@@ -102,6 +102,7 @@ async def ask(
     system_prompt: str,
     *,
     max_tokens: int | None = None,
+    usage_label: str = "general",
 ) -> tuple[str, str]:
     """Return (response text, successful model); try configured providers in order."""
     models = _configured_models()
@@ -150,9 +151,10 @@ async def ask(
             total_tokens = _usage_count(usage, "total_tokens")
             finish_reason = getattr(choice, "finish_reason", None)
             logger.info(
-                "AI response model=%s input_chars=%d output_chars=%d "
+                "AI response feature=%s model=%s input_chars=%d output_chars=%d "
                 "prompt_tokens=%s completion_tokens=%s total_tokens=%s "
                 "max_output_tokens=%d finish_reason=%s",
+                usage_label,
                 successful_model,
                 len(system_prompt) + len(user_question),
                 len(response_text) if isinstance(response_text, str) else 0,
