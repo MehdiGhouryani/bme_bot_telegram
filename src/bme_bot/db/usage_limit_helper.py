@@ -77,11 +77,34 @@ async def reserve_usage(
             """CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup
                ON usage_reservations(feature_name, user_id, usage_date, status)"""
         )
-        await conn.execute(
-            """UPDATE usage_reservations SET status = 'expired'
+        async with conn.execute(
+            """SELECT reservation_id, table_name, user_id, usage_date, amount
+               FROM usage_reservations
                WHERE status = 'reserved' AND reserved_at <= ?""",
             (current_time - _RESERVATION_TTL_SECONDS,),
-        )
+        ) as cursor:
+            stale_reservations = await cursor.fetchall()
+
+        # Conservative crash recovery: a provider call may already have been
+        # sent before the process died. Charge stale reservations for today
+        # rather than allowing a restart to reclaim that quota.
+        for stale_id, stale_table, stale_user, stale_date, stale_amount in stale_reservations:
+            _validate_reservable_table(stale_table)
+            if stale_date == today:
+                await conn.execute(
+                    f"""UPDATE {stale_table}
+                        SET request_count = CASE
+                            WHEN last_request_date = ? THEN request_count + ?
+                            ELSE ? END,
+                            last_request_date = ?
+                        WHERE user_id = ?""",
+                    (today, stale_amount, stale_amount, today, stale_user),
+                )
+            await conn.execute(
+                "UPDATE usage_reservations SET status = 'expired' "
+                "WHERE reservation_id = ? AND status = 'reserved'",
+                (stale_id,),
+            )
         await conn.execute(
             """DELETE FROM usage_reservations
                WHERE reserved_at < ? AND status != 'reserved'""",
