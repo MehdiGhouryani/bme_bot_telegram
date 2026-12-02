@@ -228,6 +228,41 @@ async def test_reset_ai_command_clears_only_current_user_and_chat(monkeypatch):
     assert any("سابقه گفتگوی هوش مصنوعی" in text for _, text in sent_messages)
 
 
+@pytest.mark.asyncio
+async def test_context_storage_failure_does_not_block_ai_answer(monkeypatch):
+    from bme_bot.db import feature_usage_repository
+
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    monkeypatch.setattr(config, "AI_STREAMING_ENABLED", False)
+    monkeypatch.setattr(ai_assistant, "is_admin", lambda _user_id: False)
+    monkeypatch.setattr(
+        ai_usage_repository, "reserve_ai_usage",
+        AsyncMock(return_value=(True, "OK", "reservation-1")),
+    )
+    complete_mock = AsyncMock()
+    release_mock = AsyncMock()
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", complete_mock)
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", release_mock)
+    monkeypatch.setattr(feature_usage_repository, "log_usage", AsyncMock())
+    monkeypatch.setattr(ai_assistant, "_send_reply_chunks", AsyncMock())
+
+    get_history = AsyncMock(side_effect=RuntimeError("temporary database failure"))
+    save_history = AsyncMock(side_effect=RuntimeError("temporary database failure"))
+    monkeypatch.setattr(ai_conversation_repository, "get_recent_messages", get_history)
+    monkeypatch.setattr(ai_conversation_repository, "save_exchange", save_history)
+    ask_mock = AsyncMock(return_value=("پاسخ مستقل", "groq/model"))
+    monkeypatch.setattr(ai_service, "ask", ask_mock)
+
+    update, context, sent_messages = _fake_update_and_context()
+    await ai_assistant.ask_command(update, context)
+
+    assert ask_mock.await_args.kwargs["conversation_history"] == []
+    complete_mock.assert_awaited_once_with("reservation-1")
+    release_mock.assert_not_awaited()
+    save_history.assert_awaited_once_with(4242, 555, "یک سوال آزمایشی", "پاسخ مستقل")
+    assert not any("سرویس در دسترس نیست" in text for _, text in sent_messages)
+
+
 # --- معافیت کامل ادمین (همون مدار محدود این فایل، فقط برای /ask) ---
 
 @pytest.mark.asyncio
