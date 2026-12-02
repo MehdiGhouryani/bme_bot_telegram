@@ -174,6 +174,18 @@ async def _notify_delivery_problem(
         )
 
 
+def _equipment_photo_upload_filename(photo) -> str | None:
+    """Provide a filename so PTB can infer the MIME type of stored image bytes."""
+    if not isinstance(photo, (bytes, bytearray, memoryview)):
+        return None
+    image = bytes(photo[:12])
+    if image.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "equipment-photo.png"
+    if image.startswith(b"\\xff\\xd8\\xff"):
+        return "equipment-photo.jpg"
+    return None
+
+
 async def _send_definition_photo(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
@@ -191,6 +203,7 @@ async def _send_definition_photo(
             lambda: context.bot.send_photo(
                 chat_id=chat_id,
                 photo=device_photo,
+                filename=_equipment_photo_upload_filename(device_photo),
                 reply_markup=reply_markup,
             ),
             label=f"send_photo_without_caption:{device}",
@@ -209,6 +222,7 @@ async def _send_definition_photo(
             chat_id=chat_id,
             caption=prepared.legacy,
             photo=device_photo,
+            filename=_equipment_photo_upload_filename(device_photo),
             parse_mode=ParseMode.MARKDOWN,
             reply_markup=reply_markup,
         ),

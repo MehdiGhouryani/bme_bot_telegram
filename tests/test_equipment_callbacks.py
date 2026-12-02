@@ -94,6 +94,7 @@ class FakeBot:
     def __init__(self, photo_should_fail=False, supports_rich=False):
         self.photo_should_fail = photo_should_fail
         self.sent_photos = []
+        self.sent_photo_filenames = []
         self.sent_messages = []
         self.rich_calls = []
         # پیش‌فرض False: بدون این متد (مثل قبل)، edit_rich_message خودش
@@ -108,10 +109,11 @@ class FakeBot:
 
             self.do_api_request = AsyncMock(side_effect=_do_api_request)
 
-    async def send_photo(self, chat_id, photo, caption=None, parse_mode=None, reply_markup=None):
+    async def send_photo(self, chat_id, photo, caption=None, parse_mode=None, reply_markup=None, filename=None):
         if self.photo_should_fail:
             raise BadRequest("simulated invalid Telegram file_id")
         self.sent_photos.append((chat_id, photo, caption, reply_markup))
+        self.sent_photo_filenames.append(filename)
 
     async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
         self.sent_messages.append((chat_id, text))
@@ -255,8 +257,16 @@ def test_non_admin_definition_keyboard_does_not_expose_edit_controls(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_definition_image_blob_is_sent_to_telegram_without_conversion(temp_equipment_db):
-    image = b"\\xff\\xd8\\xffpersisted-jpeg"
+@pytest.mark.parametrize(
+    ("image", "expected_filename"),
+    [
+        (b"\\xff\\xd8\\xffpersisted-jpeg", "equipment-photo.jpg"),
+        (b"\\x89PNG\\r\\n\\x1a\\npersisted-png", "equipment-photo.png"),
+    ],
+)
+async def test_definition_image_blob_is_sent_with_mime_filename(
+    temp_equipment_db, image, expected_filename,
+):
     conn = sqlite3.connect(temp_equipment_db)
     conn.execute("UPDATE information SET photo = ? WHERE name = 'xray'", (image,))
     conn.commit()
@@ -272,6 +282,7 @@ async def test_definition_image_blob_is_sent_to_telegram_without_conversion(temp
     assert bot.sent_photos
     assert bot.sent_photos[0][1] == image
     assert bot.sent_photos[0][2] == "تعریف اشعه ایکس"
+    assert bot.sent_photo_filenames == [expected_filename]
     assert query.deleted is True
 
 
