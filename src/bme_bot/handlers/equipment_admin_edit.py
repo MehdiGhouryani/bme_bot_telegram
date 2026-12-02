@@ -21,6 +21,7 @@
 # دیرتر ثبت شود، callback_handler زودتر آن را (نادرست) به‌عنوان یک کلیک روی
 # دستگاه/اکشن جزئیات پردازش می‌کند و دکمه‌ی ✏️ عملاً کار نمی‌کند.
 
+import asyncio
 import logging
 import uuid
 
@@ -45,6 +46,7 @@ from ..utils.entities_to_markdown import FLAVOR_LEGACY, FLAVOR_RICH, entities_to
 from ..utils.rich_message import edit_rich_message
 from ..utils.text_chunking import utf16_len
 from ..utils.equipment_content import prepare_equipment_text
+from ..utils.equipment_media import equipment_photo_filename, normalize_equipment_photo
 from ..utils.telegram_delivery import DeliveryStatus, call_telegram_once
 from . import equipment_callbacks
 
@@ -367,11 +369,26 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("فرمت تصویر پشتیبانی نمی‌شود؛ لطفاً تصویر JPEG یا PNG ارسال کنید.")
         return retry_state
 
+    try:
+        # The exact normalized bytes shown here are the bytes later stored in SQLite.
+        photo_data = await asyncio.to_thread(normalize_equipment_photo, photo_data)
+    except ValueError as image_error:
+        logger.info(
+            "equipment photo rejected device=%s reason=%s",
+            edit_state["device"], str(image_error),
+        )
+        await update.message.reply_text(
+            "تصویر معتبر یا ایمن نیست، یا از محدودیت ابعاد/حجم عبور کرده است. "
+            "لطفاً یک تصویر JPEG یا PNG استاندارد ارسال کنید."
+        )
+        return retry_state
+
     device = edit_state["device"]
     preview_result = await call_telegram_once(
         lambda: context.bot.send_photo(
             chat_id=update.effective_chat.id,
-            photo=photo_file_id,
+            photo=photo_data,
+            filename=equipment_photo_filename(photo_data),
             caption=f"پیش‌نمایش تصویر معرفی «{device}» — متن فعلی تغییر نمی‌کند.",
             reply_markup=_photo_confirmation_markup(),
         ),

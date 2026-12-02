@@ -34,6 +34,7 @@ from telegram.ext import ContextTypes
 
 from .. import config
 from . import admin as admin_utils
+from .equipment_media import inspect_equipment_media
 
 logger = logging.getLogger(__name__)
 
@@ -211,9 +212,74 @@ async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> Non
             logger.exception("failed to notify admins about equipment database backup failure")
         return
 
-    size = os.path.getsize(path)
+    archive_bytes = os.path.getsize(path)
+    source_bytes = os.path.getsize(config.EQUIPMENT_DB_PATH)
+    compression_ratio = (archive_bytes / source_bytes) if source_bytes else 0.0
+
+    media_report = None
+    try:
+        media_report = await asyncio.to_thread(
+            inspect_equipment_media, config.EQUIPMENT_DB_PATH, top_n=0,
+        )
+    except Exception as stats_error:
+        # Backup success must not be turned into a failure by an optional
+        # inventory query (e.g. during a controlled schema transition).
+        logger.warning(
+            "equipment media inventory unavailable after backup error_type=%s",
+            type(stats_error).__name__,
+        )
+
+    media = media_report["media"] if media_report else {}
+    database = media_report["database"] if media_report else {}
     logger.info(
-        "weekly medical_device.db backup created locally: %s (%s)",
+        "weekly medical_device.db backup created locally: %s "
+        "database_file_bytes=%d archive_bytes=%d compression_ratio=%.3f "
+        "photo_blob_count=%s photo_blob_bytes=%s legacy_photo_refs=%s "
+        "freelist_bytes=%s",
         os.path.basename(path),
-        _format_size(size),
+        source_bytes,
+        archive_bytes,
+        compression_ratio,
+        media.get("blob_count"),
+        media.get("blob_bytes"),
+        media.get("legacy_reference_count"),
+        database.get("freelist_bytes"),
     )
+
+    warnings_to_send = []
+    if media_report:
+        photo_bytes = int(media.get("blob_bytes", 0))
+        freelist_bytes = int(database.get("freelist_bytes", 0))
+        if config.EQUIPMENT_MEDIA_WARN_BYTES and photo_bytes >= config.EQUIPMENT_MEDIA_WARN_BYTES:
+            warnings_to_send.append(
+                f"حجم عکس‌های تجهیزات: {_format_size(photo_bytes)} "
+                f"(آستانه {_format_size(config.EQUIPMENT_MEDIA_WARN_BYTES)})"
+            )
+        if (
+            config.EQUIPMENT_DB_FREELIST_WARN_BYTES
+            and freelist_bytes >= config.EQUIPMENT_DB_FREELIST_WARN_BYTES
+        ):
+            warnings_to_send.append(
+                f"فضای آزاد داخلی SQLite: {_format_size(freelist_bytes)} "
+                f"(آستانه {_format_size(config.EQUIPMENT_DB_FREELIST_WARN_BYTES)})"
+            )
+    if config.EQUIPMENT_BACKUP_WARN_BYTES and archive_bytes >= config.EQUIPMENT_BACKUP_WARN_BYTES:
+        warnings_to_send.append(
+            f"حجم بکاپ فشرده: {_format_size(archive_bytes)} "
+            f"(آستانه {_format_size(config.EQUIPMENT_BACKUP_WARN_BYTES)})"
+        )
+
+    if warnings_to_send:
+        notice = (
+            "⚠️ پایش رسانه و بکاپ تجهیزات از آستانه عبور کرد. "
+            "بکاپ محلی ساخته شده و تغییری در دیتابیس زنده انجام نشده است.\n\n"
+            + "\n".join(f"• {item}" for item in warnings_to_send)
+            + f"\nنسبت حجم بکاپ به فایل دیتابیس: {compression_ratio:.1%}"
+        )
+        try:
+            await admin_utils.notify_admins(context, notice)
+        except Exception as notify_error:
+            logger.warning(
+                "equipment backup threshold notification failed error_type=%s",
+                type(notify_error).__name__,
+            )

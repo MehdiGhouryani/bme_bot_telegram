@@ -251,3 +251,15 @@ EQUIPMENT_BACKUP_HOUR = int(
     os.getenv("EQUIPMENT_BACKUP_HOUR", str((BACKUP_HOUR + 1) % 24))
 ) % 24
 
+
+
+# آستانه‌های هشدار مدیریت رسانه/بکاپ تجهیزات؛ مقدار صفر هشدار همان آستانه را غیرفعال می‌کند.
+EQUIPMENT_MEDIA_WARN_BYTES = max(
+    0, int(os.getenv("EQUIPMENT_MEDIA_WARN_BYTES", str(50 * 1024 * 1024)))
+)
+EQUIPMENT_BACKUP_WARN_BYTES = max(
+    0, int(os.getenv("EQUIPMENT_BACKUP_WARN_BYTES", str(50 * 1024 * 1024)))
+)
+EQUIPMENT_DB_FREELIST_WARN_BYTES = max(
+    0, int(os.getenv("EQUIPMENT_DB_FREELIST_WARN_BYTES", str(25 * 1024 * 1024)))
+)

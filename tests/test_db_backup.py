@@ -306,3 +306,32 @@ async def test_weekly_equipment_backup_disabled_does_nothing(tmp_path, monkeypat
 
     notify.assert_not_awaited()
     ctx.bot.send_document.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_weekly_equipment_backup_reports_media_and_size_thresholds(tmp_path, monkeypatch):
+    src = tmp_path / "medical_device.db"
+    conn = sqlite3.connect(src)
+    conn.execute("CREATE TABLE information (name TEXT, photo BLOB)")
+    conn.execute("INSERT INTO information VALUES (?, ?)", ("xray", b"\xff\xd8\xff" + b"x" * 128))
+    conn.commit()
+    conn.close()
+    dest = tmp_path / "equipment-backups"
+
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(src))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_DIR", str(dest))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_KEEP", 3)
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_ENABLED", True)
+    monkeypatch.setattr(config, "EQUIPMENT_MEDIA_WARN_BYTES", 1)
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_WARN_BYTES", 1)
+    monkeypatch.setattr(config, "EQUIPMENT_DB_FREELIST_WARN_BYTES", 0)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    await db_backup.run_weekly_equipment_backup(_context())
+
+    notify.assert_awaited_once()
+    message = notify.await_args.args[1]
+    assert "حجم عکس‌های تجهیزات" in message
+    assert "حجم بکاپ فشرده" in message
+

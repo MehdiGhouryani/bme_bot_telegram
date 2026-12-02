@@ -299,7 +299,8 @@ async def test_start_photo_edit_prompts_admin_and_keeps_text_state(temp_equipmen
 
 
 @pytest.mark.asyncio
-async def test_receive_new_photo_previews_largest_size_without_saving(temp_equipment_db):
+async def test_receive_new_photo_previews_largest_size_without_saving(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(equipment_admin_edit, "normalize_equipment_photo", lambda data: data)
     bot = FakeBot()
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {
@@ -320,7 +321,7 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
     result = await equipment_admin_edit.receive_new_photo(update, context)
 
     assert result == equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION
-    assert bot.sent_photos[0][1] == "LARGE_ID"
+    assert bot.sent_photos[0][1] == b"\xff\xd8\xfftest-image"
     assert context.user_data["equipment_edit"]["pending_photo_data"] == b"\xff\xd8\xfftest-image"
     assert bot.requested_files == ["LARGE_ID"]
     assert await equipment_repository.get_definition_with_photo("xray") == ("تعریف اشعه ایکس", "PHOTO123")
@@ -328,6 +329,7 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
 
 @pytest.mark.asyncio
 async def test_failed_replacement_preview_keeps_previous_preview_confirmable(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(equipment_admin_edit, "normalize_equipment_photo", lambda data: data)
     old_photo = b"\xff\xd8\xffold-image"
     bot = FakeBot()
     context = _make_context(bot=bot, user_data={
