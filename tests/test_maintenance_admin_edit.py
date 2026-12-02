@@ -566,23 +566,29 @@ async def test_receive_text_item_without_pending_state_shows_internal_error(temp
 
 
 @pytest.mark.asyncio
-async def test_receive_text_item_still_succeeds_if_menu_refresh_fails(temp_equipment_db):
+async def test_confirm_add_succeeds_if_menu_refresh_fails(temp_equipment_db):
     class FailingBot(FakeBot):
         async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
             raise RuntimeError("simulated: message too old")
 
     context = _context(bot=FailingBot(), user_data={
-        "maint_admin_pending": {"device": "xray", "item_key": "common_failures", "content_type": "text",
-                                 "chat_id": 111, "message_id": 555},
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
+                                "content_type": "text", "chat_id": 111, "message_id": 555},
     })
     update = _message_update(text="متن جدید")
+    update.message.reply_text.return_value = SimpleNamespace(message_id=783)
 
     result = await mae.receive_text_item(update, context)
+    assert result == mae.AWAITING_ADD_CONFIRM
+    confirm_callback = _flatten(update.message.reply_text.await_args.kwargs["reply_markup"])[0]
+    query = FakeQuery(confirm_callback, chat_id=111, message_id=783)
+
+    result = await mae.confirm_add_item(_callback_update(query), context)
 
     assert result == mae.MENU
     items = await mr.get_items("xray", "common_failures")
-    assert items  # ذخیره‌سازی موفق بود، فقط رفرش صفحه شکست خورد
-    assert context.bot.sent_messages  # fallback به ارسال پیام تازه
+    assert items == [("text", "متن جدید", None)]
+    assert context.bot.sent_messages  # fallback to a fresh menu message
 
 
 # --- ask_clear_confirm / do_clear / cancel_clear ---
