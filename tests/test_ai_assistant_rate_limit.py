@@ -74,8 +74,8 @@ async def test_ask_command_is_rejected_when_daily_limit_reached(monkeypatch):
     update, context, sent_messages = _fake_update_and_context()
 
     monkeypatch.setattr(
-        ai_usage_repository, "check_ai_limit",
-        AsyncMock(return_value=(False, "شما از تمام 10 درخواست روزانه خود استفاده کرده‌اید.")),
+        ai_usage_repository, "reserve_ai_usage",
+        AsyncMock(return_value=(False, "شما از تمام 10 درخواست روزانه خود استفاده کرده‌اید.", None)),
     )
     ask_mock = AsyncMock(side_effect=AssertionError("ai_service.ask نباید صدا زده شود"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
@@ -93,17 +93,19 @@ async def test_ask_command_records_attempt_but_not_success_on_ai_failure(monkeyp
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     update, context, _ = _fake_update_and_context()
 
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
-    record_attempt_mock = AsyncMock()
-    increment_mock = AsyncMock()
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", record_attempt_mock)
-    monkeypatch.setattr(ai_usage_repository, "increment_ai_usage", increment_mock)
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    reserve_mock = ai_usage_repository.reserve_ai_usage
+    complete_mock = AsyncMock()
+    release_mock = AsyncMock()
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", complete_mock)
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", release_mock)
     monkeypatch.setattr(ai_service, "ask", AsyncMock(side_effect=ai_service.AIResponseEmpty()))
 
     await ai_assistant.ask_command(update, context)
 
-    record_attempt_mock.assert_called_once_with(4242)
-    increment_mock.assert_not_called()
+    reserve_mock.assert_awaited_once_with(4242)
+    complete_mock.assert_not_called()
+    release_mock.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -112,14 +114,16 @@ async def test_ask_command_increments_usage_only_after_successful_response(monke
     update, context, _ = _fake_update_and_context()
 
     monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", AsyncMock())
-    increment_mock = AsyncMock()
-    monkeypatch.setattr(ai_usage_repository, "increment_ai_usage", increment_mock)
+    complete_mock = AsyncMock()
+    release_mock = AsyncMock()
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", complete_mock)
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", release_mock)
     monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("پاسخ موفق آزمایشی", "gemini/gemini-2.5-flash")))
 
     await ai_assistant.ask_command(update, context)
 
-    increment_mock.assert_called_once_with(4242)
+    complete_mock.assert_awaited_once_with("reservation-1")
+    release_mock.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -130,8 +134,8 @@ async def test_ask_command_logs_feature_usage_only_on_success(monkeypatch):
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", AsyncMock())
-    monkeypatch.setattr(ai_usage_repository, "increment_ai_usage", AsyncMock())
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", AsyncMock())
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", AsyncMock())
     log_usage_mock = AsyncMock()
     monkeypatch.setattr(feature_usage_repository, "log_usage", log_usage_mock)
 
@@ -139,6 +143,7 @@ async def test_ask_command_logs_feature_usage_only_on_success(monkeypatch):
     update, context, _ = _fake_update_and_context()
     monkeypatch.setattr(ai_service, "ask", AsyncMock(side_effect=ai_service.AIResponseEmpty()))
     await ai_assistant.ask_command(update, context)
+    ai_usage_repository.release_ai_reservation.assert_awaited_once_with("reservation-1")
     log_usage_mock.assert_not_called()
 
     # حالت موفق: باید ثبت شود، این‌بار همراه با detail=مدلی که پاسخ داد
@@ -146,6 +151,7 @@ async def test_ask_command_logs_feature_usage_only_on_success(monkeypatch):
     monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("پاسخ موفق", "groq/some-model")))
     await ai_assistant.ask_command(update, context)
     log_usage_mock.assert_awaited_once_with(4242, "ai", detail="groq/some-model")
+    ai_usage_repository.complete_ai_reservation.assert_awaited_once_with("reservation-1")
 
 
 @pytest.mark.asyncio
@@ -156,7 +162,8 @@ async def test_ask_command_alerts_admins_when_ai_service_unavailable(monkeypatch
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(ai_usage_repository, "check_ai_limit", AsyncMock(return_value=(True, "OK")))
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", AsyncMock())
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
+    monkeypatch.setattr(ai_usage_repository, "release_ai_reservation", AsyncMock())
     report_issue_mock = AsyncMock()
     monkeypatch.setattr(error_reporting, "report_service_issue", report_issue_mock)
     monkeypatch.setattr(ai_service, "ask", AsyncMock(side_effect=ai_service.AIServiceUnavailable()))
@@ -178,8 +185,8 @@ async def test_admin_skips_limit_check_entirely(monkeypatch):
     # ai_assistant.py با `from ..utils.admin import is_admin` وارد شده - باید
     # همین نام bind‌شده تو خودِ ماژول patch بشه، نه admin_utils.is_admin.
     monkeypatch.setattr(ai_assistant, "is_admin", lambda user_id: True)
-    check_mock = AsyncMock(side_effect=AssertionError("ادمین نباید اصلاً چک بشه"))
-    monkeypatch.setattr(ai_usage_repository, "check_ai_limit", check_mock)
+    check_mock = AsyncMock(side_effect=AssertionError("ادمین نباید رزرو بگیرد"))
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", check_mock)
     monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("پاسخ", "gemini/gemini-2.5-flash")))
 
     update, context, _ = _fake_update_and_context()
@@ -192,14 +199,14 @@ async def test_admin_skips_limit_check_entirely(monkeypatch):
 async def test_admin_does_not_consume_usage_quota(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(ai_assistant, "is_admin", lambda user_id: True)
-    record_attempt_mock = AsyncMock()
-    increment_mock = AsyncMock()
-    monkeypatch.setattr(ai_usage_repository, "record_attempt", record_attempt_mock)
-    monkeypatch.setattr(ai_usage_repository, "increment_ai_usage", increment_mock)
+    reserve_mock = AsyncMock(side_effect=AssertionError("ادمین نباید سهمیه رزرو کند"))
+    complete_mock = AsyncMock()
+    monkeypatch.setattr(ai_usage_repository, "reserve_ai_usage", reserve_mock)
+    monkeypatch.setattr(ai_usage_repository, "complete_ai_reservation", complete_mock)
     monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("پاسخ", "gemini/gemini-2.5-flash")))
 
     update, context, _ = _fake_update_and_context()
     await ai_assistant.ask_command(update, context)
 
-    record_attempt_mock.assert_not_called()
-    increment_mock.assert_not_called()
+    reserve_mock.assert_not_called()
+    complete_mock.assert_not_called()
