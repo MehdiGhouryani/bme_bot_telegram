@@ -60,23 +60,6 @@ async def reserve_usage(
 
     async with app_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
-        await conn.execute(
-            """CREATE TABLE IF NOT EXISTS usage_reservations (
-                reservation_id TEXT PRIMARY KEY,
-                feature_name TEXT NOT NULL,
-                table_name TEXT NOT NULL,
-                user_id INTEGER NOT NULL,
-                usage_date TEXT NOT NULL,
-                amount INTEGER NOT NULL CHECK (amount > 0),
-                reserved_at INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'reserved'
-                    CHECK (status IN ('reserved', 'committed', 'released', 'expired'))
-            )"""
-        )
-        await conn.execute(
-            """CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup
-               ON usage_reservations(feature_name, user_id, usage_date, status)"""
-        )
         async with conn.execute(
             """SELECT reservation_id, table_name, user_id, usage_date, amount
                FROM usage_reservations
