@@ -1014,3 +1014,16 @@ def test_docx_rejects_xml_dtd_and_entity_declarations():
 
     with pytest.raises(quiz.DocumentExtractionFailed, match="DTD/entity"):
         quiz._validate_docx_archive(buf.getvalue())
+
+@pytest.mark.asyncio
+async def test_telegram_file_size_checked_before_quiz_document_download():
+    update, message = _make_document_update(filename="notes.docx", file_size=0)
+    context = _make_document_context(user_data={"awaiting_quiz_text": True})
+    telegram_file = context.bot.get_file.return_value
+    telegram_file.file_size = quiz._MAX_DOWNLOAD_BYTES + 1
+
+    await quiz.handle_quiz_document_message(update, context)
+
+    context.bot.get_file.assert_awaited_once_with("file123")
+    telegram_file.download_as_bytearray.assert_not_awaited()
+    message.reply_text.assert_awaited_once_with(quiz._FILE_TOO_LARGE_MESSAGE)
