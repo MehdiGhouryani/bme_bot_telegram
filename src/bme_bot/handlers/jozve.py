@@ -145,8 +145,13 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         if not can_process:
             await message.reply_text(f"⚠️ {limit_message}")
             return
-    processing_message = await message.reply_text(_PROCESSING_MESSAGE)
-    await send_typing(context.bot, update.effective_chat.id)
+    try:
+        processing_message = await message.reply_text(_PROCESSING_MESSAGE)
+        await send_typing(context.bot, update.effective_chat.id)
+    except Exception:
+        if reservation_id:
+            await jozve_usage_repository.release_jozve_reservation(reservation_id)
+        raise
 
     try:
         stt_result = await stt_service.transcribe(audio_bytes, filename=filename)
