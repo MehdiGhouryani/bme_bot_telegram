@@ -326,12 +326,12 @@ async def test_concurrent_first_writes_do_not_create_duplicate_device_rows(tmp_p
 
 @pytest.mark.asyncio
 async def test_update_definition_photo_preserves_text_and_other_fields(temp_equipment_db):
-    applied = await equipment_repository.update_definition_photo("xray", "NEW_PHOTO_FILE_ID")
+    applied = await equipment_repository.update_definition_photo("xray", b"\xff\xd8\xffnew-photo")
 
     assert applied is True
     assert await equipment_repository.get_action_text("xray", "definition") == "تعریف اشعه ایکس"
     assert await equipment_repository.get_action_text("xray", "structure") == "ساختار دستگاه"
-    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == "NEW_PHOTO_FILE_ID"
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xffnew-photo"
 
 
 @pytest.mark.asyncio
@@ -345,26 +345,26 @@ async def test_update_definition_photo_creates_missing_device_row(tmp_path, monk
     conn.close()
     monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
 
-    assert await equipment_repository.update_definition_photo("new_device", "PHOTO_FILE_ID") is True
-    assert await equipment_repository.get_definition_with_photo("new_device") == (None, "PHOTO_FILE_ID")
+    assert await equipment_repository.update_definition_photo("new_device", b"\xff\xd8\xffphoto") is True
+    assert await equipment_repository.get_definition_with_photo("new_device") == (None, b"\xff\xd8\xffphoto")
 
 
 @pytest.mark.asyncio
 async def test_update_definition_photo_is_idempotent_with_audit_operation_id(temp_equipment_db):
     first = await equipment_repository.update_definition_photo(
-        "xray", "PHOTO_FILE_ID", operation_id="photo-op-1", admin_id=42,
+        "xray", b"\xff\xd8\xffphoto", operation_id="photo-op-1", admin_id=42,
     )
     second = await equipment_repository.update_definition_photo(
-        "xray", "PHOTO_FILE_ID", operation_id="photo-op-1", admin_id=42,
+        "xray", b"\xff\xd8\xffphoto", operation_id="photo-op-1", admin_id=42,
     )
 
     assert first is True
     assert second is False
-    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == "PHOTO_FILE_ID"
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\xff\xd8\xffphoto"
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("invalid", ["", "   ", "x" * 4097, None])
+@pytest.mark.parametrize("invalid", ["", "   ", "x" * 4097, None, "not-an-image", b"", b"not-an-image"])
 async def test_update_definition_photo_rejects_invalid_file_id(temp_equipment_db, invalid):
     with pytest.raises(ValueError):
         await equipment_repository.update_definition_photo("xray", invalid)

@@ -334,6 +334,31 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
         return AWAITING_NEW_PHOTO
 
+    # Download and validate the actual image before showing a saveable preview.
+    # Storing bytes in SQLite keeps the image independent from this bot's token.
+    try:
+        telegram_file = await context.bot.get_file(photo_file_id)
+        photo_data = bytes(await telegram_file.download_as_bytearray())
+    except Exception as download_error:
+        logger.warning(
+            "equipment photo download failed device=%s error_type=%s",
+            edit_state["device"], type(download_error).__name__,
+        )
+        await update.message.reply_text(
+            "دریافت فایل تصویر از تلگرام موفق نبود. لطفاً دوباره ارسال کنید."
+        )
+        return AWAITING_NEW_PHOTO
+
+    if not photo_data or len(photo_data) > _MAX_TELEGRAM_PHOTO_BYTES:
+        await update.message.reply_text("فایل تصویر خالی یا بزرگ‌تر از ۱۰ مگابایت است.")
+        return AWAITING_NEW_PHOTO
+    if not (
+        photo_data.startswith(b"\xff\xd8\xff")
+        or photo_data.startswith(b"\x89PNG\r\n\x1a\n")
+    ):
+        await update.message.reply_text("فرمت تصویر پشتیبانی نمی‌شود؛ لطفاً تصویر JPEG یا PNG ارسال کنید.")
+        return AWAITING_NEW_PHOTO
+
     device = edit_state["device"]
     preview_result = await call_telegram_once(
         lambda: context.bot.send_photo(
@@ -371,7 +396,7 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             )
 
     edit_state["preview_message_id"] = new_preview_id
-    edit_state["pending_photo_file_id"] = photo_file_id
+    edit_state["pending_photo_data"] = photo_data
     update_id = getattr(update, "update_id", None)
     if update_id is not None:
         edit_state["operation_id"] = uuid.uuid5(
@@ -383,9 +408,29 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     return AWAITING_PHOTO_CONFIRMATION
 
 
+async def _clear_photo_preview_keyboard(context: ContextTypes.DEFAULT_TYPE, edit_state: dict | None) -> None:
+    """Disable obsolete confirm controls when a photo edit is cancelled or expires."""
+    if not edit_state or edit_state.get("edit_mode") != "photo":
+        return
+    preview_id = edit_state.get("preview_message_id")
+    chat_id = edit_state.get("chat_id")
+    if not preview_id or not chat_id:
+        return
+    try:
+        await context.bot.edit_message_reply_markup(
+            chat_id=chat_id, message_id=preview_id, reply_markup=None,
+        )
+    except Exception as cleanup_error:
+        logger.debug(
+            "photo preview keyboard cleanup skipped error_type=%s",
+            type(cleanup_error).__name__,
+        )
+
+
 async def remind_photo_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message.text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
-        context.user_data.pop("equipment_edit", None)
+        edit_state = context.user_data.pop("equipment_edit", None)
+        await _clear_photo_preview_keyboard(context, edit_state)
         await update.message.reply_text("ویرایش تصویر لغو شد. برای ادامه دوباره از منوی دستگاه اقدام کنید.")
         return ConversationHandler.END
     await update.message.reply_text("لطفاً تصویر را به‌صورت Photo ارسال کنید، یا /cancel بزنید.")
@@ -412,7 +457,7 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
         return ConversationHandler.END
-    if not edit_state or not edit_state.get("pending_photo_file_id"):
+    if not edit_state or not edit_state.get("pending_photo_data"):
         await query.answer("این پیش‌نمایش دیگر معتبر نیست؛ از منوی دستگاه دوباره شروع کنید.", show_alert=True)
         return ConversationHandler.END
     expected_preview_id = edit_state.get("preview_message_id")
@@ -423,13 +468,13 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await query.answer()
     device = edit_state["device"]
     line = edit_state["line"]
-    photo_file_id = edit_state["pending_photo_file_id"]
+    photo_data = edit_state["pending_photo_data"]
     operation_id = edit_state.setdefault("operation_id", uuid.uuid4().hex)
 
     try:
         applied = await equipment_repository.update_definition_photo(
             device,
-            photo_file_id,
+            photo_data,
             operation_id=operation_id,
             admin_id=user.id,
         )
@@ -645,7 +690,8 @@ async def remind_confirmation_needed(update: Update, context: ContextTypes.DEFAU
 
 
 async def cancel_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    context.user_data.pop("equipment_edit", None)
+    edit_state = context.user_data.pop("equipment_edit", None)
+    await _clear_photo_preview_keyboard(context, edit_state)
     await update.message.reply_text("ویرایش لغو شد.")
     return ConversationHandler.END
 
@@ -658,7 +704,8 @@ async def handle_edit_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE
     """هم‌الگو با admin.handle_search_timeout/handle_broadcast_timeout (بند
     ۰.۴) — TypeHandler چون آخرین updateی که PTB اینجا پاس می‌دهد می‌تواند
     پیام متنی یا callback query باشد."""
-    context.user_data.pop("equipment_edit", None)
+    edit_state = context.user_data.pop("equipment_edit", None)
+    await _clear_photo_preview_keyboard(context, edit_state)
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,

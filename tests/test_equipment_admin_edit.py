@@ -102,6 +102,20 @@ class FakeBot:
     async def send_photo(self, chat_id, photo, caption=None, **kwargs):
         self.sent_photos.append((chat_id, photo, caption, kwargs.get("reply_markup")))
 
+    async def get_file(self, file_id):
+        self.requested_files = getattr(self, "requested_files", [])
+        self.requested_files.append(file_id)
+
+        class FakeTelegramFile:
+            async def download_as_bytearray(self):
+                return bytearray(b"\\xff\\xd8\\xfftest-image")
+
+        return FakeTelegramFile()
+
+    async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):
+        self.edited_reply_markups = getattr(self, "edited_reply_markups", [])
+        self.edited_reply_markups.append((chat_id, message_id, reply_markup))
+
     async def delete_message(self, chat_id, message_id):
         self.deleted_messages.append((chat_id, message_id))
 
@@ -306,7 +320,8 @@ async def test_receive_new_photo_previews_largest_size_without_saving(temp_equip
 
     assert result == equipment_admin_edit.AWAITING_PHOTO_CONFIRMATION
     assert bot.sent_photos[0][1] == "LARGE_ID"
-    assert context.user_data["equipment_edit"]["pending_photo_file_id"] == "LARGE_ID"
+    assert context.user_data["equipment_edit"]["pending_photo_data"] == b"\\xff\\xd8\\xfftest-image"
+    assert bot.requested_files == ["LARGE_ID"]
     assert await equipment_repository.get_definition_with_photo("xray") == ("تعریف اشعه ایکس", "PHOTO123")
 
 
@@ -320,7 +335,7 @@ async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_eq
         "equipment_edit": {
             "device": "xray", "action": "definition", "line": "imaging_devices",
             "chat_id": 111, "message_id": 555, "edit_mode": "photo",
-            "pending_photo_file_id": "NEW_PHOTO_ID", "operation_id": "photo-op",
+            "pending_photo_data": b"\\xff\\xd8\\xfftest-image", "operation_id": "photo-op",
         },
     })
 
@@ -328,7 +343,7 @@ async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_eq
 
     assert result == ConversationHandler.END
     assert await equipment_repository.get_action_text("xray", "definition") == "تعریف اشعه ایکس"
-    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == "NEW_PHOTO_ID"
+    assert (await equipment_repository.get_definition_with_photo("xray"))[1] == b"\\xff\\xd8\\xfftest-image"
     assert query.edited_captions[0][2] == "تعریف اشعه ایکس"
     assert "equipment_edit" not in context.user_data
     assert bot.deleted_messages == [(111, 555)]
@@ -341,7 +356,7 @@ async def test_cancel_photo_edit_confirmation_clears_state_without_saving(temp_e
         "equipment_edit": {
             "device": "xray", "action": "definition", "line": "imaging_devices",
             "chat_id": 111, "message_id": 555, "edit_mode": "photo",
-            "pending_photo_file_id": "UNSAVED_PHOTO",
+            "pending_photo_data": b"\\xff\\xd8\\xffunsaved",
         },
     })
 

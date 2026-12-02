@@ -188,21 +188,27 @@ async def update_action_text(
 
 
 async def update_definition_photo(
-    device: str, photo_file_id: str, *,
+    device: str, photo_data: bytes | bytearray | memoryview, *,
     operation_id: str | None = None, admin_id: int | None = None,
 ) -> bool:
-    """Replace only the Telegram photo reference for a device introduction.
+    """Replace only the device introduction image with validated JPEG/PNG bytes.
 
-    The image itself remains hosted by Telegram; the stable file_id is stored
-    in the existing information.photo column. The definition text is never
-    touched. The change and its durable admin-audit outbox row are committed
-    in the same SQLite transaction.
+    Persisting the actual image BLOB (rather than a bot-scoped Telegram file_id)
+    keeps the versioned equipment database portable when the bot token changes
+    or the database is restored in another environment. The definition text is
+    never touched, and the image change plus audit outbox row commit atomically.
     """
-    if not isinstance(photo_file_id, str):
-        raise ValueError("photo_file_id must be a string")
-    photo_file_id = photo_file_id.strip()
-    if not photo_file_id or len(photo_file_id) > 4096:
-        raise ValueError("photo_file_id must contain 1..4096 characters")
+    import hashlib
+
+    if not isinstance(photo_data, (bytes, bytearray, memoryview)):
+        raise ValueError("photo_data must be bytes")
+    photo_data = bytes(photo_data)
+    if not photo_data:
+        raise ValueError("photo_data must not be empty")
+    if len(photo_data) > 10 * 1024 * 1024:
+        raise ValueError("photo_data exceeds the 10 MB Telegram photo limit")
+    if not (photo_data.startswith(b"\xff\xd8\xff") or photo_data.startswith(b"\x89PNG\r\n\x1a\n")):
+        raise ValueError("photo_data must be a JPEG or PNG image")
 
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
@@ -215,7 +221,10 @@ async def update_definition_photo(
                     operation_id=operation_id,
                     operation_type="update_equipment_photo",
                     target=f"{device}:photo",
-                    payload={"device": device, "photo_file_id": photo_file_id},
+                    payload={
+                        "device": device,
+                        "photo_sha256": hashlib.sha256(photo_data).hexdigest(),
+                    },
                     admin_id=admin_id,
                     audit_action="edit_equipment_photo",
                     audit_target=f"{device}:photo",
@@ -232,12 +241,12 @@ async def update_definition_photo(
             if row is not None:
                 await conn.execute(
                     "UPDATE information SET photo = ? WHERE name = ?",
-                    (photo_file_id, device),
+                    (photo_data, device),
                 )
             else:
                 await conn.execute(
                     "INSERT INTO information (name, photo) VALUES (?, ?)",
-                    (device, photo_file_id),
+                    (device, photo_data),
                 )
             await conn.commit()
             return True
