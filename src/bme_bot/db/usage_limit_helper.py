@@ -19,17 +19,197 @@
 # equipment_repository.py برای نام ستون/جدول اعتبارسنجی‌نشده لازم شد.
 
 import time
+import uuid
 from datetime import date
 from typing import Tuple
 
 from . import app_connection, feature_limits_repository
 
 _ALLOWED_TABLES = {"ai_usage", "ocr_usage", "quiz_usage", "jozve_usage"}
+_RESERVABLE_TABLES = _ALLOWED_TABLES | {"stt_usage"}
+_RESERVATION_TTL_SECONDS = 60 * 60
 
 
 def _validate_table(table_name: str) -> None:
     if table_name not in _ALLOWED_TABLES:
         raise ValueError(f"جدول محدودیت غیرمجاز: {table_name!r}")
+
+
+
+def _validate_reservable_table(table_name: str) -> None:
+    if table_name not in _RESERVABLE_TABLES:
+        raise ValueError(f"جدول رزرو سهمیه غیرمجاز: {table_name!r}")
+
+
+async def reserve_usage(
+    table_name: str, feature_name: str, user_id: int, *, amount: int = 1,
+) -> Tuple[bool, str, str | None]:
+    """Reserve quota and apply cooldown in one SQLite write transaction.
+
+    Pending reservations count against the daily limit. The caller must
+    complete successful work or release failed work. Abandoned reservations
+    expire after one hour, which also recovers from process crashes.
+    """
+    _validate_reservable_table(table_name)
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+        raise ValueError("amount must be a positive integer")
+
+    today = date.today().isoformat()
+    current_time = int(time.time())
+    reservation_id = uuid.uuid4().hex
+
+    async with app_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        await conn.execute(
+            """CREATE TABLE IF NOT EXISTS usage_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                feature_name TEXT NOT NULL,
+                table_name TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                usage_date TEXT NOT NULL,
+                amount INTEGER NOT NULL CHECK (amount > 0),
+                reserved_at INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'reserved'
+                    CHECK (status IN ('reserved', 'committed', 'released', 'expired'))
+            )"""
+        )
+        await conn.execute(
+            """CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup
+               ON usage_reservations(feature_name, user_id, usage_date, status)"""
+        )
+        await conn.execute(
+            """UPDATE usage_reservations SET status = 'expired'
+               WHERE status = 'reserved' AND reserved_at <= ?""",
+            (current_time - _RESERVATION_TTL_SECONDS,),
+        )
+        await conn.execute(
+            """DELETE FROM usage_reservations
+               WHERE reserved_at < ? AND status != 'reserved'""",
+            (current_time - 7 * 24 * 60 * 60,),
+        )
+
+        async with conn.execute(
+            "SELECT daily_limit, cooldown_seconds FROM feature_limits WHERE feature_name = ?",
+            (feature_name,),
+        ) as cursor:
+            limit_row = await cursor.fetchone()
+        if limit_row is None:
+            await conn.rollback()
+            raise ValueError(f"محدودیت برای قابلیت {feature_name!r} تعریف نشده است")
+        daily_limit, cooldown_seconds = int(limit_row[0]), int(limit_row[1])
+
+        async with conn.execute(
+            f"SELECT request_count, last_request_date, last_request_timestamp "
+            f"FROM {table_name} WHERE user_id = ?",
+            (user_id,),
+        ) as cursor:
+            usage_row = await cursor.fetchone()
+
+        used_amount = 0
+        last_timestamp = 0
+        if usage_row:
+            stored_amount, last_date, last_timestamp = usage_row
+            if last_date == today:
+                used_amount = int(stored_amount or 0)
+
+        if current_time - int(last_timestamp or 0) < cooldown_seconds:
+            remaining = cooldown_seconds - (current_time - int(last_timestamp or 0))
+            await conn.commit()
+            return False, f"لطفاً {remaining} ثانیه دیگر دوباره تلاش کنید.", None
+
+        async with conn.execute(
+            """SELECT COALESCE(SUM(amount), 0) FROM usage_reservations
+               WHERE feature_name = ? AND user_id = ? AND usage_date = ?
+                 AND status = 'reserved'""",
+            (feature_name, user_id, today),
+        ) as cursor:
+            pending_amount = int((await cursor.fetchone())[0] or 0)
+
+        if used_amount + pending_amount + amount > daily_limit:
+            await conn.commit()
+            if table_name == "stt_usage":
+                remaining_minutes = max(0, daily_limit - used_amount - pending_amount) // 60
+                return False, (
+                    f"سقف روزانه‌ی {daily_limit // 60} دقیقه صدا پر شده "
+                    f"(حدود {remaining_minutes} دقیقه باقی مانده). "
+                    "سقف کامل از فردا دوباره در دسترسه."
+                ), None
+            return False, (
+                f"شما از تمام {daily_limit} استفاده‌ی روزانه‌ی خود استفاده کرده‌اید. "
+                "دوباره از فردا در دسترس خواهد بود."
+            ), None
+
+        await conn.execute(
+            f"""INSERT INTO {table_name}
+                   (user_id, request_count, last_request_date, last_request_timestamp)
+               VALUES (?, 0, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET
+                   last_request_timestamp = excluded.last_request_timestamp""",
+            (user_id, today, current_time),
+        )
+        await conn.execute(
+            """INSERT INTO usage_reservations
+               (reservation_id, feature_name, table_name, user_id, usage_date,
+                amount, reserved_at, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'reserved')""",
+            (reservation_id, feature_name, table_name, user_id, today, amount, current_time),
+        )
+        await conn.commit()
+
+    return True, "OK", reservation_id
+
+
+async def complete_usage_reservation(reservation_id: str) -> bool:
+    """Commit a successful reservation exactly once; safe to retry."""
+    if not reservation_id:
+        return False
+
+    today = date.today().isoformat()
+    async with app_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        async with conn.execute(
+            """SELECT table_name, user_id, usage_date, amount, status
+               FROM usage_reservations WHERE reservation_id = ?""",
+            (reservation_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if row is None or row[4] != "reserved":
+            await conn.commit()
+            return False
+
+        table_name, user_id, usage_date, amount, _status = row
+        _validate_reservable_table(table_name)
+        if usage_date == today:
+            await conn.execute(
+                f"""UPDATE {table_name}
+                    SET request_count = CASE
+                        WHEN last_request_date = ? THEN request_count + ?
+                        ELSE ? END,
+                        last_request_date = ?
+                    WHERE user_id = ?""",
+                (today, amount, amount, today, user_id),
+            )
+        await conn.execute(
+            """UPDATE usage_reservations SET status = 'committed'
+               WHERE reservation_id = ? AND status = 'reserved'""",
+            (reservation_id,),
+        )
+        await conn.commit()
+    return True
+
+
+async def release_usage_reservation(reservation_id: str) -> bool:
+    """Release failed work without undoing its cooldown."""
+    if not reservation_id:
+        return False
+    async with app_connection.get_connection() as conn:
+        cursor = await conn.execute(
+            """UPDATE usage_reservations SET status = 'released'
+               WHERE reservation_id = ? AND status = 'reserved'""",
+            (reservation_id,),
+        )
+        await conn.commit()
+        return cursor.rowcount == 1
 
 
 async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple[bool, str]:
