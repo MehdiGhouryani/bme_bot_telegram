@@ -112,6 +112,14 @@ async def test_expired_history_is_not_returned(conversation_db):
 
     assert history == []
 
+    # Reading history is intentionally a read-only path. Global hourly cleanup
+    # removes expired rows without making every /ask request take a write lock.
+    with sqlite3.connect(conversation_db) as conn:
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM ai_conversation_messages"
+        ).fetchone()[0]
+    assert remaining == 2
+
 
 @pytest.mark.asyncio
 async def test_reset_deletes_only_the_current_users_current_chat(conversation_db):
