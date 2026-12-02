@@ -425,56 +425,132 @@ async def test_start_add_item_rejects_invalid_item_key(temp_equipment_db):
 # --- receive_text_item / receive_photo_item / receive_video_item ---
 
 @pytest.mark.asyncio
-async def test_receive_text_item_saves_and_confirms(temp_equipment_db, _log_action_mock):
+async def test_receive_text_item_requires_preview_confirmation_before_saving(temp_equipment_db, _log_action_mock):
     bot = FakeBot()
     context = _context(bot=bot, user_data={
-        "maint_admin_pending": {"device": "xray", "item_key": "common_failures", "content_type": "text",
-                                 "chat_id": 111, "message_id": 555},
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
+                                "content_type": "text", "chat_id": 111, "message_id": 555},
     })
     update = _message_update(text="متن جدید آیتم")
+    update.message.reply_text.return_value = SimpleNamespace(message_id=777)
 
     result = await mae.receive_text_item(update, context)
 
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert await mr.get_items("xray", "common_failures") == []
+    assert not _log_action_mock.await_count
+    preview_markup = update.message.reply_text.await_args.kwargs["reply_markup"]
+    confirm_callback, cancel_callback = _flatten(preview_markup)
+    assert confirm_callback.startswith("maint_admin_add_confirm:")
+    assert cancel_callback.startswith("maint_admin_add_cancel:")
+    assert context.user_data["maint_admin_pending"]["pending_text"] == "متن جدید آیتم"
+
+    confirm_query = FakeQuery(confirm_callback, chat_id=111, message_id=777)
+    result = await mae.confirm_add_item(_callback_update(confirm_query), context)
+
     assert result == mae.MENU
-    items = await mr.get_items("xray", "common_failures")
-    assert items == [("text", "متن جدید آیتم", None)]
+    assert await mr.get_items("xray", "common_failures") == [("text", "متن جدید آیتم", None)]
     _log_action_mock.assert_awaited_once()
     assert _log_action_mock.await_args.args == (42, "add_maintenance_item")
     assert _log_action_mock.await_args.kwargs["target"] == "xray:common_failures:text"
     assert _log_action_mock.await_args.kwargs["operation_id"]
     assert "maint_admin_pending" not in context.user_data
-    update.message.reply_text.assert_awaited_once_with("✅ ذخیره شد.")
-    assert bot.edited_texts  # صفحه‌ی زیربخش دوباره رفرش شد
-    assert bot.edited_texts[0][:2] == (111, 555)
+    assert "ذخیره" in confirm_query.answers[-1][0]
+    assert bot.edited_texts and bot.edited_texts[0][:2] == (111, 555)
 
 
 @pytest.mark.asyncio
-async def test_receive_photo_item_uses_largest_resolution_and_caption(temp_equipment_db):
+async def test_receive_photo_item_uses_largest_resolution_and_waits_for_confirmation(temp_equipment_db):
     context = _context(user_data={
-        "maint_admin_pending": {"device": "xray", "item_key": "spare_parts", "content_type": "photo",
-                                 "chat_id": 111, "message_id": 555},
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "spare_parts",
+                                "content_type": "photo", "chat_id": 111, "message_id": 555},
     })
-    photos = [SimpleNamespace(file_id="small"), SimpleNamespace(file_id="large")]
+    photos = [
+        SimpleNamespace(file_id="small", width=90, height=90, file_size=1000),
+        SimpleNamespace(file_id="large", width=800, height=800, file_size=40000),
+    ]
     update = _message_update(photo=photos, caption="کپشن عکس")
+    update.message.reply_text.return_value = SimpleNamespace(message_id=778)
 
-    await mae.receive_photo_item(update, context)
+    result = await mae.receive_photo_item(update, context)
+
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert await mr.get_items("xray", "spare_parts") == []
+    assert context.user_data["maint_admin_pending"]["pending_file_id"] == "large"
+    confirm_callback = _flatten(update.message.reply_text.await_args.kwargs["reply_markup"])[0]
+    confirm_query = FakeQuery(confirm_callback, chat_id=111, message_id=778)
+    await mae.confirm_add_item(_callback_update(confirm_query), context)
 
     items = await mr.get_items("xray", "spare_parts")
     assert items == [("photo", "کپشن عکس", "large")]
 
 
 @pytest.mark.asyncio
-async def test_receive_video_item_saves_file_id_and_caption(temp_equipment_db):
+async def test_receive_video_item_waits_for_confirmation_and_saves_file_id_and_caption(temp_equipment_db):
     context = _context(user_data={
-        "maint_admin_pending": {"device": "xray", "item_key": "spare_parts", "content_type": "video",
-                                 "chat_id": 111, "message_id": 555},
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "spare_parts",
+                                "content_type": "video", "chat_id": 111, "message_id": 555},
     })
     update = _message_update(video=SimpleNamespace(file_id="vid123"), caption=None)
+    update.message.reply_text.return_value = SimpleNamespace(message_id=779)
 
-    await mae.receive_video_item(update, context)
+    result = await mae.receive_video_item(update, context)
+
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert await mr.get_items("xray", "spare_parts") == []
+    confirm_callback = _flatten(update.message.reply_text.await_args.kwargs["reply_markup"])[0]
+    confirm_query = FakeQuery(confirm_callback, chat_id=111, message_id=779)
+    await mae.confirm_add_item(_callback_update(confirm_query), context)
 
     items = await mr.get_items("xray", "spare_parts")
     assert items == [("video", None, "vid123")]
+
+
+@pytest.mark.asyncio
+async def test_cancel_add_confirmation_does_not_save_content(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
+                                "content_type": "text", "chat_id": 111, "message_id": 555},
+    })
+    update = _message_update(text="نباید ذخیره شود")
+    update.message.reply_text.return_value = SimpleNamespace(message_id=780)
+    assert await mae.receive_text_item(update, context) == mae.AWAITING_ADD_CONFIRM
+    cancel_callback = _flatten(update.message.reply_text.await_args.kwargs["reply_markup"])[1]
+
+    query = FakeQuery(cancel_callback, chat_id=111, message_id=780)
+    result = await mae.cancel_add_item(_callback_update(query), context)
+
+    assert result == mae.MENU
+    assert await mr.get_items("xray", "common_failures") == []
+    assert "maint_admin_pending" not in context.user_data
+    assert "لغو" in query.answers[-1][0]
+
+
+@pytest.mark.asyncio
+async def test_old_add_confirmation_cannot_save_replacement_draft(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "common_failures",
+                                "content_type": "text", "chat_id": 111, "message_id": 555},
+    })
+    first = _message_update(text="نسخهٔ اول")
+    first.message.reply_text.return_value = SimpleNamespace(message_id=781)
+    await mae.receive_text_item(first, context)
+    old_confirm = _flatten(first.message.reply_text.await_args.kwargs["reply_markup"])[0]
+
+    second = _message_update(text="نسخهٔ دوم")
+    second.message.reply_text.return_value = SimpleNamespace(message_id=782)
+    await mae.receive_text_item(second, context)
+    new_confirm = _flatten(second.message.reply_text.await_args.kwargs["reply_markup"])[0]
+    assert old_confirm != new_confirm
+
+    stale_query = FakeQuery(old_confirm, chat_id=111, message_id=781)
+    result = await mae.confirm_add_item(_callback_update(stale_query), context)
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert await mr.get_items("xray", "common_failures") == []
+
+    current_query = FakeQuery(new_confirm, chat_id=111, message_id=782)
+    await mae.confirm_add_item(_callback_update(current_query), context)
+    assert await mr.get_items("xray", "common_failures") == [("text", "نسخهٔ دوم", None)]
 
 
 @pytest.mark.asyncio
