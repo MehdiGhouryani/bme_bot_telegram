@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config  # noqa: E402
-from bme_bot.db import app_connection, usage_limit_helper  # noqa: E402
+from bme_bot.db import app_connection, stt_usage_repository, usage_limit_helper  # noqa: E402
 
 
 @pytest.fixture
@@ -317,3 +317,43 @@ def test_usage_date_uses_tehran_timezone_not_server_local_date(monkeypatch):
     monkeypatch.setattr(usage_limit_helper, "datetime", FrozenDateTime)
 
     assert usage_limit_helper.get_usage_date() == "2026-01-02"
+
+@pytest.mark.asyncio
+async def test_admin_reset_releases_pending_reservations_for_count_based_features(full_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET cooldown_seconds = 0 WHERE feature_name = 'ai'"
+        )
+        await conn.commit()
+
+    first = await usage_limit_helper.reserve_usage("ai_usage", "ai", 8181)
+    assert first[0] is True
+
+    await usage_limit_helper.reset_all_usage_for_user(8181)
+
+    # A late completion from a job started before the admin reset is ignored.
+    assert await usage_limit_helper.complete_usage_reservation(first[2]) is False
+    second = await usage_limit_helper.reserve_usage("ai_usage", "ai", 8181)
+    assert second[0] is True
+
+
+@pytest.mark.asyncio
+async def test_admin_stt_reset_releases_pending_audio_reservation(full_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET cooldown_seconds = 0 WHERE feature_name = 'stt'"
+        )
+        await conn.commit()
+
+    first = await stt_usage_repository.reserve_stt_usage(8282, 45)
+    assert first[0] is True
+
+    await stt_usage_repository.reset_usage_for_user(8282)
+
+    assert await stt_usage_repository.complete_stt_reservation(first[2]) is False
+    second = await stt_usage_repository.reserve_stt_usage(8282, 45)
+    assert second[0] is True
