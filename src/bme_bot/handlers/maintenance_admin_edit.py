@@ -273,6 +273,8 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         admin_id=update.effective_user.id,
         expected_version=expected_version,
     )
+    if not applied:
+        applied = await operation_exists(operation_id)
     audit_result = await flush_pending_admin_audits()
     current_enabled, current_version = await maintenance_repository.get_enabled_state(device)
 
