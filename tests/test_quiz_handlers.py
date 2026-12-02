@@ -957,3 +957,49 @@ async def test_random_quiz_never_touches_daily_limit_repository(monkeypatch):
     await quiz.handle_random_quiz_selected(update, context)
 
     check_mock.assert_not_called()
+
+def test_docx_rejects_archive_with_too_many_zip_entries(monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("word/document.xml", "<document/>")
+        archive.writestr("word/styles.xml", "<styles/>")
+    monkeypatch.setattr(quiz, "_MAX_DOCX_ZIP_ENTRIES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="too many"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+
+def test_docx_rejects_total_uncompressed_size_over_limit(monkeypatch):
+    docx_bytes = _make_minimal_docx(["متن معمولی"])
+    monkeypatch.setattr(quiz, "_MAX_DOCX_UNCOMPRESSED_BYTES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="expands"):
+        quiz._extract_text_from_bytes(docx_bytes, "docx")
+
+
+def test_docx_rejects_oversized_single_member(monkeypatch):
+    docx_bytes = _make_minimal_docx(["متن معمولی"])
+    monkeypatch.setattr(quiz, "_MAX_DOCX_MEMBER_BYTES", 1)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="oversized"):
+        quiz._validate_docx_archive(docx_bytes)
+
+
+def test_docx_rejects_suspicious_compression_ratio(monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "<document>" + ("تکرار" * 50_000) + "</document>")
+    monkeypatch.setattr(quiz, "_MAX_DOCX_COMPRESSION_RATIO", 2)
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="ratio"):
+        quiz._validate_docx_archive(buf.getvalue())
+
+
+def test_docx_rejects_duplicate_member_names():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("word/document.xml", "<document/>")
+        archive.writestr("word/document.xml", "<document>duplicate</document>")
+
+    with pytest.raises(quiz.DocumentExtractionFailed, match="duplicate"):
+        quiz._validate_docx_archive(buf.getvalue())
