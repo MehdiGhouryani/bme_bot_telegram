@@ -178,7 +178,7 @@ async def complete_usage_reservation(reservation_id: str) -> bool:
     if not reservation_id:
         return False
 
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
     async with app_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         async with conn.execute(
@@ -229,7 +229,7 @@ async def release_usage_reservation(reservation_id: str) -> bool:
 async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple[bool, str]:
     _validate_table(table_name)
     daily_limit, cooldown_seconds, _ = await feature_limits_repository.get_limit(feature_name)
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
     current_time = int(time.time())
 
     async with app_connection.get_connection() as conn:
@@ -291,7 +291,7 @@ async def record_attempt(table_name: str, user_id: int) -> None:
 
 async def increment_usage(table_name: str, user_id: int) -> None:
     _validate_table(table_name)
-    today = date.today().isoformat()
+    today = usage_limit_helper.get_usage_date()
     async with app_connection.get_connection() as conn:
         await conn.execute(
             f"""
