@@ -12,7 +12,7 @@ from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from .. import config
-from ..db import ai_usage_repository, feature_usage_repository
+from ..db import ai_conversation_repository, ai_usage_repository, feature_usage_repository
 from ..services import ai_service
 from ..utils import error_reporting, messages, rich_message, text_chunking
 from ..utils.admin import is_admin
@@ -174,7 +174,24 @@ async def ask_user_question(
         system_prompt = _public_system_prompt()
 
         try:
-            full_text, model_used = await ai_service.ask(user_question, system_prompt)
+            try:
+                conversation_history = await ai_conversation_repository.get_recent_messages(
+                    user_id, chat_id,
+                )
+            except Exception as history_error:
+                # Context is an enhancement, not a dependency: a temporary DB
+                # problem must never prevent a stateless AI answer.
+                logger.warning(
+                    "AI conversation history unavailable; continuing without context (%s)",
+                    type(history_error).__name__,
+                )
+                conversation_history = []
+
+            full_text, model_used = await ai_service.ask(
+                user_question,
+                system_prompt,
+                conversation_history=conversation_history,
+            )
         except ai_service.AIResponseEmpty as e:
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
@@ -212,6 +229,18 @@ async def ask_user_question(
             await context.bot.send_message(chat_id=chat_id, text=chunk, parse_mode=parse_mode)
 
         await _send_reply_chunks(send_fn, full_text, bot=context.bot, chat_id=chat_id)
+
+        # Persist only after the final answer was delivered. Conversation memory
+        # is best-effort and must not turn a successful answer into a failed one.
+        try:
+            await ai_conversation_repository.save_exchange(
+                user_id, chat_id, user_question, full_text,
+            )
+        except Exception as history_error:
+            logger.warning(
+                "AI conversation context could not be saved (%s)",
+                type(history_error).__name__,
+            )
         return True
 
     except Exception as e:
@@ -221,6 +250,29 @@ async def ask_user_question(
             context, e, command_name="ask", chat_id=chat_id, user_id=user_id,
         )
         return True
+
+async def reset_ai_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Delete only the caller's AI context in the current Telegram chat."""
+    if not update or not update.effective_chat or not update.effective_user:
+        return
+
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    try:
+        deleted = await ai_conversation_repository.clear_conversation(user_id, chat_id)
+    except Exception as exc:
+        logger.warning("AI conversation reset failed (%s)", type(exc).__name__)
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text="پاک‌سازی سابقه گفتگو انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.",
+        )
+        return
+
+    if deleted:
+        message = "✅ سابقه گفتگوی هوش مصنوعی در همین چت پاک شد."
+    else:
+        message = "سابقه فعالی برای پاک‌سازی در این چت وجود نداشت."
+    await context.bot.send_message(chat_id=chat_id, text=message)
 
 
 async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
