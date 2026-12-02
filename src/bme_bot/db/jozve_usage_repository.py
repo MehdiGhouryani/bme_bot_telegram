@@ -24,3 +24,15 @@ async def record_attempt(user_id: int) -> None:
 
 async def increment_jozve_usage(user_id: int) -> None:
     await usage_limit_helper.increment_usage(_TABLE_NAME, user_id)
+
+async def reserve_jozve_usage(user_id: int):
+    """Atomically reserve one daily use before starting provider work."""
+    return await usage_limit_helper.reserve_usage("jozve_usage", "jozve", user_id)
+
+
+async def complete_jozve_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.complete_usage_reservation(reservation_id)
+
+
+async def release_jozve_reservation(reservation_id: str) -> bool:
+    return await usage_limit_helper.release_usage_reservation(reservation_id)
