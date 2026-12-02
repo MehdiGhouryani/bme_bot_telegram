@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 from .. import config
@@ -23,6 +24,17 @@ _TRUNCATION_MARKER = "\n[ادامه پیام برای حفظ حجم محدود �
 
 async def setup_database() -> None:
     """Create the isolated ephemeral context store and its lookup indexes."""
+    context_path = os.path.realpath(config.AI_CONTEXT_DB_PATH)
+    for setting_name, other_path in (
+        ("USERS_DB_PATH", config.USERS_DB_PATH),
+        ("EQUIPMENT_DB_PATH", config.EQUIPMENT_DB_PATH),
+    ):
+        if context_path == os.path.realpath(other_path):
+            raise ValueError(
+                f"AI_CONTEXT_DB_PATH must be separate from {setting_name}; "
+                "conversation text must not enter core database backups"
+            )
+
     async with get_connection() as conn:
         await conn.execute('''CREATE TABLE IF NOT EXISTS ai_conversation_messages
                           (id INTEGER PRIMARY KEY AUTOINCREMENT,
