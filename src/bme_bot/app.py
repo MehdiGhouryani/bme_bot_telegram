@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 from . import config, logging_setup
+from .db import ai_conversation_repository
 from .db.app_connection import setup_users_database
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
@@ -323,8 +324,24 @@ async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
 
+async def _cleanup_ai_conversation_context():
+    try:
+        deleted = await ai_conversation_repository.cleanup_expired_conversations()
+        if deleted:
+            logger.info("expired AI conversation messages removed count=%s", deleted)
+    except Exception:
+        logger.exception("AI conversation retention cleanup failed")
+
+
+async def _cleanup_ai_conversation_context_job(context: ContextTypes.DEFAULT_TYPE):
+    await _cleanup_ai_conversation_context()
+
+
 async def _post_init(application: Application):
     await setup_users_database()
+    # Expire old context immediately after startup; the hourly job below
+    # handles inactive users while the bot remains online.
+    await _cleanup_ai_conversation_context()
 
     # Equipment maintenance is an optional capability sharing the reference
     # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
@@ -396,6 +413,12 @@ async def _post_init(application: Application):
             first=60,
             name="system_health_monitor",
         )
+        application.job_queue.run_repeating(
+            _cleanup_ai_conversation_context_job,
+            interval=60 * 60,
+            first=60 * 60,
+            name="ai_conversation_retention",
+        )
 
 
 
@@ -439,6 +462,7 @@ def main():
     )
 
     app.add_handler(CommandHandler("ask", ai_assistant.ask_command))
+    app.add_handler(CommandHandler("reset_ai", ai_assistant.reset_ai_conversation))
     app.add_handler(CommandHandler("ai", ai_assistant.ai_command))
     app.add_handler(CommandHandler("start", start.start, filters=filters.ChatType.PRIVATE))
     app.add_handler(CommandHandler("admin", admin.open_admin_panel, filters=filters.ChatType.PRIVATE))
