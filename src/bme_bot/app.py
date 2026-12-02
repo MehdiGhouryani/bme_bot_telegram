@@ -347,7 +347,9 @@ async def _initialize_ai_conversation_context():
 
 
 async def _cleanup_ai_conversation_context_job(context: ContextTypes.DEFAULT_TYPE):
-    await _cleanup_ai_conversation_context()
+    # Retry schema setup as well as expiry cleanup: transient startup/storage
+    # failures should recover without requiring a process restart.
+    await _initialize_ai_conversation_context()
 
 
 async def _post_init(application: Application):
