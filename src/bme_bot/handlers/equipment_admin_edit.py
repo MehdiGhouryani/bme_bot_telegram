@@ -152,13 +152,15 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     line = menu_builder.get_device_line(device)
     has_photo = bool(existing and existing[1])
     raw_existing_photo = existing[1] if existing and existing[1] is not None else None
-    if raw_existing_photo is None:
+    if raw_existing_photo is None or raw_existing_photo == "" or raw_existing_photo == b"":
         existing_photo = None
     elif isinstance(raw_existing_photo, str):
         # Support legacy Telegram file_id values during the BLOB transition.
         existing_photo = raw_existing_photo.encode("utf-8")
+    elif isinstance(raw_existing_photo, (bytes, bytearray, memoryview)):
+        existing_photo = bytes(raw_existing_photo) or None
     else:
-        existing_photo = bytes(raw_existing_photo)
+        existing_photo = str(raw_existing_photo).encode("utf-8")
     context.user_data["equipment_edit"] = {
         "device": device,
         "action": "definition",
