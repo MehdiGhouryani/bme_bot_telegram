@@ -35,10 +35,11 @@ async def _apply_column_migration(conn, statement: str) -> None:
 
 
 async def setup_users_database():
-    """جدول‌های users، ai_usage، ocr_usage، stt_usage، quiz_usage،
-    jozve_usage، feature_limits، feature_usage، admin_actions، admins،
-    bot_settings و error_log را در صورت نبود می‌سازد (معادل
-    setup_database قدیمی)."""
+    """Create users.db tables and apply additive schema migrations.
+
+    Includes per-feature usage, the atomic usage_reservations ledger, limits,
+    admin metadata, settings, and error records.
+    """
     async with get_connection() as conn:
         await conn.execute('''CREATE TABLE IF NOT EXISTS users
                           (user_id INTEGER PRIMARY KEY,
