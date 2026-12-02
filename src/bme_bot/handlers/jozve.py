@@ -197,7 +197,11 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     try:
         await processing_message.edit_text(_STRUCTURING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
-        structured_md, model_used = await ai_service.ask(stt_result.text, _load_prompt())
+        structured_md, model_used = await ai_service.ask(
+            stt_result.text,
+            _load_prompt(),
+            max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
+        )
     except ai_service.AIResponseEmpty as e:
         if reservation_id:
             await jozve_usage_repository.complete_jozve_reservation(reservation_id)
