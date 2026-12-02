@@ -52,7 +52,7 @@ from telegram.ext import (
 from .. import maintenance_catalog
 from ..db import maintenance_repository
 from ..db.equipment_operation_ledger import flush_pending_admin_audits
-from ..keyboards import menu_builder
+from ..keyboards import menu_builder, reply_keyboards
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
 from . import maintenance_callbacks
@@ -91,7 +91,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
         return True
 
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_add_confirmation_keyboard(context, pending)
+    await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     message = "دسترسی ادمین شما برای این عملیات معتبر نیست. از ابتدا وارد شوید."
@@ -380,6 +380,8 @@ async def start_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         "item_id": item_id,
         "content_type": content_type,
         "expected_revision": expected_revision,
+        "chat_id": query.message.chat_id,
+        "message_id": query.message.message_id,
     }
     return AWAITING_EDIT_TEXT
 
@@ -394,6 +396,31 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
         return ConversationHandler.END
 
     new_text = update.message.text
+    if new_text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
+        await _clear_pending_preview_keyboard(context, pending)
+        context.user_data.pop("maint_admin_pending", None)
+        await update.message.reply_text("ویرایش تعمیرات به‌خاطر انتخاب دکمهٔ منو لغو شد؛ تغییری ذخیره نشد.")
+        text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
+        try:
+            await context.bot.edit_message_text(
+                chat_id=pending["chat_id"], message_id=pending["message_id"],
+                text=text, reply_markup=markup,
+            )
+        except Exception as refresh_error:
+            logger.warning(
+                "maintenance menu refresh after edit cancellation failed type=%s",
+                type(refresh_error).__name__,
+            )
+            try:
+                await context.bot.send_message(
+                    chat_id=pending["chat_id"], text=text, reply_markup=markup,
+                )
+            except Exception as notice_error:
+                logger.warning(
+                    "maintenance menu fallback after edit cancellation failed type=%s",
+                    type(notice_error).__name__,
+                )
+        return MENU
     if not isinstance(new_text, str) or not new_text.strip():
         await update.message.reply_text("متن خالی قابل ثبت نیست؛ متن جدید را بفرستید یا /cancel کنید.")
         return AWAITING_EDIT_TEXT
@@ -403,18 +430,33 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
     if utf16_len(preview_body) > 3500:
         preview_body = preview_body[:1700] + "\n\n… ادامهٔ متن در پیش‌نمایش کوتاه شده است."
     preview = f"پیش‌نمایش ویرایش آیتم #{pending['item_id']}:\n\n{preview_body}\n\nتغییر هنوز ذخیره نشده است."
-    reply = await update.message.reply_text(
-        preview,
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("✅ تأیید و ذخیره", callback_data=f"maint_admin_edit_confirm:{token}")],
-            [InlineKeyboardButton("لغو ویرایش", callback_data=f"maint_admin_edit_cancel:{token}")],
-        ]),
-    )
+    try:
+        reply = await update.message.reply_text(
+            preview,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("✅ تأیید و ذخیره", callback_data=f"maint_admin_edit_confirm:{token}")],
+                [InlineKeyboardButton("لغو ویرایش", callback_data=f"maint_admin_edit_cancel:{token}")],
+            ]),
+        )
+    except Exception as preview_error:
+        logger.warning(
+            "maintenance edit preview failed item_id=%s error_type=%s",
+            pending.get("item_id"), type(preview_error).__name__,
+        )
+        await update.message.reply_text("پیش‌نمایش ارسال نشد؛ هیچ تغییری ذخیره نشده است. دوباره تلاش کنید.")
+        return AWAITING_EDIT_TEXT
+
+    old_confirmation = pending.get("confirmation_message_id")
     reply_id = getattr(reply, "message_id", None)
     pending["pending_text"] = new_text
     pending["confirmation_token"] = token
     pending["confirmation_message_id"] = reply_id if type(reply_id) is int else None
     pending["operation_id"] = uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-edit:{token}").hex
+    if old_confirmation and old_confirmation != pending["confirmation_message_id"]:
+        await _clear_pending_preview_keyboard(context, {
+            "confirmation_message_id": old_confirmation,
+            "confirmation_chat_id": pending["chat_id"],
+        })
     return AWAITING_EDIT_CONFIRM
 
 
@@ -660,6 +702,11 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await _not_found_alert(query)
         return ConversationHandler.END
 
+    previous_pending = context.user_data.get("maint_admin_pending")
+    await _clear_pending_preview_keyboard(context, previous_pending)
+    context.user_data.pop("maint_admin_pending", None)
+    context.user_data.pop("maint_admin_delete_pending", None)
+
     await query.answer()
     label = maintenance_catalog.get_label(item_key)
     await query.edit_message_text(
@@ -689,7 +736,7 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def _clear_add_confirmation_keyboard(
     context: ContextTypes.DEFAULT_TYPE, pending: dict | None,
 ) -> None:
-    """Disable the most recent add-preview buttons when a draft is retired."""
+    """Disable the most recent preview buttons when a draft is retired or replaced."""
     if not isinstance(pending, dict):
         return
     message_id = pending.get("confirmation_message_id")
@@ -723,6 +770,29 @@ async def _preview_add_item(
         return ConversationHandler.END
 
     pending = context.user_data.get("maint_admin_pending")
+    if (
+        content_type == "text"
+        and isinstance(text_content, str)
+        and text_content in reply_keyboards.ALL_MENU_BUTTON_TEXTS
+        and isinstance(pending, dict)
+        and pending.get("kind") == "add"
+    ):
+        await _clear_pending_preview_keyboard(context, pending)
+        context.user_data.pop("maint_admin_pending", None)
+        await update.message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
+        text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
+        try:
+            await context.bot.edit_message_text(
+                chat_id=pending["chat_id"], message_id=pending["message_id"],
+                text=text, reply_markup=markup,
+            )
+        except Exception as refresh_error:
+            logger.warning(
+                "maintenance menu refresh after add cancellation failed type=%s",
+                type(refresh_error).__name__,
+            )
+        return MENU
+
     if not isinstance(pending, dict) or pending.get("kind") != "add":
         await update.message.reply_text(
             "درخواست افزودن منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید."
@@ -1203,6 +1273,8 @@ maintenance_admin_conversation = ConversationHandler(
         AWAITING_EDIT_CONFIRM: [
             CallbackQueryHandler(confirm_edit_item, pattern=r"^maint_admin_edit_confirm:"),
             CallbackQueryHandler(cancel_edit_item, pattern=r"^maint_admin_edit_cancel:"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_item_text),
+            MessageHandler(~filters.COMMAND, remind_text_needed),
         ],
         AWAITING_DELETE_CONFIRM: [
             CallbackQueryHandler(confirm_delete_item, pattern=r"^maint_admin_delete_confirm:"),
