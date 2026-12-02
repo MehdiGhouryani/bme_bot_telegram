@@ -79,7 +79,7 @@ async def test_daily_limit_enforced_via_shared_helper(temp_users_db):
         await conn.execute(
             "INSERT INTO quiz_usage (user_id, request_count, last_request_date, last_request_timestamp) "
             "VALUES (?, 3, ?, 0)",
-            (user_id, __import__("datetime").date.today().isoformat()),
+            (user_id, usage_limit_helper.get_usage_date()),
         )
         await conn.commit()
 
@@ -159,7 +159,7 @@ async def test_get_usage_for_user_reflects_real_count_and_date(full_users_db):
 
     assert result["count"] == 2
     import datetime
-    assert result["last_date"] == datetime.date.today().isoformat()
+    assert result["last_date"] == usage_limit_helper.get_usage_date()
 
 
 @pytest.mark.asyncio
