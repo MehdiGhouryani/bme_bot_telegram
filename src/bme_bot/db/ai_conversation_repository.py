@@ -72,11 +72,6 @@ async def get_recent_messages(
     cutoff = current_time - CONVERSATION_TTL_SECONDS
 
     async with get_connection() as conn:
-        await conn.execute(
-            "DELETE FROM ai_conversation_messages "
-            "WHERE user_id = ? AND chat_id = ? AND created_at < ?",
-            (int(user_id), int(chat_id), cutoff),
-        )
         cursor = await conn.execute(
             """
             SELECT role, content
@@ -89,7 +84,6 @@ async def get_recent_messages(
         )
         rows = await cursor.fetchall()
         await cursor.close()
-        await conn.commit()
 
     return [{"role": role, "content": content} for role, content in reversed(rows)]
 
@@ -109,14 +103,8 @@ async def save_exchange(
         return 0
 
     current_time = int(time.time()) if now is None else int(now)
-    cutoff = current_time - CONVERSATION_TTL_SECONDS
 
     async with get_connection() as conn:
-        await conn.execute(
-            "DELETE FROM ai_conversation_messages "
-            "WHERE user_id = ? AND chat_id = ? AND created_at < ?",
-            (int(user_id), int(chat_id), cutoff),
-        )
         await conn.execute(
             """
             INSERT INTO ai_conversation_messages
