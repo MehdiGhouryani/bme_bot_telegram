@@ -9,12 +9,38 @@ from __future__ import annotations
 
 import time
 
-from .app_connection import get_connection
+from .. import config
+from ._connection_factory import make_connection_getter
+
+# Kept in a separate, intentionally non-backed-up database. Losing this
+# short-lived context must never affect core user accounts or quota ledgers.
+get_connection = make_connection_getter(lambda: config.AI_CONTEXT_DB_PATH, wal=True)
 
 CONVERSATION_TTL_SECONDS = 24 * 60 * 60
 MAX_CONVERSATION_MESSAGES = 8
 MAX_STORED_MESSAGE_CHARS = 6000
 _TRUNCATION_MARKER = "\n[ادامه پیام برای حفظ حجم محدود حافظه ذخیره نشده است.]"
+
+async def setup_database() -> None:
+    """Create the isolated ephemeral context store and its lookup indexes."""
+    async with get_connection() as conn:
+        await conn.execute('''CREATE TABLE IF NOT EXISTS ai_conversation_messages
+                          (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                           user_id INTEGER NOT NULL,
+                           chat_id INTEGER NOT NULL,
+                           role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                           content TEXT NOT NULL,
+                           created_at INTEGER NOT NULL)''')
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_conversation_context "
+            "ON ai_conversation_messages(user_id, chat_id, created_at DESC, id DESC)"
+        )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_conversation_expiry "
+            "ON ai_conversation_messages(created_at)"
+        )
+        await conn.commit()
+
 
 
 def _bounded_content(content: str) -> str:
