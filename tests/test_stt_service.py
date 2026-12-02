@@ -701,3 +701,109 @@ async def test_make_test_wav_bytes_is_a_valid_wav_file():
         assert w.getnchannels() == 1
         assert w.getframerate() == 16000
         assert w.getnframes() > 0
+
+@pytest.mark.asyncio
+async def test_transcribe_rejects_oversized_input_before_provider_calls(monkeypatch):
+    monkeypatch.setattr(stt_service, "_MAX_INPUT_AUDIO_BYTES", 4)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["groq"])
+
+    with pytest.raises(stt_service.SttProviderError, match="۲۰ مگابایت"):
+        await stt_service.transcribe(b"12345")
+
+    assert _FakeAsyncClient.calls == []
+
+
+@pytest.mark.asyncio
+async def test_ogg_to_wav_applies_duration_and_output_caps(monkeypatch):
+    class FakeProcess:
+        returncode = 0
+
+        async def communicate(self, input=None):
+            self.input = input
+            return b"FAKE-WAV", b""
+
+        async def wait(self):
+            return None
+
+        def kill(self):
+            self.returncode = -9
+
+    process = FakeProcess()
+    call = {}
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        call["args"] = args
+        call["kwargs"] = kwargs
+        return process
+
+    monkeypatch.setattr(stt_service.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+    monkeypatch.setattr(stt_service, "_MAX_AUDIO_DURATION_SECONDS", 120)
+    monkeypatch.setattr(stt_service, "_MAX_WAV_OUTPUT_BYTES", 1024)
+
+    result = await stt_service._ogg_to_wav_bytes(b"compressed-audio")
+
+    assert result == b"FAKE-WAV"
+    assert call["args"][call["args"].index("-t") + 1] == "120"
+    assert call["args"][call["args"].index("-fs") + 1] == "1024"
+    assert call["kwargs"]["stdin"] == stt_service.asyncio.subprocess.PIPE
+    assert process.input == b"compressed-audio"
+
+
+@pytest.mark.asyncio
+async def test_ogg_to_wav_rejects_output_that_exceeds_hard_cap(monkeypatch):
+    class FakeProcess:
+        returncode = 0
+
+        async def communicate(self, input=None):
+            return b"x" * 6, b""
+
+        async def wait(self):
+            return None
+
+        def kill(self):
+            self.returncode = -9
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        return FakeProcess()
+
+    monkeypatch.setattr(stt_service.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+    monkeypatch.setattr(stt_service, "_MAX_WAV_OUTPUT_BYTES", 5)
+
+    with pytest.raises(stt_service.SttProviderError, match="سقف مجاز"):
+        await stt_service._ogg_to_wav_bytes(b"audio")
+
+
+@pytest.mark.asyncio
+async def test_ogg_to_wav_kills_subprocess_when_task_is_cancelled(monkeypatch):
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    class FakeProcess:
+        returncode = None
+
+        async def communicate(self, input=None):
+            started.set()
+            await asyncio.Event().wait()
+
+        async def wait(self):
+            return None
+
+        def kill(self):
+            self.returncode = -9
+            cancelled.set()
+
+    process = FakeProcess()
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr(stt_service.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+    task = asyncio.create_task(stt_service._ogg_to_wav_bytes(b"audio"))
+    await started.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert cancelled.is_set()
