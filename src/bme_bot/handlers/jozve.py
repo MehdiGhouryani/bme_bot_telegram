@@ -201,6 +201,7 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
             stt_result.text,
             _load_prompt(),
             max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
+            usage_label="jozve",
         )
     except ai_service.AIResponseEmpty as e:
         if reservation_id:
