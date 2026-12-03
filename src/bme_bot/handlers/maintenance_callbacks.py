@@ -161,9 +161,17 @@ async def _send_item(
 
     if media_result.status is DeliveryStatus.REJECTED:
         if caption.strip():
-            return await _send_text_item(
+            caption_result = await _send_text_item(
                 context, chat_id, caption, label=f"maintenance_item:{index}:caption_fallback",
             )
+            # The caption remains useful context, but the media itself failed.
+            # Report the item as partial rather than counting it as fully delivered.
+            if caption_result.status is DeliveryStatus.SENT:
+                return DeliveryResult(
+                    DeliveryStatus.REJECTED,
+                    error_type="MediaRejectedCaptionDelivered",
+                )
+            return caption_result
         return media_result
     if media_result.status is not DeliveryStatus.SENT:
         return media_result
