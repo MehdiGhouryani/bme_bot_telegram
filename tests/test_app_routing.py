@@ -399,3 +399,25 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     assert calls["system_health_monitor"].args[0] is app.system_health.run_system_health_check
     assert calls["system_health_monitor"].kwargs["interval"] == 6 * 60 * 60
     assert calls["system_health_monitor"].kwargs["first"] == 60
+
+
+
+@pytest.mark.asyncio
+async def test_quiz_count_callback_owns_acknowledgement_before_generic_route(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="quiz_count:5", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=4242),
+        effective_chat=SimpleNamespace(id=4242),
+    )
+    context = SimpleNamespace(user_data={"awaiting_quiz_count": True})
+    quiz_handler = AsyncMock()
+    monkeypatch.setattr(app.quiz, "handle_quiz_count_callback", quiz_handler)
+
+    await app.callback_handler(update, context)
+
+    quiz_handler.assert_awaited_once_with(update, context, "quiz_count:5")
+    query.answer.assert_not_awaited()
