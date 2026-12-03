@@ -189,6 +189,22 @@ async def test_admin_item_list_is_paginated(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+async def test_existing_maintenance_state_rejects_updates_from_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+
+    result = await mae.show_item_menu(_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert "گفت‌وگوی دیگری" in query.answers[-1][0]
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+    assert not query.edited_text
+
+
+@pytest.mark.asyncio
 async def test_admin_management_does_not_overwrite_pending_edit_in_another_chat(temp_equipment_db):
     context = _context(user_data={
         "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
