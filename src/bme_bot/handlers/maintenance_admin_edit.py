@@ -90,7 +90,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
     """Re-check permissions and keep one pending maintenance draft bound to its chat."""
     user = update.effective_user
     if user and is_admin(user.id):
-        current_chat = update.effective_chat
+        current_chat = getattr(update, "effective_chat", None)
         pending_states = (
             context.user_data.get("maint_admin_pending"),
             context.user_data.get("maint_admin_delete_pending"),
