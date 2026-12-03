@@ -153,3 +153,24 @@ async def test_membership_required_answers_callback_query_when_not_a_member():
 
     query.answer.assert_awaited_once_with()
     assert join_message.replies  # دعوت به عضویت هم همچنان رفته
+
+
+
+@pytest.mark.asyncio
+async def test_membership_required_delegates_check_button_to_single_lookup_handler(monkeypatch):
+    status_lookup = AsyncMock(return_value="member")
+    monkeypatch.setattr(membership, "_get_membership_status", status_lookup)
+    handler = AsyncMock()
+    wrapped = membership.membership_required(handler)
+    query = SimpleNamespace(data="check_membership", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace()
+
+    await wrapped(update, context)
+
+    handler.assert_awaited_once_with(update, context)
+    status_lookup.assert_not_awaited()
+    query.answer.assert_not_awaited()
