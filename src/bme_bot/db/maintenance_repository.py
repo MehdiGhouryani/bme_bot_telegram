@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 import uuid
 
@@ -44,6 +45,7 @@ def _validate_section(device_name: str, item_key: str) -> None:
         raise ValueError(f"unknown maintenance device: {device_name!r}")
     if not isinstance(item_key, str) or not (
         item_key in maintenance_catalog.ITEM_KEYS
+        or re.fullmatch(r"c[A-Za-z0-9_-]{20}", item_key)
         or re.fullmatch(r"custom_[0-9a-f]{32}", item_key)
     ):
         raise ValueError(f"unknown maintenance item_key: {item_key!r}")
@@ -229,7 +231,9 @@ async def create_section(
                 (device_name,),
             ) as cursor:
                 row = await cursor.fetchone()
-            item_key = "custom_" + uuid.uuid4().hex
+            # 120 random bits encoded in 20 URL-safe characters keep section
+            # keys compact enough for Telegram's 64-byte callback_data limit.
+            item_key = "c" + base64.urlsafe_b64encode(uuid.uuid4().bytes[:15]).decode("ascii").rstrip("=")
             await conn.execute(
                 "INSERT INTO device_maintenance_sections "
                 "(device_name, item_key, label, display_order, is_custom, version) "
