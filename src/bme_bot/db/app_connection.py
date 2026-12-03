@@ -182,6 +182,18 @@ async def setup_users_database():
                            last_seen TEXT NOT NULL,
                            sample_traceback TEXT NOT NULL)''')
 
+        # Daily, content-free AI token aggregates (no prompt, answer, or user IDs).
+        await conn.execute('''CREATE TABLE IF NOT EXISTS ai_token_usage_daily
+                          (usage_date TEXT NOT NULL, feature TEXT NOT NULL, model TEXT NOT NULL,
+                           request_count INTEGER NOT NULL DEFAULT 0,
+                           prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                           completion_tokens INTEGER NOT NULL DEFAULT 0,
+                           total_tokens INTEGER NOT NULL DEFAULT 0,
+                           usage_missing_count INTEGER NOT NULL DEFAULT 0,
+                           truncated_count INTEGER NOT NULL DEFAULT 0,
+                           updated_at TEXT NOT NULL,
+                           PRIMARY KEY (usage_date, feature, model))''')
+
         # ستون‌های جدید (اگر قبلاً اضافه نشده) — عیناً همان الگوی last_request_timestamp
         for alter_statement in (
             "ALTER TABLE ai_usage ADD COLUMN last_request_timestamp INTEGER DEFAULT 0",
