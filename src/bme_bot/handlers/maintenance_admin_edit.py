@@ -90,23 +90,27 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
     """Re-check permissions and keep one pending maintenance draft bound to its chat."""
     user = update.effective_user
     if user and is_admin(user.id):
-        pending = context.user_data.get("maint_admin_pending")
         current_chat = update.effective_chat
-        pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
-        if (
-            pending_chat_id is not None
-            and current_chat is not None
-            and pending_chat_id != current_chat.id
-        ):
-            message = "یک ویرایش یا افزودن تعمیرات در گفت‌وگوی دیگری باز است؛ ابتدا همان را تکمیل یا لغو کنید."
-            query = getattr(update, "callback_query", None)
-            if query:
-                await query.answer(message, show_alert=True)
-            else:
-                effective_message = getattr(update, "effective_message", None) or getattr(update, "message", None)
-                if effective_message:
-                    await effective_message.reply_text(message)
-            return False
+        pending_states = (
+            context.user_data.get("maint_admin_pending"),
+            context.user_data.get("maint_admin_delete_pending"),
+        )
+        for pending in pending_states:
+            pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
+            if (
+                pending_chat_id is not None
+                and current_chat is not None
+                and pending_chat_id != current_chat.id
+            ):
+                message = "یک عملیات تعمیرات در گفت‌وگوی دیگری باز است؛ ابتدا همان را تکمیل یا لغو کنید."
+                query = getattr(update, "callback_query", None)
+                if query:
+                    await query.answer(message, show_alert=True)
+                else:
+                    effective_message = getattr(update, "effective_message", None) or getattr(update, "message", None)
+                    if effective_message:
+                        await effective_message.reply_text(message)
+                return False
         return True
 
     pending = context.user_data.get("maint_admin_pending")
@@ -258,9 +262,12 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not query.message:
         await query.answer("پیام مبدأ در دسترس نیست.", show_alert=True)
         return ConversationHandler.END
-    active_pending = context.user_data.get("maint_admin_pending")
+    active_pending = (
+        context.user_data.get("maint_admin_pending")
+        or context.user_data.get("maint_admin_delete_pending")
+    )
     if isinstance(active_pending, dict) and active_pending.get("chat_id") != query.message.chat_id:
-        await query.answer("ویرایش یا افزودن دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
+        await query.answer("عملیات دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
         return ConversationHandler.END
 
     _, device = query.data.split(":", 1)
@@ -657,6 +664,7 @@ async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_
     token = uuid.uuid4().hex
     context.user_data["maint_admin_delete_pending"] = {
         "token": token, "device": device, "item_key": item_key,
+        "chat_id": query.message.chat_id if query.message else None,
         "item_id": item_id, "expected_revision": expected_revision,
         "message_id": getattr(query.message, "message_id", None),
         "operation_id": uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-delete:{token}").hex,
