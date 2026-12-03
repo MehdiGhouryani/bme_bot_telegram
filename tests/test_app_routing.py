@@ -348,7 +348,6 @@ async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.asyncio
 async def test_admin_service_health_test_cancellation_clears_progress(monkeypatch):
     import asyncio
 
@@ -391,6 +390,7 @@ async def test_admin_service_health_test_cancellation_clears_progress(monkeypatc
     assert manager.active_count == 0
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
