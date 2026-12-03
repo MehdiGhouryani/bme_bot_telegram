@@ -94,3 +94,35 @@ def test_max_bytes_constant_is_five_megabytes():
     from bme_bot import logging_setup
 
     assert logging_setup._MAX_BYTES_PER_FILE == 5 * 1024 * 1024
+
+
+
+def test_configure_logging_uses_private_directory_and_file(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    import pytest
+    from bme_bot import config, logging_setup
+
+    if os.name != "posix":
+        pytest.skip("POSIX permission bits are required")
+
+    log_dir = tmp_path / "logs"
+    monkeypatch.setattr(config, "LOG_DIR", str(log_dir))
+    root_logger = logging.getLogger()
+    existing_handlers = set(root_logger.handlers)
+
+    previous_umask = os.umask(0)
+    try:
+        logging_setup.configure_logging()
+    finally:
+        os.umask(previous_umask)
+
+    try:
+        assert stat.S_IMODE(log_dir.stat().st_mode) == 0o700
+        assert stat.S_IMODE((log_dir / "bot.log").stat().st_mode) == 0o600
+    finally:
+        for handler in list(root_logger.handlers):
+            if handler not in existing_handlers:
+                root_logger.removeHandler(handler)
+                handler.close()

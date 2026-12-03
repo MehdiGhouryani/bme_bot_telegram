@@ -44,6 +44,26 @@ _BACKUP_SUFFIX = ".db.gz"
 _MAX_TELEGRAM_FILE_BYTES = 49 * 1024 * 1024
 
 
+def _prepare_private_backup_directory(path: str) -> str:
+    """Create/repair a backup directory with owner-only access on POSIX hosts."""
+    absolute_path = os.path.abspath(path)
+    if os.path.islink(absolute_path):
+        raise ValueError("backup directory must not be a symlink")
+    os.makedirs(absolute_path, mode=0o700, exist_ok=True)
+    if not os.path.isdir(absolute_path):
+        raise NotADirectoryError(absolute_path)
+    # Existing directories are common on long-lived servers; tighten their
+    # permissions too instead of relying only on the creation-time umask.
+    os.chmod(absolute_path, 0o700)
+    return absolute_path
+
+
+def _create_private_file(path: str) -> None:
+    """Create a new owner-readable/writable file without a permissive umask window."""
+    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+
+
 def create_backup(
     src_path: str,
     dest_dir: str,
@@ -61,7 +81,7 @@ def create_backup(
 
     now = now or datetime.datetime.now()
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    os.makedirs(dest_dir, exist_ok=True)
+    dest_dir = _prepare_private_backup_directory(dest_dir)
 
     if not prefix or os.path.basename(prefix) != prefix:
         raise ValueError("backup prefix must be a non-empty filename prefix")
@@ -71,6 +91,10 @@ def create_backup(
     tmp_gz = final_path + ".tmp"
 
     try:
+        # The uncompressed snapshot contains the same private rows as users.db.
+        # Pre-create it with 0600 before SQLite opens it; relying on umask would
+        # briefly expose a 0644 file on typical VPS configurations.
+        _create_private_file(tmp_db)
         src = sqlite3.connect(src_path, timeout=30)
         try:
             dst = sqlite3.connect(tmp_db)
@@ -85,6 +109,7 @@ def create_backup(
             src.close()
 
         expected_digest = _sha256_file(tmp_db)
+        _create_private_file(tmp_gz)
         with open(tmp_db, "rb") as f_in, gzip.open(tmp_gz, "wb", compresslevel=6) as f_out:
             shutil.copyfileobj(f_in, f_out)
 
