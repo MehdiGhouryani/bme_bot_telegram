@@ -481,8 +481,6 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
     elif data == "admin_menu:settings":
         text, markup = welcome.render_settings_menu(await welcome.is_welcome_enabled())
         await query.edit_message_text(text, reply_markup=markup)
-    elif data == "admin_settings_welcome_toggle":
-        await welcome.handle_settings_toggle(update, context)
     elif data == "admin_menu:admins":
         # دکمه فقط برای ادمین اصلی رندر می‌شه، ولی callback_data خودش
         # مخفی نیست — دفاع در عمق: سمت سرور هم صریح چک می‌کنیم، نه فقط
