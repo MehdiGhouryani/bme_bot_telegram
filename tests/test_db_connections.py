@@ -217,7 +217,7 @@ async def test_wal_failure_is_swallowed_and_connection_still_works(tmp_path, mon
 
 
 @pytest.mark.asyncio
-async def test_users_db_uses_wal_and_equipment_db_does_not(tmp_path, monkeypatch):
+async def test_users_db_and_equipment_db_use_wal(tmp_path, monkeypatch):
     from bme_bot.db import _connection_factory as factory
 
     monkeypatch.setattr(factory, "_wal_enabled_paths", set())
@@ -234,7 +234,7 @@ async def test_users_db_uses_wal_and_equipment_db_does_not(tmp_path, monkeypatch
         await conn.commit()
 
     assert await _journal_mode(tmp_path / "u.db") == "wal"
-    assert await _journal_mode(tmp_path / "e.db") == "delete"
+    assert await _journal_mode(tmp_path / "e.db") == "wal"
 
 
 @pytest.mark.asyncio
@@ -281,3 +281,41 @@ async def test_equipment_connection_refuses_to_create_missing_reference_db(tmp_p
             pass
 
     assert not db_path.exists()
+
+
+
+@pytest.mark.asyncio
+async def test_equipment_reader_snapshot_does_not_block_admin_write(tmp_path, monkeypatch):
+    """کاربر می‌تواند در حال خواندن نسخه‌ی فعلی باشد و ویرایش ادمین commit شود."""
+    db_path = tmp_path / "equipment-concurrency.db"
+    db_path.touch()  # equipment_connection must never create a missing reference DB.
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(db_path))
+
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("CREATE TABLE information (name TEXT, structure TEXT)")
+        await conn.execute("INSERT INTO information VALUES ('xray', 'نسخه اول')")
+        await conn.commit()
+
+    async with equipment_connection.get_connection() as reader:
+        await reader.execute("BEGIN")
+        async with reader.execute("SELECT structure FROM information WHERE name = 'xray'") as cur:
+            assert (await cur.fetchone())[0] == "نسخه اول"
+
+        # WAL allows the admin's write transaction to commit while this reader
+        # keeps its original, internally consistent SQLite snapshot open.
+        async with equipment_connection.get_connection() as writer:
+            await writer.execute("BEGIN IMMEDIATE")
+            await writer.execute(
+                "UPDATE information SET structure = 'نسخه دوم' WHERE name = 'xray'"
+            )
+            await writer.commit()
+
+        async with reader.execute("SELECT structure FROM information WHERE name = 'xray'") as cur:
+            assert (await cur.fetchone())[0] == "نسخه اول"
+        await reader.rollback()
+
+    async with equipment_connection.get_connection() as conn:
+        async with conn.execute("SELECT structure FROM information WHERE name = 'xray'") as cur:
+            assert (await cur.fetchone())[0] == "نسخه دوم"
+
+    assert await _journal_mode(db_path) == "wal"
