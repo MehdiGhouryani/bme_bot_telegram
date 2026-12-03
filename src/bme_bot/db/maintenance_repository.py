@@ -30,12 +30,14 @@
 from __future__ import annotations
 
 from . import equipment_connection, equipment_operation_ledger
-from .. import maintenance_catalog
+from .. import maintenance_catalog, equipment_tree
 
 
 def _validate_section(device_name: str, item_key: str) -> None:
     if not isinstance(device_name, str) or not device_name.strip():
         raise ValueError("device_name must be a non-empty string")
+    if not equipment_tree.is_device(device_name):
+        raise ValueError(f"unknown maintenance device: {device_name!r}")
     if item_key not in maintenance_catalog.ITEM_KEYS:
         raise ValueError(f"unknown maintenance item_key: {item_key!r}")
 
