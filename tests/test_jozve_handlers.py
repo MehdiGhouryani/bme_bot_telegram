@@ -5,6 +5,7 @@
 # تحویل نهایی به‌شکل فایل .md. ساختار از test_stt_handlers.py الگو گرفته
 # شده، با تفاوت‌های لازم برای پایپ‌لاین دومرحله‌ای (STT + AI).
 
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -438,3 +439,21 @@ async def test_rejected_when_telegram_file_metadata_exceeds_cap_before_download(
     context.bot.get_file.assert_awaited_once_with("voice-id")
     telegram_file.download_as_bytearray.assert_not_awaited()
     message.reply_text.assert_awaited_once_with(jozve._TOO_LARGE_MESSAGE)
+
+@pytest.mark.asyncio
+async def test_cancelled_jozve_transcription_commits_usage_and_deletes_processing_message(monkeypatch):
+    update, message = _make_voice_update()
+    context = _make_context(user_data={"awaiting_jozve_audio": True})
+    processing_message = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    monkeypatch.setattr(
+        stt_service, "transcribe", AsyncMock(side_effect=asyncio.CancelledError),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await jozve.handle_jozve_audio_message(update, context)
+
+    jozve_usage_repository.complete_jozve_reservation.assert_awaited_once_with("reservation-1")
+    jozve_usage_repository.release_jozve_reservation.assert_not_awaited()
+    processing_message.delete.assert_awaited_once()
+
