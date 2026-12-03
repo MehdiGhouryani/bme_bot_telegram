@@ -76,12 +76,23 @@ def configure_logging() -> None:
     از هر فراخوانی logging.getLogger(__name__) واقعی دیگر صدا زده شود
     (خودِ getLogger مشکلی ندارد، فقط handler ها تا این تابع صدا زده نشوند
     ثبت نمی‌شوند)."""
-    os.makedirs(config.LOG_DIR, exist_ok=True)
+    log_dir = os.path.abspath(config.LOG_DIR)
+    if os.path.islink(log_dir):
+        raise ValueError("log directory must not be a symlink")
+    os.makedirs(log_dir, mode=0o700, exist_ok=True)
+    os.chmod(log_dir, 0o700)
+
+    log_path = os.path.join(log_dir, "bot.log")
+    if os.path.islink(log_path):
+        raise ValueError("log file must not be a symlink")
+    descriptor = os.open(log_path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+    os.chmod(log_path, 0o600)
 
     formatter = logging.Formatter(fmt=_LOG_FORMAT, datefmt=_DATE_FORMAT)
 
     file_handler = _TruncatingRotatingFileHandler(
-        filename=os.path.join(config.LOG_DIR, "bot.log"),
+        filename=log_path,
         maxBytes=_MAX_BYTES_PER_FILE,
         backupCount=0,
         encoding="utf-8",
