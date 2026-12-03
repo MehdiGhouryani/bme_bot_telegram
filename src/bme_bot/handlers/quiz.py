@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import asyncio
 import json
 import logging
 import zipfile
@@ -38,6 +39,7 @@ from ..services import ai_service
 from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages, quiz_archive
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -310,9 +312,20 @@ async def _generate_and_send_quiz(
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, chat_id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await quiz_usage_repository.release_quiz_reservation(reservation_id)
@@ -330,6 +343,16 @@ async def _generate_and_send_quiz(
             usage_label="quiz",
         )
         questions = _parse_and_validate_quiz(raw_text)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
     except ai_service.AIResponseEmpty as e:
         # برخلاف QuizGenerationError پایین‌تر (که AI واقعاً پاسخ داده ولی
         # JSON نامعتبر بوده)، این حالت یعنی یه درخواست AI واقعی زده و
