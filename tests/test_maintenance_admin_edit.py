@@ -82,7 +82,12 @@ class FakeBot:
 
 
 def _callback_update(query, user_id=42):
-    return SimpleNamespace(callback_query=query, effective_user=SimpleNamespace(id=user_id))
+    chat_id = getattr(getattr(query, "message", None), "chat_id", None)
+    return SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=user_id),
+        effective_chat=SimpleNamespace(id=chat_id) if chat_id is not None else None,
+    )
 
 
 def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None, entities=None, caption_entities=None):
