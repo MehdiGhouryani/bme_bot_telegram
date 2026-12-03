@@ -74,7 +74,8 @@ async def test_check_membership_reaches_welcome_message_after_callback_query(tem
     context = SimpleNamespace(
         bot=SimpleNamespace(
             get_chat_member=AsyncMock(return_value=SimpleNamespace(status="member")),
-        )
+        ),
+        user_data={},
     )
 
     await membership.check_membership(update, context)  # نباید هیچ استثنایی بیندازد
