@@ -333,6 +333,10 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
     if data == "ai_confirm_send":
         question = context.user_data.pop("ai_question_text", None)
         if not question:
+            try:
+                await query.answer()
+            except Exception:
+                pass
             await query.edit_message_text(
                 "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره از منو شروع کنید."
             )
@@ -360,6 +364,10 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
     elif data == "ai_edit_question":
         if not context.user_data.get("ai_question_text"):
+            try:
+                await query.answer()
+            except Exception:
+                pass
             await query.edit_message_text(
                 "این پرسش لغو شده یا منقضی شده است. لطفاً دوباره از منو شروع کنید."
             )
@@ -388,3 +396,5 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
             )
         else:
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {message}")
+    else:
+        await query.answer("این انتخاب معتبر نیست یا منقضی شده است.", show_alert=True)

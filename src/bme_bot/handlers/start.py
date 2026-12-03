@@ -16,11 +16,16 @@ from telegram.ext import ContextTypes
 
 from ..db import users_repository
 from ..keyboards import reply_keyboards
+from ..utils.pending_user_state import clear_pending_user_state
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """با شروع ربات، اطلاعات کاربر را ذخیره کرده و منوی اصلی را نمایش می‌دهد."""
     user = update.effective_user
+
+    # /start is also the user's explicit "go back to the beginning" action.
+    # Do not let an unfinished one-shot prompt consume the next normal message.
+    clear_pending_user_state(context.user_data)
 
     await users_repository.save_user(user.id, user.username, update.effective_chat.id)
 

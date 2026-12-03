@@ -82,7 +82,12 @@ async def call_with_breaker(
         breaker.release_probe()
         raise
     except Exception as exc:
-        if not isinstance(exc, excluded_exceptions):
+        if isinstance(exc, excluded_exceptions):
+            # In half-open, every accepted call owns the single probe slot.
+            # A configuration skip is not a provider failure, but it must
+            # still release that slot so a later configured attempt can probe.
+            breaker.release_probe()
+        else:
             breaker.record_failure()
         raise
     breaker.record_success()

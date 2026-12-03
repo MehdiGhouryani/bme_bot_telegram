@@ -105,3 +105,67 @@ async def test_update_without_effective_user_is_ignored(monkeypatch):
     await global_gate.enforce_ban_and_track_activity(update, context)
 
     is_banned_mock.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_last_seen_write_failure_does_not_block_a_non_banned_user(monkeypatch):
+    """Activity telemetry must not turn a successful ban check into an outage."""
+    monkeypatch.setattr(users_repository, "is_banned", AsyncMock(return_value=False))
+    touch_mock = AsyncMock(side_effect=RuntimeError("temporary sqlite write failure"))
+    monkeypatch.setattr(users_repository, "touch_last_seen", touch_mock)
+
+    update = SimpleNamespace(effective_user=SimpleNamespace(id=99), callback_query=None)
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+
+    await global_gate.enforce_ban_and_track_activity(update, context)
+
+    touch_mock.assert_awaited_once_with(99)
+
+
+
+@pytest.mark.asyncio
+async def test_ban_lookup_failure_fails_closed_and_notifies_private_user(monkeypatch):
+    monkeypatch.setattr(
+        users_repository, "is_banned",
+        AsyncMock(side_effect=RuntimeError("temporary sqlite read failure")),
+    )
+    touch_mock = AsyncMock()
+    monkeypatch.setattr(users_repository, "touch_last_seen", touch_mock)
+
+    update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=42),
+        callback_query=None,
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+
+    with pytest.raises(ApplicationHandlerStop):
+        await global_gate.enforce_ban_and_track_activity(update, context)
+
+    context.bot.send_message.assert_awaited_once()
+    assert "امکان بررسی دسترسی" in context.bot.send_message.await_args.kwargs["text"]
+    touch_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ban_lookup_failure_fails_closed_for_callback_query(monkeypatch):
+    monkeypatch.setattr(
+        users_repository, "is_banned",
+        AsyncMock(side_effect=RuntimeError("temporary sqlite read failure")),
+    )
+    query = SimpleNamespace(answer=AsyncMock())
+    update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=42),
+        callback_query=query,
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+    
+    with pytest.raises(ApplicationHandlerStop):
+        await global_gate.enforce_ban_and_track_activity(update, context)
+
+    query.answer.assert_awaited_once()
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    assert "امکان بررسی دسترسی" in query.answer.await_args.args[0]
+    context.bot.send_message.assert_not_called()

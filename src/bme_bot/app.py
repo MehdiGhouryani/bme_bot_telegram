@@ -43,6 +43,7 @@ from .keyboards import menu_builder, reply_keyboards
 from .utils import admin as admin_utils
 from .utils import db_backup, error_reporting, messages, system_health, telegram_error_handler
 from .utils.log_context import with_update_correlation
+from .utils.pending_user_state import clear_pending_user_state
 
 logger = logging.getLogger(__name__)
 
@@ -73,22 +74,13 @@ def _tehran_time(hour: int, minute: int = 0) -> datetime.time:
     return local_datetime.timetz()
 
 
-_PENDING_USER_STATE_KEYS = (
-    "awaiting_request", "awaiting_ai_question", "ai_question_text",
-    "awaiting_ocr_image", "awaiting_stt_voice", "awaiting_quiz_count",
-    "awaiting_quiz_text", "quiz_question_count", "awaiting_jozve_audio",
-)
-
-
 async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
-    for key in _PENDING_USER_STATE_KEYS:
-        context.user_data.pop(key, None)
+    clear_pending_user_state(context.user_data)
 
 
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Cancel one-shot user input flows; ConversationHandler flows keep their own /cancel fallbacks."""
-    has_pending_action = any(context.user_data.get(key) for key in _PENDING_USER_STATE_KEYS)
-    await _clear_user_state(context)
+    has_pending_action = clear_pending_user_state(context.user_data)
     message = (
         "✅ عملیات جاری لغو شد. هر زمان خواستید می‌توانید از منو دوباره شروع کنید."
         if has_pending_action
@@ -221,22 +213,38 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
         return
 
+    # Specialized handlers own callbacks that may show alerts or perform
+    # multi-step work. Route them before the generic acknowledgement so each
+    # Telegram callback id is answered at most once.
+    if data.startswith("quiz_count:"):
+        await quiz.handle_quiz_count_callback(update, context, data)
+        return
+    if data.startswith("ai_"):
+        await ai_assistant.handle_ai_callback(update, context, data)
+        return
+    if data.startswith("admin_menu:"):
+        await admin.handle_admin_menu_callback(update, context)
+        return
+    if data == "admin_settings_welcome_toggle":
+        await welcome.handle_settings_toggle(update, context)
+        return
+    if data == "check_membership":
+        await membership.check_membership(update, context)
+        return
+
+    # Only simple navigation callbacks are acknowledged by the dispatcher.
+    # Unknown payloads receive one alert and are not answered a second time.
+    if data not in {"back_to_main", "next_question", "previous_question"}:
+        try:
+            await query.answer("این بخش هنوز آماده نشده است.", show_alert=True)
+        except Exception:
+            pass
+        return
+
     try:
         await query.answer()
     except Exception:
         pass
-
-    if data.startswith("quiz_count:"):
-        await quiz.handle_quiz_count_callback(update, context, data)
-        return
-
-    if data.startswith("ai_"):
-        await ai_assistant.handle_ai_callback(update, context, data)
-        return
-
-    if data.startswith("admin_menu:"):
-        await admin.handle_admin_menu_callback(update, context)
-        return
 
     if data == "back_to_main":
         reply_markup = menu_builder.get_main_menu_markup()
@@ -244,17 +252,10 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_reply_markup(reply_markup=reply_markup)
         except Exception as e:
             logger.warning("back_to_main edit failed: %s", e)
-    elif data == "check_membership":
-        await membership.check_membership(update, context)
     elif data == "next_question":
         await education.show_next_question_page(update, context)
     elif data == "previous_question":
         await education.show_previous_question_page(update, context)
-    else:
-        try:
-            await query.answer("این بخش هنوز آماده نشده است.", show_alert=True)
-        except Exception:
-            pass
 
 
 async def _describe_update(update: object, error: Exception | None = None) -> str:

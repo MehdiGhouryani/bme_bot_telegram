@@ -155,3 +155,28 @@ def test_emit_without_running_loop_does_not_raise(_reset_handler_state):
     handler = telegram_error_handler.TelegramAdminErrorHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))
     handler.emit(_make_record())  # sync، بدون asyncio.run/pytest.mark.asyncio
+
+
+
+def test_error_alert_throttle_cache_is_bounded(_reset_handler_state):
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+
+    for index in range(telegram_error_handler._ALERT_CACHE_MAX_ENTRIES + 25):
+        assert handler._should_send(f"unique-error-{index}") is True
+
+    assert len(handler._last_sent_at) == telegram_error_handler._ALERT_CACHE_MAX_ENTRIES
+    assert "unique-error-0" not in handler._last_sent_at
+    assert f"unique-error-{telegram_error_handler._ALERT_CACHE_MAX_ENTRIES + 24}" in handler._last_sent_at
+
+
+def test_expired_error_alert_keys_are_pruned(_reset_handler_state, monkeypatch):
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+    handler._last_sent_at["expired"] = 1.0
+    handler._last_sent_at["fresh"] = 999.0
+    monkeypatch.setattr(telegram_error_handler.time, "monotonic", lambda: 1000.0)
+
+    assert handler._should_send("new-error") is True
+
+    assert "expired" not in handler._last_sent_at
+    assert "fresh" in handler._last_sent_at
+    assert "new-error" in handler._last_sent_at

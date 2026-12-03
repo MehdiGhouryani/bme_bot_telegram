@@ -64,6 +64,13 @@ def membership_required(func):
         if not user:
             return
 
+        # This callback is the membership check itself. Let its handler perform
+        # the single authoritative API lookup and present the result; checking
+        # here first would make one button press issue two network requests.
+        callback_query = getattr(update, "callback_query", None)
+        if callback_query and getattr(callback_query, "data", None) == "check_membership":
+            return await func(update, context, *args, **kwargs)
+
         status = await _get_membership_status(context, user.id)
 
         if status is None:

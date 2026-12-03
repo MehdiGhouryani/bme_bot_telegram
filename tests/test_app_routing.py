@@ -399,3 +399,110 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     assert calls["system_health_monitor"].args[0] is app.system_health.run_system_health_check
     assert calls["system_health_monitor"].kwargs["interval"] == 6 * 60 * 60
     assert calls["system_health_monitor"].kwargs["first"] == 60
+
+
+
+@pytest.mark.asyncio
+async def test_quiz_count_callback_owns_acknowledgement_before_generic_route(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="quiz_count:5", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=4242),
+        effective_chat=SimpleNamespace(id=4242),
+    )
+    context = SimpleNamespace(user_data={"awaiting_quiz_count": True})
+    quiz_handler = AsyncMock()
+    monkeypatch.setattr(app.quiz, "handle_quiz_count_callback", quiz_handler)
+
+    await app.callback_handler(update, context)
+
+    quiz_handler.assert_awaited_once_with(update, context, "quiz_count:5")
+    query.answer.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_callback_owns_acknowledgement(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="admin_menu:stats", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(user_data={})
+    handler = AsyncMock()
+    monkeypatch.setattr(app.admin, "handle_admin_menu_callback", handler)
+
+    await app.callback_handler(update, context)
+
+    handler.assert_awaited_once_with(update, context)
+    query.answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_membership_callback_owns_acknowledgement(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="check_membership", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(user_data={})
+    handler = AsyncMock()
+    monkeypatch.setattr(app.membership, "check_membership", handler)
+
+    await app.callback_handler(update, context)
+
+    handler.assert_awaited_once_with(update, context)
+    query.answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_welcome_toggle_callback_owns_acknowledgement(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="admin_settings_welcome_toggle", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(user_data={})
+    handler = AsyncMock()
+    monkeypatch.setattr(app.welcome, "handle_settings_toggle", handler)
+
+    await app.callback_handler(update, context)
+
+    handler.assert_awaited_once_with(update, context)
+    query.answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unknown_callback_is_answered_exactly_once(monkeypatch):
+    monkeypatch.setattr(
+        app.membership, "_get_membership_status", AsyncMock(return_value="member"),
+    )
+    query = SimpleNamespace(data="unknown_callback", answer=AsyncMock())
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(user_data={})
+
+    await app.callback_handler(update, context)
+
+    query.answer.assert_awaited_once_with(
+        "این بخش هنوز آماده نشده است.",
+        show_alert=True,
+    )
