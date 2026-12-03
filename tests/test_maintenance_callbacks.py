@@ -209,6 +209,7 @@ async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
     assert bot.sent_messages[0] == (111, "متن اول", None)
+    assert bot.sent_messages[1] == (111, "کپشن", None)
     assert bot.sent_photos == [(111, "file_abc", None)]
     assert bot.sent_videos == [(111, "file_xyz", None)]
     assert bot.sent_messages[1] == (111, "کپشن", None)
