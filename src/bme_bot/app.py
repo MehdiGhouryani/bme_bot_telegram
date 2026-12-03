@@ -213,14 +213,16 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
         return
 
+    # Quiz count callbacks own their acknowledgement because the handler
+    # returns alerts for invalid/stale selections. Do not pre-answer here.
+    if data.startswith("quiz_count:"):
+        await quiz.handle_quiz_count_callback(update, context, data)
+        return
+
     try:
         await query.answer()
     except Exception:
         pass
-
-    if data.startswith("quiz_count:"):
-        await quiz.handle_quiz_count_callback(update, context, data)
-        return
 
     if data.startswith("ai_"):
         await ai_assistant.handle_ai_callback(update, context, data)
