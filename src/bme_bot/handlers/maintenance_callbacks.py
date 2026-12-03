@@ -18,7 +18,6 @@ import logging
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
-from .. import maintenance_catalog
 from ..db import maintenance_repository
 from ..keyboards import menu_builder
 from ..utils.admin import is_admin
@@ -30,6 +29,13 @@ from ..utils.text_chunking import split_into_chunks, utf16_len
 logger = logging.getLogger(__name__)
 
 _NOT_FOUND_MESSAGE = "اطلاعاتی یافت نشد."
+
+
+def _view_section_callback(device: str, item_key: str) -> str:
+    callback_data = f"maint_view_v:{device}:{item_key}"
+    if len(callback_data.encode("utf-8")) > 64:
+        raise ValueError("maintenance viewer callback_data exceeds Telegram's 64-byte limit")
+    return callback_data
 
 
 async def with_maintenance_button(
@@ -59,17 +65,18 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     if not await maintenance_repository.is_enabled(device):
         await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
         return
-    populated_keys = await maintenance_repository.get_populated_item_keys(device)
-    if not populated_keys:
+    sections = await maintenance_repository.get_sections(device)
+    populated_sections = [section for section in sections if section["item_count"] > 0]
+    if not populated_sections:
         await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
         return
 
     rows = [
         [InlineKeyboardButton(
-            maintenance_catalog.get_label(item_key),
-            callback_data=f"maint_view_item:{device}:{item_key}",
+            section["label"],
+            callback_data=_view_section_callback(device, section["item_key"]),
         )]
-        for item_key in populated_keys
+        for section in populated_sections
     ]
     rows.append([InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)])
 
@@ -259,13 +266,13 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     query = update.callback_query
 
-    if data.startswith("maint_view_item:"):
+    if data.startswith(("maint_view_item:", "maint_view_v:")):
         parts = data.split(":", 2)
         if len(parts) != 3:
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         _, device, item_key = parts
-        if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+        if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         await _show_items(update, context, device, item_key)

@@ -153,7 +153,7 @@ async def test_valid_open_shows_disabled_status_and_empty_counts(temp_equipment_
     assert any("خالی" in t for t in button_texts)
     callback_datas = _flatten(query.edited_reply_markup)
     assert "maint_admin_set_enabled:xray:1:0" in callback_datas
-    assert "maint_admin_item:xray:common_failures" in callback_datas
+    assert "mi:xray:common_failures" in callback_datas
     assert "maint_admin_exit:xray" in callback_datas
 
 
@@ -182,10 +182,10 @@ async def test_admin_item_list_is_paginated(temp_equipment_db):
     assert first_result == mae.MENU
     first_callbacks = _flatten(first_query.edited_reply_markup)
     assert len([value for value in first_callbacks if value.startswith("maint_admin_select:")]) == 12
-    assert "maint_admin_item_page:xray:common_failures:1" in first_callbacks
+    assert "p:xray:common_failures:1" in first_callbacks
     assert "صفحه 1 از 2" in first_query.edited_text
 
-    second_query = FakeQuery("maint_admin_item_page:xray:common_failures:1")
+    second_query = FakeQuery("p:xray:common_failures:1")
     second_result = await mae.show_item_menu_page(_callback_update(second_query), _context())
     assert second_result == mae.MENU
     second_callbacks = _flatten(second_query.edited_reply_markup)
@@ -338,8 +338,8 @@ async def test_show_item_menu_no_clear_button_when_empty(temp_equipment_db):
 
     assert result == mae.MENU
     callback_datas = _flatten(query.edited_reply_markup)
-    assert not any(cd.startswith("maint_admin_clear_ask:") for cd in callback_datas)
-    assert "maint_admin_add:xray:common_failures:text" in callback_datas
+    assert not any(cd.startswith("c:") for cd in callback_datas)
+    assert "a:xray:common_failures:t" in callback_datas
 
 
 @pytest.mark.asyncio
@@ -350,7 +350,7 @@ async def test_show_item_menu_has_clear_button_when_populated(temp_equipment_db)
     await mae.show_item_menu(_callback_update(query), _context())
 
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_ask:xray:common_failures" in callback_datas
+    assert "c:xray:common_failures" in callback_datas
 
 
 # --- per-item management: revision-bound selection, edit preview, and delete confirmation ---
@@ -873,8 +873,8 @@ async def test_ask_clear_confirm_shows_count_and_two_buttons(temp_equipment_db):
     assert result == mae.MENU
     assert "2 آیتم" in query.edited_text
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_do:xray:common_failures:2" in callback_datas
-    assert "maint_admin_clear_no:xray:common_failures" in callback_datas
+    assert "d:xray:common_failures:2" in callback_datas
+    assert "n:xray:common_failures" in callback_datas
 
 
 @pytest.mark.asyncio
@@ -1008,7 +1008,7 @@ async def test_stale_clear_confirmation_does_not_delete_new_items(temp_equipment
     await mae.ask_clear_confirm(_callback_update(ask_query), _context())
     clear_callback = next(
         data for data in _flatten(ask_query.edited_reply_markup)
-        if data.startswith("maint_admin_clear_do:")
+        if data.startswith("d:")
     )
 
     await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
@@ -1075,3 +1075,162 @@ async def test_revoked_admin_cannot_confirm_single_item_delete(temp_equipment_db
     assert result == ConversationHandler.END
     assert await mr.get_items("xray", "common_failures") == [("text", "محتوای اصلی", None)]
     assert "maint_admin_delete_pending" not in context.user_data
+
+
+# --- administrator-managed custom sections and media replacement ---
+
+@pytest.mark.asyncio
+async def test_admin_can_create_custom_section_with_preview_and_confirmation(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        mae, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 1, "pending": 0}),
+    )
+    context = _context()
+    start_query = FakeQuery("maint_admin_section_add:xray")
+    state = await mae.start_add_section(_callback_update(start_query), context)
+    assert state == mae.AWAITING_SECTION_LABEL
+
+    update = _message_update(text="تعمیرات تخصصی")
+    state = await mae.receive_section_label(update, context)
+    assert state == mae.AWAITING_SECTION_CONFIRM
+    token = context.user_data["maint_admin_pending"]["confirmation_token"]
+
+    confirm_query = FakeQuery(f"maint_admin_section_confirm:{token}")
+    state = await mae.confirm_section_change(_callback_update(confirm_query), context)
+
+    assert state == mae.MENU
+    assert "maint_admin_pending" not in context.user_data
+    sections = await mr.get_sections("xray")
+    created = [section for section in sections if section["label"] == "تعمیرات تخصصی"]
+    assert len(created) == 1
+    assert created[0]["is_custom"] is True
+    assert "زیربخش ذخیره شد" in (confirm_query.answers[-1][0] or "")
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_exposes_custom_section_name_and_management_actions(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "بازبینی تخصصی", operation_id="admin-menu-custom-section", admin_id=42,
+    )
+    menu_query = FakeQuery("maint_admin_open:xray")
+    await mae.start_admin_menu(_callback_update(menu_query), _context())
+
+    assert any("بازبینی تخصصی" in text for text in _button_texts(menu_query.edited_reply_markup))
+    assert f"mi:xray:{section_key}" in _flatten(menu_query.edited_reply_markup)
+    assert f"maint_admin_section_add:xray" in _flatten(menu_query.edited_reply_markup)
+
+
+@pytest.mark.asyncio
+async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_device(temp_equipment_db):
+    device = "surgical_instruments"
+    section_key = await mr.create_section(
+        device, "تعمیرات فوق‌تخصصی",
+        operation_id="long-device-custom-section", admin_id=42,
+    )
+    for index in range(13):
+        await mr.add_item(device, section_key, "text", f"آیتم {index}", None)
+
+    _, device_markup = await mae._render_device_menu_text(device)
+    _, item_markup = await mae._render_item_menu_text(device, section_key)
+    callbacks = _flatten(device_markup) + _flatten(item_markup)
+
+    assert any(value.startswith(f"mi:{device}:{section_key}") for value in callbacks)
+    assert any(value.startswith(f"p:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"a:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"r:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"c:{device}:{section_key}") for value in callbacks)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+    empty_key = await mr.create_section(
+        device, "بخش خالی",
+        operation_id="long-device-empty-section", admin_id=42,
+    )
+    _, empty_markup = await mae._render_item_menu_text(device, empty_key)
+    empty_callbacks = _flatten(empty_markup)
+    assert any(value.startswith(f"s:{device}:{empty_key}:") for value in empty_callbacks)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in empty_callbacks)
+
+    # Exercise the compact callbacks through their handlers, not only the renderer.
+    item_query = FakeQuery(f"mi:{device}:{section_key}")
+    assert await mae.show_item_menu(_callback_update(item_query), _context()) == mae.MENU
+
+    add_context = _context()
+    add_query = FakeQuery(f"a:{device}:{section_key}:t")
+    assert await mae.start_add_item(_callback_update(add_query), add_context) == mae.AWAITING_TEXT
+    assert add_context.user_data["maint_admin_pending"]["content_type"] == "text"
+
+    clear_query = FakeQuery(f"c:{device}:{section_key}")
+    assert await mae.ask_clear_confirm(_callback_update(clear_query), _context()) == mae.MENU
+    clear_callbacks = _flatten(clear_query.edited_reply_markup)
+    assert f"d:{device}:{section_key}:13" in clear_callbacks
+    assert f"n:{device}:{section_key}" in clear_callbacks
+    cancel_query = FakeQuery(f"n:{device}:{section_key}")
+    assert await mae.cancel_clear(_callback_update(cancel_query), _context()) == mae.MENU
+
+    clear_do = next(value for value in clear_callbacks if value.startswith(f"d:{device}:{section_key}:"))
+    do_query = FakeQuery(clear_do)
+    assert await mae.do_clear(_callback_update(do_query), _context()) == mae.MENU
+    assert await mr.get_items(device, section_key) == []
+
+    rename_query = FakeQuery(f"r:{device}:{empty_key}:1")
+    assert await mae.start_rename_section(_callback_update(rename_query), _context()) == mae.AWAITING_SECTION_LABEL
+
+    delete_context = _context()
+    delete_query = FakeQuery(f"s:{device}:{empty_key}:1")
+    assert await mae.ask_delete_section_confirm(_callback_update(delete_query), delete_context) == mae.AWAITING_SECTION_DELETE_CONFIRM
+    delete_callbacks = _flatten(delete_query.edited_reply_markup)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in delete_callbacks)
+    confirm_callback = next(value for value in delete_callbacks if value.startswith("sdok:"))
+    confirm_query = FakeQuery(confirm_callback)
+    assert await mae.confirm_delete_section(_callback_update(confirm_query), delete_context) == mae.MENU
+    assert await mr.get_section(device, empty_key) is None
+
+
+@pytest.mark.asyncio
+async def test_admin_can_confirm_media_replacement_without_losing_existing_caption(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        mae, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 1, "pending": 0}),
+    )
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-old")
+    item_id, _type, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    context = _context()
+    start_query = FakeQuery(f"maint_admin_replace_media:{item_id}:{revision}")
+    state = await mae.start_replace_media(_callback_update(start_query), context)
+    assert state == mae.AWAITING_MEDIA
+
+    photo = SimpleNamespace(file_id="photo-new", width=1200, height=800)
+    receive_update = _message_update(photo=[photo])
+    state = await mae.receive_replacement_photo(receive_update, context)
+    assert state == mae.AWAITING_MEDIA_CONFIRM
+    token = context.user_data["maint_admin_pending"]["confirmation_token"]
+
+    confirm_query = FakeQuery(f"maint_admin_media_confirm:{token}")
+    state = await mae.confirm_replace_media(_callback_update(confirm_query), context)
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert state == mae.MENU
+    assert snapshot[3] == "کپشن اصلی"
+    assert snapshot[4] == "photo-new"
+    assert snapshot[6] == revision + 1
+    assert "✅ فایل رسانه جایگزین شد." in (confirm_query.answers[-1][0] or "")
+
+
+@pytest.mark.asyncio
+async def test_section_delete_pending_isolated_between_chats(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_section_delete_pending": {
+            "chat_id": 222, "message_id": 555, "token": "section-delete-token",
+        },
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_section_delete_pending"]["chat_id"] == 222
