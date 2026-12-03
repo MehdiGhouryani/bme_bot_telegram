@@ -527,7 +527,28 @@ async def test_definition_without_photo_uses_rich_message_and_accepts_long_text(
     assert result == equipment_admin_edit.AWAITING_CONFIRMATION
     assert context.user_data["equipment_edit"]["pending_text"] == long_text
     assert context.user_data["equipment_edit"]["pending_text"].startswith("تعریف")
+    assert context.bot.rich_calls[0][0] == "sendRichMessage"
+    assert context.bot.rich_calls[0][1]["rich_message"]["markdown"].endswith(long_text)
     assert update.message.reply_text.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_definition_without_photo_rejects_invalid_rich_markdown(temp_equipment_db, monkeypatch):
+    bot = FakeBot(rich_side_effect=BadRequest("Can't parse Rich Markdown"))
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "message_has_photo": False,
+        },
+    })
+    update = _make_message_update("تعریف با ** ستاره ناقص")
+
+    result = await equipment_admin_edit.receive_new_text(update, context)
+
+    assert result == equipment_admin_edit.AWAITING_NEW_TEXT
+    assert "pending_text" not in context.user_data["equipment_edit"]
+    assert bot.do_api_request.await_count == 1
+    update.message.reply_text.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_receive_new_text_rejects_definition_over_limit_in_utf16_units_even_if_under_in_python_len(
