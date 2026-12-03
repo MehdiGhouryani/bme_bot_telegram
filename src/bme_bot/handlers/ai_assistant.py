@@ -205,6 +205,7 @@ async def ask_user_question(
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
             await error_reporting.report_service_issue(
                 context, str(e), context_label="/ask", failure_feature="ai", user_id=user_id,
@@ -290,6 +291,7 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         except ai_service.AIResponseIncomplete:
             await _safe_delete(context, admin_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(chat_id=admin_id, text="پاسخ مدل به سقف خروجی رسید و کامل نیست؛ نمایش داده نشد. سقف خروجی یا طول سؤال را بازبینی کنید.")
             return
         except ai_service.AIServiceUnavailable as e:
