@@ -17,6 +17,7 @@ from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages, persian_text, text_chunking
 from ..utils.typing_indicator import send_typing
 from ..utils.operation_lifecycle import cleanup_cancelled_operation
+from ..utils.operation_manager import dispatch_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +47,17 @@ def _declared_file_exceeds_limit(file_obj, max_bytes: int) -> bool:
 
 
 async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """فقط وقتی awaiting_stt_voice فعال است عمل می‌کند."""
+    """Consume the one-shot prompt, then run transcription in a managed task."""
     if not context.user_data.get("awaiting_stt_voice"):
         return
-
     context.user_data.pop("awaiting_stt_voice", None)
+    await dispatch_user_operation(
+        context, update, "stt",
+        _process_voice_message(update, context),
+    )
+
+
+async def _process_voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
 
     if not stt_service.is_configured():

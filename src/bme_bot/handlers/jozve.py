@@ -22,6 +22,7 @@ from ..utils import error_reporting, messages
 from ..utils.rich_message import send_rich_message
 from ..utils.typing_indicator import send_typing
 from ..utils.operation_lifecycle import cleanup_cancelled_operation
+from ..utils.operation_manager import dispatch_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -94,13 +95,17 @@ async def handle_jozve_tool_selected(update: Update, context: ContextTypes.DEFAU
 
 
 async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """فقط وقتی awaiting_jozve_audio فعال است عمل می‌کند. برای voice و
-    audio هر دو ثبت می‌شود (group=1، بعد از handler موجود STT در group=0
-    که برای همین پیام صوتی خودش کاری نمی‌کند چون پرچم مخصوص خودش ست نشده)."""
+    """Consume the one-shot prompt and schedule the lecture pipeline."""
     if not context.user_data.get("awaiting_jozve_audio"):
         return
     context.user_data.pop("awaiting_jozve_audio", None)
+    await dispatch_user_operation(
+        context, update, "jozve",
+        _process_jozve_audio_message(update, context),
+    )
 
+
+async def _process_jozve_audio_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.message
     media = message.voice or message.audio
     if media is None:

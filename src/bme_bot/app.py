@@ -44,6 +44,11 @@ from .utils import admin as admin_utils
 from .utils import db_backup, error_reporting, messages, system_health, telegram_error_handler
 from .utils.log_context import with_update_correlation
 from .utils.pending_user_state import clear_pending_user_state
+from .utils.operation_manager import (
+    OPERATION_MANAGER_KEY,
+    ManagedOperationManager,
+    get_operation_manager,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +61,16 @@ _POOL_TIMEOUT = 10.0
 # (5s in python-telegram-bot 21.4) is shorter than the 10s long-poll window.
 _GET_UPDATES_READ_TIMEOUT = 40.0
 _POLLING_TIMEOUT_SECONDS = 10
+
+
+class ManagedApplication(Application):
+    """Cancel feature tasks before PTB drains its Application.create_task registry."""
+
+    async def stop(self):
+        manager = get_operation_manager(self)
+        if manager is not None:
+            await manager.shutdown()
+        await super().stop()
 
 _TEHRAN_TIMEZONE = pytz.timezone("Asia/Tehran")
 
@@ -79,13 +94,20 @@ async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Cancel one-shot user input flows; ConversationHandler flows keep their own /cancel fallbacks."""
-    has_pending_action = clear_pending_user_state(context.user_data)
-    message = (
-        "✅ عملیات جاری لغو شد. هر زمان خواستید می‌توانید از منو دوباره شروع کنید."
-        if has_pending_action
-        else "در حال حاضر عملیات منتظری برای لغو وجود ندارد."
+    """Cancel a managed operation and one-shot input states; ConversationHandlers keep their own fallbacks."""
+    manager = get_operation_manager(context)
+    cancelled_operation = (
+        await manager.cancel_user(update.effective_user.id)
+        if manager is not None and update.effective_user is not None
+        else False
     )
+    has_pending_action = clear_pending_user_state(context.user_data)
+    if cancelled_operation:
+        message = "✅ درخواست لغو عملیات جاری ارسال شد. پاک‌سازی آن در حال انجام است."
+    elif has_pending_action:
+        message = "✅ مرحلهٔ در انتظار لغو شد. هر زمان خواستید می‌توانید دوباره شروع کنید."
+    else:
+        message = "در حال حاضر عملیات یا مرحلهٔ منتظری برای لغو وجود ندارد."
     if update.effective_message:
         await update.effective_message.reply_text(message)
 
@@ -401,8 +423,8 @@ async def _post_init(application: Application):
 
 
 def _build_application() -> Application:
-    """Build the bot with separate timeouts for normal Bot API calls and getUpdates."""
-    return (
+    """Build the bot with bounded background operations and separate HTTP timeouts."""
+    builder = (
         Application.builder()
         .token(config.TELEGRAM_BOT_TOKEN)
         .connect_timeout(_CONNECT_TIMEOUT)
@@ -414,8 +436,15 @@ def _build_application() -> Application:
         .get_updates_write_timeout(_WRITE_TIMEOUT)
         .get_updates_pool_timeout(_POOL_TIMEOUT)
         .post_init(_post_init)
-        .build()
     )
+    if hasattr(builder, "application_class"):
+        builder = builder.application_class(ManagedApplication)
+
+    application = builder.build()
+    bot_data = getattr(application, "bot_data", None)
+    if bot_data is not None:
+        bot_data[OPERATION_MANAGER_KEY] = ManagedOperationManager(max_active=6)
+    return application
 
 def main():
     logging_setup.configure_logging()

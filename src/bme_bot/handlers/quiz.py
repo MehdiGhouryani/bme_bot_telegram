@@ -39,6 +39,7 @@ from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages, quiz_archive
 from ..utils.typing_indicator import send_typing
 from ..utils.operation_lifecycle import cleanup_cancelled_operation
+from ..utils.operation_manager import dispatch_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -429,25 +430,33 @@ async def _generate_and_send_quiz(
 
 
 async def handle_quiz_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """فقط وقتی awaiting_quiz_text فعال است عمل می‌کند."""
+    """Consume the text prompt and run AI generation in a managed task."""
     if not context.user_data.get("awaiting_quiz_text"):
         return
-
     context.user_data.pop("awaiting_quiz_text", None)
     question_count = context.user_data.pop("quiz_question_count", _QUESTION_COUNT)
     study_text = (update.message.text or "").strip()
-
-    await _generate_and_send_quiz(update, context, study_text, question_count)
+    await dispatch_user_operation(
+        context, update, "quiz",
+        _generate_and_send_quiz(update, context, study_text, question_count),
+    )
 
 
 async def handle_quiz_document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """فقط وقتی awaiting_quiz_text فعال است عمل می‌کند (همون پرچم مسیر متنی —
-    یه فایل هم پاسخ معتبری به همون پرامپت «متن یا فایل بفرست» است)."""
+    """Consume the text/file prompt and process an uploaded document in a task."""
     if not context.user_data.get("awaiting_quiz_text"):
         return
     context.user_data.pop("awaiting_quiz_text", None)
     question_count = context.user_data.pop("quiz_question_count", _QUESTION_COUNT)
+    await dispatch_user_operation(
+        context, update, "quiz",
+        _process_quiz_document_message(update, context, question_count),
+    )
 
+
+async def _process_quiz_document_message(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, question_count: int,
+):
     document = update.message.document
     if document is None:
         return

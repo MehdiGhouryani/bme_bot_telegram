@@ -20,6 +20,7 @@ from ..utils.admin import is_admin
 from ..utils.draft_stream import stream_preview
 from ..utils.typing_indicator import send_typing
 from ..utils.operation_lifecycle import cleanup_cancelled_operation
+from ..utils.operation_manager import dispatch_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -145,9 +146,14 @@ async def ask_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await ask_user_question(
-        context, chat_id, user_question, user_id,
-        is_private_chat=update.effective_chat.type == ChatType.PRIVATE,
+    await dispatch_user_operation(
+        context,
+        update,
+        "ai",
+        ask_user_question(
+            context, chat_id, user_question, user_id,
+            is_private_chat=update.effective_chat.type == ChatType.PRIVATE,
+        ),
     )
 
 
@@ -251,6 +257,18 @@ async def ask_user_question(
 
 
 async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user is None or not is_admin(user.id):
+        return
+    await dispatch_user_operation(
+        context,
+        update,
+        "ai_admin",
+        _run_ai_command(update, context),
+    )
+
+
+async def _run_ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     admin_id = update.message.from_user.id
     if not is_admin(admin_id):
         return
@@ -380,9 +398,14 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
         except Exception:
             pass
 
-        processed = await ask_user_question(
-            context, chat_id, question, user_id,
-            is_private_chat=update.effective_chat.type == ChatType.PRIVATE,
+        processed = await dispatch_user_operation(
+            context,
+            update,
+            "ai",
+            ask_user_question(
+                context, chat_id, question, user_id,
+                is_private_chat=update.effective_chat.type == ChatType.PRIVATE,
+            ),
         )
 
         try:

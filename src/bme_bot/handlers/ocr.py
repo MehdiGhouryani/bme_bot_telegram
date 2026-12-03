@@ -15,6 +15,7 @@ from ..utils import admin as admin_utils
 from ..utils import ephemeral, error_reporting, messages, persian_text, text_chunking
 from ..utils.typing_indicator import send_typing
 from ..utils.operation_lifecycle import cleanup_cancelled_operation
+from ..utils.operation_manager import dispatch_user_operation
 from .menus import make_submenu_handler
 
 logger = logging.getLogger(__name__)
@@ -60,11 +61,17 @@ def _declared_file_exceeds_limit(file_obj, max_bytes: int) -> bool:
 
 
 async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """فقط وقتی awaiting_ocr_image فعال است عمل می‌کند."""
+    """Consume the one-shot prompt, then run OCR outside the update dispatcher."""
     if not context.user_data.get("awaiting_ocr_image"):
         return
-
     context.user_data.pop("awaiting_ocr_image", None)
+    await dispatch_user_operation(
+        context, update, "ocr",
+        _process_photo_message(update, context),
+    )
+
+
+async def _process_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
 
     if not ocr_service.is_configured():
@@ -206,6 +213,14 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Schedule group OCR without holding the sequential update dispatcher."""
+    await dispatch_user_operation(
+        context, update, "ocr",
+        _process_group_ocr_request(update, context),
+    )
+
+
+async def _process_group_ocr_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """نسخه‌ی گروهیِ همون OCR — با کپشن /ocr روی یه عکس در گروه فعال
     می‌شه (رجوع به GROUP_OCR_CAPTION_REGEX و ثبت آن در app.py، محدود به
     همون گروه مشخص‌شده در config.GROUP_CHAT_ID، نه هر گروهی که بات توش
