@@ -212,6 +212,11 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         )
         await processing_message.edit_text(msg)
         return
+    except ai_service.AIResponseIncomplete:
+        if reservation_id:
+            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+        await processing_message.edit_text("خلاصه‌سازی به سقف خروجی مدل رسید و جزوه کامل تولید نشد. لطفاً فایل صوتی را به بخش‌های کوتاه‌تر تقسیم کنید و دوباره بفرستید.")
+        return
     except ai_service.AIServiceUnavailable as e:
         if reservation_id:
             await jozve_usage_repository.release_jozve_reservation(reservation_id)
