@@ -9,6 +9,7 @@ import logging
 import litellm
 
 from .. import config
+from ..db import ai_token_usage_repository
 from ..utils import messages
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
@@ -35,6 +36,25 @@ class AIResponseEmpty(Exception):
 class AIServiceUnavailable(Exception):
     def __init__(self, message: str = NO_API_KEY_MESSAGE):
         super().__init__(message)
+
+
+class AIResponseIncomplete(Exception):
+    """Provider stopped at its output-token limit; partial content is unsafe to use."""
+
+    def __init__(self, finish_reason: str | None = None):
+        super().__init__("AI response reached the output-token limit")
+        self.finish_reason = finish_reason
+
+
+def _is_output_truncated(finish_reason) -> bool:
+    """Recognize normalized OpenAI and Gemini output-limit finish reasons."""
+    if finish_reason is None:
+        return False
+    value = str(finish_reason).strip().casefold().replace("-", "_").replace(" ", "_")
+    return value in {
+        "length", "max_tokens", "max_output_tokens", "max_tokens_reached",
+        "max_output_tokens_reached", "max_tokens_exceeded", "max_output_tokens_exceeded",
+    }
 
 
 def _provider_for_model(model: str) -> str:
@@ -74,12 +94,42 @@ def is_configured() -> bool:
     return bool(_configured_models())
 
 
-async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
+def _resolve_output_token_limit(max_tokens: int | None) -> int:
+    """Resolve a per-task output ceiling and enforce one global upper bound."""
+    requested = config.AI_DEFAULT_MAX_OUTPUT_TOKENS if max_tokens is None else max_tokens
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("max_tokens must be an integer") from exc
+    if requested < 1:
+        raise ValueError("max_tokens must be positive")
+    return min(requested, config.AI_MAX_OUTPUT_TOKENS_CAP)
+
+
+def _usage_count(usage, field: str) -> int | None:
+    """Read provider-reported token usage without estimating or logging content."""
+    if usage is None:
+        return None
+    value = usage.get(field) if isinstance(usage, dict) else getattr(usage, field, None)
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def ask(
+    user_question: str,
+    system_prompt: str,
+    *,
+    max_tokens: int | None = None,
+    usage_label: str = "general",
+) -> tuple[str, str]:
     """Return (response text, successful model); try configured providers in order."""
     models = _configured_models()
     if not models:
         raise AIServiceUnavailable()
 
+    output_token_limit = _resolve_output_token_limit(max_tokens)
     request_messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_question},
@@ -99,6 +149,7 @@ async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
                 return await litellm.acompletion(
                     model=model,
                     messages=request_messages,
+                    max_tokens=output_token_limit,
                     timeout=config.AI_REQUEST_TIMEOUT_SECONDS,
                 )
 
@@ -113,16 +164,42 @@ async def ask(user_question: str, system_prompt: str) -> tuple[str, str]:
 
             choice = response.choices[0]
             response_text = choice.message.content
+            successful_model = getattr(response, "model", None) or model
+            usage = getattr(response, "usage", None)
+            prompt_tokens = _usage_count(usage, "prompt_tokens")
+            completion_tokens = _usage_count(usage, "completion_tokens")
+            total_tokens = _usage_count(usage, "total_tokens")
+            finish_reason = getattr(choice, "finish_reason", None)
+            logger.info(
+                "AI response feature=%s model=%s input_chars=%d output_chars=%d "
+                "prompt_tokens=%s completion_tokens=%s total_tokens=%s "
+                "max_output_tokens=%d finish_reason=%s",
+                usage_label,
+                successful_model,
+                len(system_prompt) + len(user_question),
+                len(response_text) if isinstance(response_text, str) else 0,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                output_token_limit,
+                finish_reason,
+            )
+
+            # Persist only content-free daily totals. Storage errors are isolated in the repository.
+            await ai_token_usage_repository.record_daily_usage(
+                feature=usage_label, model=successful_model, usage=usage,
+                finish_reason=finish_reason,
+            )
+            # Never deliver provider-truncated output as if it were complete.
+            if _is_output_truncated(finish_reason):
+                raise AIResponseIncomplete(str(finish_reason))
+
+            # Empty/filter responses can still consume prompt tokens, so log
+            # their provider-reported usage before handling the empty result.
             if not response_text:
-                blocked = getattr(choice, "finish_reason", None) == "content_filter"
+                blocked = finish_reason == "content_filter"
                 raise AIResponseEmpty(blocked=blocked)
 
-            successful_model = getattr(response, "model", None) or model
-            logger.info(
-                "AI ok via model=%s (%d chars)",
-                successful_model,
-                len(response_text),
-            )
             return response_text, successful_model
 
         if last_error is not None:

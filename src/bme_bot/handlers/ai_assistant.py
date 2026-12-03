@@ -174,7 +174,9 @@ async def ask_user_question(
         system_prompt = _public_system_prompt()
 
         try:
-            full_text, model_used = await ai_service.ask(user_question, system_prompt)
+            full_text, model_used = await ai_service.ask(
+                user_question, system_prompt, usage_label="ask",
+            )
         except ai_service.AIResponseEmpty as e:
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
@@ -185,6 +187,12 @@ async def ask_user_question(
                 "پاسخی دریافت نشد. لطفاً سوال خود را به شکل دیگری مطرح کنید."
             )
             await context.bot.send_message(chat_id=chat_id, text=msg)
+            return True
+        except ai_service.AIResponseIncomplete:
+            if reservation_id:
+                await ai_usage_repository.complete_ai_reservation(reservation_id)
+            await _safe_delete(context, chat_id, processing_message.message_id)
+            await context.bot.send_message(chat_id=chat_id, text="پاسخ به سقف خروجی مجاز رسید و کامل نیست؛ آن را نمایش ندادم. لطفاً سؤال را دقیق‌تر یا محدودتر بفرستید.")
             return True
         except ai_service.AIServiceUnavailable as e:
             if reservation_id:
@@ -248,13 +256,19 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_typing(context.bot, admin_id)
         system_prompt = _admin_system_prompt()
         try:
-            full_text, _model_used = await ai_service.ask(user_question, system_prompt)
+            full_text, _model_used = await ai_service.ask(
+                user_question, system_prompt, usage_label="admin",
+            )
         except ai_service.AIResponseEmpty:
             await _safe_delete(context, admin_id, processing_message.message_id)
             await context.bot.send_message(
                 chat_id=admin_id,
                 text="پاسخی دریافت نشد (احتمالاً فیلتر ایمنی).",
             )
+            return
+        except ai_service.AIResponseIncomplete:
+            await _safe_delete(context, admin_id, processing_message.message_id)
+            await context.bot.send_message(chat_id=admin_id, text="پاسخ مدل به سقف خروجی رسید و کامل نیست؛ نمایش داده نشد. سقف خروجی یا طول سؤال را بازبینی کنید.")
             return
         except ai_service.AIServiceUnavailable as e:
             await _safe_delete(context, admin_id, processing_message.message_id)

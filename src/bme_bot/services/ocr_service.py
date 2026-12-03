@@ -13,6 +13,7 @@ import httpx
 import litellm
 
 from .. import config
+from ..db import ai_token_usage_repository
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
 logger = logging.getLogger(__name__)
@@ -205,8 +206,12 @@ async def _try_groq_vision(image_bytes: bytes) -> str:
                 ],
             }],
         )
-        raw = response.choices[0].message.content or ""
-        return _strip_reasoning(raw)
+        choice = response.choices[0]
+        await ai_token_usage_repository.record_daily_usage(
+            feature="ocr_groq_vision", model=getattr(response, "model", None) or config.OCR_VISION_MODEL,
+            usage=getattr(response, "usage", None), finish_reason=getattr(choice, "finish_reason", None),
+        )
+        return _strip_reasoning(choice.message.content or "")
 
     return await _with_retry("groq_vision", _call)
 
@@ -232,8 +237,12 @@ async def _try_gemini_vision(image_bytes: bytes) -> str:
                 ],
             }],
         )
-        raw = response.choices[0].message.content or ""
-        return _strip_reasoning(raw)
+        choice = response.choices[0]
+        await ai_token_usage_repository.record_daily_usage(
+            feature="ocr_gemini_vision", model=getattr(response, "model", None) or config.OCR_GEMINI_MODEL,
+            usage=getattr(response, "usage", None), finish_reason=getattr(choice, "finish_reason", None),
+        )
+        return _strip_reasoning(choice.message.content or "")
 
     return await _with_retry("gemini", _call)
 

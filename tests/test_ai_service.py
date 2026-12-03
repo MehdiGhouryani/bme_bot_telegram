@@ -30,16 +30,16 @@ def _reset_ai_provider_config(monkeypatch):
     monkeypatch.setattr(config, "GROQ_API_KEY", None)
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
     monkeypatch.setattr(circuit_breaker, "_registry", {})
+    monkeypatch.setattr(ai_service.ai_token_usage_repository, "record_daily_usage", AsyncMock(return_value=True))
 
 
-def _fake_litellm_response(content=None, finish_reason="stop", model="gemini/gemini-2.5-flash"):
-    """یک پاسخ حداقلی هم‌شکل با خروجی litellm.acompletion.
-
-    پارامتر model: ai_service.ask علاوه‌بر متن، response.model را هم
-    برمی‌گرداند (کدام لایه‌ی زنجیره واقعاً پاسخ داد)."""
+def _fake_litellm_response(
+    content=None, finish_reason="stop", model="gemini/gemini-2.5-flash", usage=None,
+):
+    """یک پاسخ حداقلی هم‌شکل با خروجی litellm.acompletion."""
     message = SimpleNamespace(content=content)
     choice = SimpleNamespace(message=message, finish_reason=finish_reason)
-    return SimpleNamespace(choices=[choice], model=model)
+    return SimpleNamespace(choices=[choice], model=model, usage=usage)
 
 
 @pytest.mark.asyncio
@@ -62,6 +62,19 @@ async def test_ask_returns_text_from_litellm_response(monkeypatch):
     text, _model = await ai_service.ask("یک سوال", "پرامپت سیستمی")
 
     assert text == "پاسخ آزمایشی"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("finish_reason", ["length", "MAX_TOKENS", "max_output_tokens"])
+async def test_ask_rejects_provider_truncated_output(monkeypatch, finish_reason):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    response = _fake_litellm_response(content="partial answer", finish_reason=finish_reason)
+    monkeypatch.setattr(ai_service.litellm, "acompletion", AsyncMock(return_value=response))
+
+    with pytest.raises(ai_service.AIResponseIncomplete):
+        await ai_service.ask("question", "system prompt")
+
+    ai_service.ai_token_usage_repository.record_daily_usage.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -115,10 +128,63 @@ async def test_ask_tries_configured_models_in_order(monkeypatch):
     for _, kwargs in calls:
         assert "fallbacks" not in kwargs
         assert kwargs["timeout"] == config.AI_REQUEST_TIMEOUT_SECONDS
+        assert kwargs["max_tokens"] == config.AI_DEFAULT_MAX_OUTPUT_TOKENS
         assert kwargs["messages"] == [
             {"role": "system", "content": "پرامپت سیستمی"},
             {"role": "user", "content": "سوال"},
         ]
+
+
+@pytest.mark.asyncio
+async def test_ask_uses_a_per_request_output_token_budget(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    mock_completion = AsyncMock(return_value=_fake_litellm_response(content="پاسخ"))
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+
+    await ai_service.ask("سوال", "پرامپت", max_tokens=350)
+
+    assert mock_completion.await_args.kwargs["max_tokens"] == 350
+
+
+@pytest.mark.asyncio
+async def test_ask_caps_requested_output_tokens(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    monkeypatch.setattr(config, "AI_MAX_OUTPUT_TOKENS_CAP", 900)
+    mock_completion = AsyncMock(return_value=_fake_litellm_response(content="پاسخ"))
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+
+    await ai_service.ask("سوال", "پرامپت", max_tokens=5000)
+
+    assert mock_completion.await_args.kwargs["max_tokens"] == 900
+
+
+@pytest.mark.asyncio
+async def test_ask_rejects_non_positive_output_token_budget(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    mock_completion = AsyncMock(return_value=_fake_litellm_response(content="پاسخ"))
+    monkeypatch.setattr(ai_service.litellm, "acompletion", mock_completion)
+
+    with pytest.raises(ValueError, match="positive"):
+        await ai_service.ask("سوال", "پرامپت", max_tokens=0)
+
+    mock_completion.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ask_logs_provider_reported_token_usage(caplog, monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    response = _fake_litellm_response(
+        content="پاسخ کوتاه",
+        usage=SimpleNamespace(prompt_tokens=123, completion_tokens=45, total_tokens=168),
+    )
+    monkeypatch.setattr(ai_service.litellm, "acompletion", AsyncMock(return_value=response))
+
+    with caplog.at_level("INFO", logger="bme_bot.services.ai_service"):
+        await ai_service.ask("سوال", "پرامپت")
+
+    assert "prompt_tokens=123" in caplog.text
+    assert "completion_tokens=45" in caplog.text
+    assert "total_tokens=168" in caplog.text
 
 
 @pytest.mark.asyncio

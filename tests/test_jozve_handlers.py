@@ -176,10 +176,13 @@ async def test_full_success_path_sends_typing_indicator_twice(monkeypatch):
     monkeypatch.setattr(
         stt_service, "transcribe", AsyncMock(return_value=stt_service.SttResult(text="متن", provider="groq")),
     )
-    monkeypatch.setattr(ai_service, "ask", AsyncMock(return_value=("## جزوه", "gemini/gemini-3.6-flash")))
+    ask_mock = AsyncMock(return_value=("## جزوه", "gemini/gemini-3.6-flash"))
+    monkeypatch.setattr(ai_service, "ask", ask_mock)
 
     await jozve.handle_jozve_audio_message(update, context)
 
+    assert ask_mock.await_args.kwargs["max_tokens"] == jozve.config.AI_JOZVE_MAX_OUTPUT_TOKENS
+    assert ask_mock.await_args.kwargs["usage_label"] == "jozve"
     assert typing_mock.await_count == 2
     assert all(call.args == (context.bot, 777) for call in typing_mock.await_args_list)
 

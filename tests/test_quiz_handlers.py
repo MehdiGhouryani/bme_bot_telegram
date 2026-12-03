@@ -642,6 +642,11 @@ async def test_chosen_question_count_flows_into_the_prompt_sent_to_ai(monkeypatc
     sent_prompt = ask_mock.await_args.args[1]
     assert "دقیقاً 3 سوال" in sent_prompt
     assert "quiz_question_count" not in context.user_data
+    assert ask_mock.await_args.kwargs["max_tokens"] == (
+        quiz.config.AI_QUIZ_BASE_OUTPUT_TOKENS
+        + 3 * quiz.config.AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION
+    )
+    assert ask_mock.await_args.kwargs["usage_label"] == "quiz"
 
 
 @pytest.mark.asyncio
@@ -658,6 +663,11 @@ async def test_missing_question_count_falls_back_to_default(monkeypatch):
 
     sent_prompt = ask_mock.await_args.args[1]
     assert "دقیقاً 5 سوال" in sent_prompt
+    assert ask_mock.await_args.kwargs["max_tokens"] == (
+        quiz.config.AI_QUIZ_BASE_OUTPUT_TOKENS
+        + 5 * quiz.config.AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION
+    )
+    assert ask_mock.await_args.kwargs["usage_label"] == "quiz"
 
 
 # ------------------------------- فاز Q1: استخراج متن فایل -------------------------------

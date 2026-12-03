@@ -197,7 +197,12 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     try:
         await processing_message.edit_text(_STRUCTURING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
-        structured_md, model_used = await ai_service.ask(stt_result.text, _load_prompt())
+        structured_md, model_used = await ai_service.ask(
+            stt_result.text,
+            _load_prompt(),
+            max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
+            usage_label="jozve",
+        )
     except ai_service.AIResponseEmpty as e:
         if reservation_id:
             await jozve_usage_repository.complete_jozve_reservation(reservation_id)
@@ -206,6 +211,11 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
             if e.blocked else _STRUCTURING_ERROR_MESSAGE
         )
         await processing_message.edit_text(msg)
+        return
+    except ai_service.AIResponseIncomplete:
+        if reservation_id:
+            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+        await processing_message.edit_text("خلاصه‌سازی به سقف خروجی مدل رسید و جزوه کامل تولید نشد. لطفاً فایل صوتی را به بخش‌های کوتاه‌تر تقسیم کنید و دوباره بفرستید.")
         return
     except ai_service.AIServiceUnavailable as e:
         if reservation_id:
