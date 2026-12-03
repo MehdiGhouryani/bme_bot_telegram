@@ -11,9 +11,8 @@
 # نکرده (یک exception ناگهانی جایی که کسی report_error را صدا نزده).
 #
 # نکات فنی حیاتی:
-# ۱) logging.Handler.emit() سینک است ولی ارسال تلگرام async - با
-#    asyncio.get_running_loop().create_task() به لوپ در حال اجرا سپرده
-#    می‌شود؛ چون کل بات async است، تقریباً همیشه یک لوپ در حال اجراست.
+# ۱) logging.Handler.emit() سینک است ولی ارسال تلگرام async است؛ کار به
+#    Application.create_task سپرده می‌شود تا PTB آن را در توقف منظم منتظر بماند.
 # ۲) رکوردهای خودِ error_reporting.py و همین ماژول عمداً نادیده گرفته
 #    می‌شوند - وگرنه هر خطایی که از مسیر report_error می‌رود، به ادمین
 #    دوبار می‌رسید (یک‌بار از notify_admins خودِ آن ماژول، یک‌بار از اینجا).
@@ -34,13 +33,13 @@ _MAX_MESSAGE_LENGTH = 3500  # حاشیه‌ی امن زیر سقف ۴۰۹۶ کا
 _ALERT_CACHE_MAX_ENTRIES = 512
 _EXCLUDED_LOGGER_NAMES = ("bme_bot.utils.error_reporting", __name__)
 
-_bot = None  # با set_bot() در app.main() بلافاصله بعد از ساخت Application ست می‌شود
+_application = None  # با set_application() در app.main() پس از build تنظیم می‌شود
 
 
-def set_bot(bot) -> None:
-    """باید دقیقاً یک‌بار، در main()، بلافاصله بعد از Application.builder()...build() صدا زده شود."""
-    global _bot
-    _bot = bot
+def set_application(application) -> None:
+    """Application فعال PTB را برای مدیریت چرخهٔ عمر اعلان‌های async ثبت می‌کند."""
+    global _application
+    _application = application
 
 
 class TelegramAdminErrorHandler(logging.Handler):
@@ -73,7 +72,8 @@ class TelegramAdminErrorHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if record.name in _EXCLUDED_LOGGER_NAMES:
             return
-        if _bot is None or not config.MAIN_ADMIN_CHAT_ID:
+        application = _application
+        if application is None or not config.MAIN_ADMIN_CHAT_ID:
             return
 
         key = f"{record.name}|{record.getMessage()[:80]}"
@@ -88,13 +88,23 @@ class TelegramAdminErrorHandler(logging.Handler):
         text = f"🚨 خطای خودکار در {record.name}\n\n{formatted[:_MAX_MESSAGE_LENGTH]}"
 
         try:
-            loop = asyncio.get_running_loop()
+            asyncio.get_running_loop()
         except RuntimeError:
-            return  # لوپی در حال اجرا نیست (مثلاً هنگام تست بدون asyncio) - نادیده گرفته می‌شود
-        loop.create_task(self._send(text))
+            return  # لوپی در حال اجرا نیست؛ ارسال async ممکن نیست.
 
-    async def _send(self, text: str) -> None:
+        # Unlike a detached asyncio.create_task, PTB tracks this task while the
+        # application is running and awaits it during Application.stop().
+        coroutine = self._send(application.bot, text)
         try:
-            await _bot.send_message(chat_id=config.MAIN_ADMIN_CHAT_ID, text=text)
+            application.create_task(
+                coroutine,
+                name=f"telegram-admin-error-alert:{record.name}",
+            )
+        except Exception:
+            coroutine.close()  # Logging must never fail because alert scheduling failed.
+
+    async def _send(self, bot, text: str) -> None:
+        try:
+            await bot.send_message(chat_id=config.MAIN_ADMIN_CHAT_ID, text=text)
         except Exception:
             pass  # عمداً logger.* صدا زده نمی‌شود - همان ریسک حلقه بالا
