@@ -3,6 +3,7 @@
 # تست منطق ثبت/تجمیع آمار استفاده (feature_usage) — منبع خام بخش
 # «آمار» پنل ادمین.
 
+import logging
 import sys
 from pathlib import Path
 
@@ -42,13 +43,20 @@ async def test_get_feature_counts_empty_when_no_usage(temp_users_db):
 
 
 @pytest.mark.asyncio
-async def test_log_usage_never_raises_even_on_bad_db_path(monkeypatch, tmp_path):
-    """طبق مستندسازی خودِ تابع: خطای ثبت آمار نباید هرگز جریان اصلی هندلر را
-    بترکاند. اینجا با یک مسیر دیتابیس نامعتبر (پوشه‌ی ناموجود) شبیه‌سازی
-    می‌شود."""
+async def test_log_usage_never_raises_even_on_bad_db_path(monkeypatch, tmp_path, caplog):
+    """ثبت آمار نباید جریان اصلی کاربر را بشکند، اما شکستش باید قابل‌مشاهده باشد.
+
+    مسیر نامعتبر، خطای اتصال SQLite را شبیه‌سازی می‌کند. لاگ نباید شناسه‌ی
+    کاربر یا جزئیات خصوصی تعامل را افشا کند.
+    """
     monkeypatch.setattr(config, "USERS_DB_PATH", str(tmp_path / "no" / "such" / "dir" / "db.sqlite"))
 
-    await feature_usage_repository.log_usage(1, "equipment")  # نباید استثنایی بیندازد
+    with caplog.at_level(logging.WARNING, logger="bme_bot.db.feature_usage_repository"):
+        await feature_usage_repository.log_usage(12345, "equipment", detail="private-user-content")
+
+    assert "feature usage tracking failed feature=equipment error_type=" in caplog.text
+    assert "12345" not in caplog.text
+    assert "private-user-content" not in caplog.text
 
 
 @pytest.mark.asyncio
