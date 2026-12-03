@@ -121,8 +121,8 @@ def test_excluded_error_releases_half_open_probe_slot():
     b.record_failure()
     clock.t = 61
     assert b.state == "half-open"
-    assert b.allow() is True
 
+    # call_with_breaker owns the probe slot; do not pre-acquire it in the test.
     with pytest.raises(NotConfigured):
         asyncio.run(
             call_with_breaker(
