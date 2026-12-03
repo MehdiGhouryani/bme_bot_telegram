@@ -348,6 +348,49 @@ async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_admin_service_health_test_cancellation_clears_progress(monkeypatch):
+    import asyncio
+
+    from bme_bot.utils.operation_manager import ManagedOperationManager
+
+    manager = ManagedOperationManager(cancel_grace_seconds=1)
+
+    class FakeApplication:
+        bot_data = {"managed_operations": manager}
+
+        def create_task(self, coroutine, *, update=None, name=None):
+            return asyncio.create_task(coroutine, name=name)
+
+    query = SimpleNamespace(
+        data="admin_menu:health_test",
+        answer=AsyncMock(),
+        edit_message_text=AsyncMock(),
+    )
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=1000),
+    )
+    context = SimpleNamespace(application=FakeApplication(), user_data={})
+    started = asyncio.Event()
+    blocker = asyncio.Event()
+    monkeypatch.setattr(admin, "is_admin", lambda user_id: True)
+
+    async def blocked_test():
+        started.set()
+        await blocker.wait()
+        return "نتیجهٔ تست"
+
+    monkeypatch.setattr(admin, "_format_service_test_message", blocked_test)
+
+    await admin.handle_admin_menu_callback(update, context)
+    await started.wait()
+    assert await manager.cancel_user(1000)
+
+    assert query.edit_message_text.await_args_list[-1].args[0] == "❌ تست سرویس‌ها لغو شد."
+    assert manager.active_count == 0
+
+
 @pytest.mark.parametrize(
     ("state", "expected"),
     [

@@ -445,7 +445,20 @@ async def _run_admin_service_test(query) -> None:
     await query.edit_message_text(
         "⏳ در حال تست همه‌ی مدل‌ها و provider ها... (چند ثانیه طول می‌کشه)"
     )
-    result = await _format_service_test_message()
+    try:
+        result = await _format_service_test_message()
+    except asyncio.CancelledError:
+        try:
+            await query.edit_message_text(
+                "❌ تست سرویس‌ها لغو شد.",
+                reply_markup=_health_details_markup(),
+            )
+        except Exception as cleanup_error:
+            logger.debug(
+                "admin service test cancellation notice failed type=%s",
+                type(cleanup_error).__name__,
+            )
+        raise
     await query.edit_message_text(result, reply_markup=_health_details_markup())
 
 
