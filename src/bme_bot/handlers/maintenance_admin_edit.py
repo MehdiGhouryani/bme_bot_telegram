@@ -139,6 +139,14 @@ async def _section_label(item_key: str, device: str) -> str:
     return section["label"] if section else item_key
 
 
+def _section_callback(prefix: str, device: str, item_key: str, *suffix) -> str:
+    """Build a compact callback and fail closed if it exceeds Telegram's byte limit."""
+    value = ":".join(str(part) for part in (prefix, device, item_key, *suffix))
+    if not 1 <= len(value.encode("utf-8")) <= 64:
+        raise ValueError("maintenance callback_data exceeds Telegram's 64-byte limit")
+    return value
+
+
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
     enabled, status_version = await maintenance_repository.get_enabled_state(device)
     sections = await maintenance_repository.get_sections(device)
@@ -154,7 +162,7 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
         count, label = section["item_count"], section["label"]
         rows.append([InlineKeyboardButton(
             f"{label} ({count} آیتم)" if count else f"{label} (خالی)",
-            callback_data=f"maint_admin_item:{device}:{section['item_key']}",
+            callback_data=_section_callback("mi", device, section["item_key"]),
         )])
     rows.append([InlineKeyboardButton("➕ افزودن زیربخش جدید", callback_data=f"maint_admin_section_add:{device}")])
     rows.append([InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=f"maint_admin_exit:{device}")])
@@ -182,9 +190,9 @@ async def _render_item_menu_text(
         f"تعداد آیتم فعلی: {len(items)} | صفحه {page + 1} از {page_count}"
     )
     rows = [
-        [InlineKeyboardButton("➕ افزودن متن", callback_data=f"maint_admin_add:{device}:{item_key}:text")],
-        [InlineKeyboardButton("➕ افزودن عکس", callback_data=f"maint_admin_add:{device}:{item_key}:photo")],
-        [InlineKeyboardButton("➕ افزودن ویدیو", callback_data=f"maint_admin_add:{device}:{item_key}:video")],
+        [InlineKeyboardButton("➕ افزودن متن", callback_data=_section_callback("a", device, item_key, "t"))],
+        [InlineKeyboardButton("➕ افزودن عکس", callback_data=_section_callback("a", device, item_key, "p"))],
+        [InlineKeyboardButton("➕ افزودن ویدیو", callback_data=_section_callback("a", device, item_key, "v"))],
     ]
 
     type_labels = {"text": "متن", "photo": "عکس", "video": "ویدیو"}
@@ -206,26 +214,26 @@ async def _render_item_menu_text(
         navigation = []
         if page > 0:
             navigation.append(InlineKeyboardButton(
-                "⬅️ قبلی", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page - 1}",
+                "⬅️ قبلی", callback_data=_section_callback("p", device, item_key, page - 1),
             ))
         if page < page_count - 1:
             navigation.append(InlineKeyboardButton(
-                "بعدی ➡️", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page + 1}",
+                "بعدی ➡️", callback_data=_section_callback("p", device, item_key, page + 1),
             ))
         rows.append(navigation)
 
     if items:
         rows.append([styled_button(
-            "🗑 پاک‌کردن کل زیربخش", DANGER, callback_data=f"maint_admin_clear_ask:{device}:{item_key}",
+            "🗑 پاک‌کردن کل زیربخش", DANGER, callback_data=_section_callback("c", device, item_key),
         )])
     rows.append([InlineKeyboardButton(
         "✏️ تغییر نام زیربخش",
-        callback_data=f"maint_admin_section_rename:{device}:{item_key}:{section['version']}",
+        callback_data=_section_callback("r", device, item_key, section["version"]),
     )])
     if section["is_custom"] and not items:
         rows.append([styled_button(
             "🗑 حذف زیربخش خالی", DANGER,
-            callback_data=f"maint_admin_section_delete_ask:{device}:{item_key}:{section['version']}",
+            callback_data=_section_callback("s", device, item_key, section["version"]),
         )])
     rows.append([InlineKeyboardButton("⬅️ بازگشت به فهرست زیربخش‌ها", callback_data=f"maint_admin_open:{device}")])
 
@@ -271,7 +279,7 @@ async def _render_selected_item_menu_text(item_id: int):
         )],
         [InlineKeyboardButton(
             "⬅️ بازگشت به فهرست آیتم‌ها",
-            callback_data=f"maint_admin_item:{device}:{item_key}",
+            callback_data=_section_callback("mi", device, item_key),
         )],
     ])
     markup = InlineKeyboardMarkup(item_actions)
@@ -383,7 +391,7 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     query = update.callback_query
     parts = query.data.split(":", 2)
-    if len(parts) != 3:
+    if len(parts) != 3 or parts[0] not in {"maint_admin_item", "mi"}:
         await _not_found_alert(query)
         return ConversationHandler.END
     _, device, item_key = parts
@@ -407,7 +415,7 @@ async def show_item_menu_page(update: Update, context: ContextTypes.DEFAULT_TYPE
     parts = (query.data or "").split(":")
     if (
         len(parts) != 4
-        or parts[0] != "maint_admin_item_page"
+        or parts[0] not in {"maint_admin_item_page", "p"}
         or not menu_builder.is_device(parts[1])
         or not await maintenance_repository.get_section(parts[1], parts[2])
         or not parts[3].isdigit()
@@ -806,10 +814,11 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     query = update.callback_query
     parts = query.data.split(":", 3)
-    if len(parts) != 4:
+    if len(parts) != 4 or parts[0] not in {"maint_admin_add", "a"}:
         await _not_found_alert(query)
         return ConversationHandler.END
     _, device, item_key, content_type = parts
+    content_type = {"t": "text", "p": "photo", "v": "video"}.get(content_type, content_type)
 
     if (
         not menu_builder.is_device(device)
@@ -1232,7 +1241,7 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     query = update.callback_query
     parts = query.data.split(":", 2)
-    if len(parts) != 3:
+    if len(parts) != 3 or parts[0] not in {"maint_admin_clear_ask", "c"}:
         await _not_found_alert(query)
         return ConversationHandler.END
     _, device, item_key = parts
@@ -1256,9 +1265,9 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         reply_markup=InlineKeyboardMarkup([
             [styled_button(
                 "بله، پاک کن", DANGER,
-                callback_data=f"maint_admin_clear_do:{device}:{item_key}:{content_revision}",
+                callback_data=_section_callback("d", device, item_key, content_revision),
             )],
-            [InlineKeyboardButton("انصراف", callback_data=f"maint_admin_clear_no:{device}:{item_key}")],
+            [InlineKeyboardButton("انصراف", callback_data=_section_callback("n", device, item_key))],
         ]),
     )
     return MENU
@@ -1272,7 +1281,7 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
     query = update.callback_query
     parts = query.data.split(":", 3)
-    if len(parts) != 4 or not parts[3].isdigit():
+    if len(parts) != 4 or parts[0] not in {"maint_admin_clear_do", "d"} or not parts[3].isdigit():
         await _not_found_alert(query)
         return ConversationHandler.END
     _, device, item_key, revision_value = parts
@@ -1334,7 +1343,7 @@ async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
     query = update.callback_query
     parts = query.data.split(":", 2)
-    if len(parts) != 3:
+    if len(parts) != 3 or parts[0] not in {"maint_admin_clear_no", "n"}:
         await _not_found_alert(query)
         return ConversationHandler.END
     _, device, item_key = parts
@@ -1414,7 +1423,7 @@ async def start_rename_section(update: Update, context: ContextTypes.DEFAULT_TYP
         return ConversationHandler.END
     query = update.callback_query
     parts = (query.data or "").split(":")
-    if len(parts) != 4 or parts[0] != "maint_admin_section_rename" or not parts[3].isdigit():
+    if len(parts) != 4 or parts[0] not in {"maint_admin_section_rename", "r"} or not parts[3].isdigit():
         await _not_found_alert(query)
         return MENU
     _, device, item_key, version_text = parts
@@ -1547,7 +1556,7 @@ async def ask_delete_section_confirm(update: Update, context: ContextTypes.DEFAU
         return ConversationHandler.END
     query = update.callback_query
     parts = (query.data or "").split(":")
-    if len(parts) != 4 or parts[0] != "maint_admin_section_delete_ask" or not parts[3].isdigit():
+    if len(parts) != 4 or parts[0] not in {"maint_admin_section_delete_ask", "s"} or not parts[3].isdigit():
         await _not_found_alert(query)
         return MENU
     _, device, item_key, version_text = parts
@@ -1911,19 +1920,19 @@ maintenance_admin_conversation = ConversationHandler(
             CallbackQueryHandler(start_admin_menu, pattern=r"^maint_admin_open:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
-            CallbackQueryHandler(show_item_menu, pattern=r"^maint_admin_item:"),
-            CallbackQueryHandler(show_item_menu_page, pattern=r"^maint_admin_item_page:"),
+            CallbackQueryHandler(show_item_menu, pattern=r"^(?:maint_admin_item|mi):"),
+            CallbackQueryHandler(show_item_menu_page, pattern=r"^(?:maint_admin_item_page|p):"),
             CallbackQueryHandler(show_selected_item_menu, pattern=r"^maint_admin_select:"),
             CallbackQueryHandler(start_edit_item, pattern=r"^maint_admin_edit_item:"),
             CallbackQueryHandler(ask_delete_item_confirm, pattern=r"^maint_admin_delete_ask:"),
-            CallbackQueryHandler(start_add_item, pattern=r"^maint_admin_add:"),
-            CallbackQueryHandler(ask_clear_confirm, pattern=r"^maint_admin_clear_ask:"),
-            CallbackQueryHandler(do_clear, pattern=r"^maint_admin_clear_do:"),
-            CallbackQueryHandler(cancel_clear, pattern=r"^maint_admin_clear_no:"),
+            CallbackQueryHandler(start_add_item, pattern=r"^(?:maint_admin_add|a):"),
+            CallbackQueryHandler(ask_clear_confirm, pattern=r"^(?:maint_admin_clear_ask|c):"),
+            CallbackQueryHandler(do_clear, pattern=r"^(?:maint_admin_clear_do|d):"),
+            CallbackQueryHandler(cancel_clear, pattern=r"^(?:maint_admin_clear_no|n):"),
             CallbackQueryHandler(exit_to_device, pattern=r"^maint_admin_exit:"),
             CallbackQueryHandler(start_add_section, pattern=r"^maint_admin_section_add:"),
-            CallbackQueryHandler(start_rename_section, pattern=r"^maint_admin_section_rename:"),
-            CallbackQueryHandler(ask_delete_section_confirm, pattern=r"^maint_admin_section_delete_ask:"),
+            CallbackQueryHandler(start_rename_section, pattern=r"^(?:maint_admin_section_rename|r):"),
+            CallbackQueryHandler(ask_delete_section_confirm, pattern=r"^(?:maint_admin_section_delete_ask|s):"),
             CallbackQueryHandler(start_replace_media, pattern=r"^maint_admin_replace_media:"),
         ],
         AWAITING_TEXT: [
