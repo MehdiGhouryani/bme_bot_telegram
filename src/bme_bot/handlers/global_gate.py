@@ -47,4 +47,14 @@ async def enforce_ban_and_track_activity(update: Update, context: ContextTypes.D
         # آپدیت باید همیشه همین‌جا متوقف شود.
         raise ApplicationHandlerStop
 
-    await users_repository.touch_last_seen(user.id)
+    # Activity tracking is telemetry, not an authorization decision. Once
+    # the ban check succeeded, a transient write failure must not block the
+    # user's actual command or menu interaction.
+    try:
+        await users_repository.touch_last_seen(user.id)
+    except Exception as exc:
+        logger.warning(
+            "last_seen tracking failed for user=%s error_type=%s",
+            user.id,
+            type(exc).__name__,
+        )
