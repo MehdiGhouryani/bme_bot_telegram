@@ -5,6 +5,7 @@
 # در زمان شروع پردازش با رزرو اتمیک (usage_reservations) نهایی می‌شود.
 # ادمین‌ها کامل از این محدودیت معافند (utils.admin.is_admin).
 
+import asyncio
 import logging
 
 from telegram import Update
@@ -15,6 +16,7 @@ from ..services import stt_service
 from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages, persian_text, text_chunking
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +110,20 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="stt",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=stt_usage_repository.release_stt_reservation,
+            complete_reservation=stt_usage_repository.complete_stt_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await stt_usage_repository.release_stt_reservation(reservation_id)
@@ -118,6 +131,16 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     try:
         result = await stt_service.transcribe(audio_bytes)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="stt",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=stt_usage_repository.release_stt_reservation,
+            complete_reservation=stt_usage_repository.complete_stt_reservation,
+        )
+        raise
     except stt_service.SttServiceUnavailable as e:
         if reservation_id:
             await stt_usage_repository.release_stt_reservation(reservation_id)
@@ -148,9 +171,20 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if reservation_id:
-        await stt_usage_repository.complete_stt_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
+    try:
+        if reservation_id:
+            await stt_usage_repository.complete_stt_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="stt",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=stt_usage_repository.release_stt_reservation,
+            complete_reservation=stt_usage_repository.complete_stt_reservation,
+        )
+        raise
 
     if not result.text:
         await processing_message.edit_text(_NO_TEXT_FOUND_MESSAGE)

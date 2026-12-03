@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -18,6 +19,7 @@ from ..utils import error_reporting, messages, rich_message, text_chunking
 from ..utils.admin import is_admin
 from ..utils.draft_stream import stream_preview
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,8 @@ async def ask_user_question(
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {limit_message}")
             return False
 
+    processing_message = None
+    provider_started = False
     try:
         processing_message = await context.bot.send_message(
             chat_id=chat_id, text="⏳ در حال پردازش سوال شما...",
@@ -174,6 +178,7 @@ async def ask_user_question(
         system_prompt = _public_system_prompt()
 
         try:
+            provider_started = True
             full_text, model_used = await ai_service.ask(
                 user_question, system_prompt, usage_label="ask",
             )
@@ -181,6 +186,7 @@ async def ask_user_question(
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
+            processing_message = None
             msg = (
                 "متاسفانه به دلیل محدودیت‌های ایمنی، امکان پاسخ به این سوال وجود ندارد."
                 if e.blocked else
@@ -192,12 +198,14 @@ async def ask_user_question(
             if reservation_id:
                 await ai_usage_repository.complete_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(chat_id=chat_id, text="پاسخ به سقف خروجی مجاز رسید و کامل نیست؛ آن را نمایش ندادم. لطفاً سؤال را دقیق‌تر یا محدودتر بفرستید.")
             return True
         except ai_service.AIServiceUnavailable as e:
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
             await error_reporting.report_service_issue(
                 context, str(e), context_label="/ask", failure_feature="ai", user_id=user_id,
@@ -208,6 +216,7 @@ async def ask_user_question(
             await ai_usage_repository.complete_ai_reservation(reservation_id)
         await feature_usage_repository.log_usage(user_id, "ai", detail=model_used)
         await _safe_delete(context, chat_id, processing_message.message_id)
+        processing_message = None
 
         # پیش‌نمایش تدریجی (Bot API 9.5+، فقط چت خصوصی) — کاملاً افزوده،
         # روی هر مانع (چت گروهی، فلگ config، هر خطای واقعی API) بی‌سروصدا
@@ -222,6 +231,16 @@ async def ask_user_question(
         await _send_reply_chunks(send_fn, full_text, bot=context.bot, chat_id=chat_id)
         return True
 
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ai",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=provider_started,
+            release_reservation=ai_usage_repository.release_ai_reservation,
+            complete_reservation=ai_usage_repository.complete_ai_reservation,
+        )
+        raise
     except Exception as e:
         if reservation_id:
             await ai_usage_repository.release_ai_reservation(reservation_id)
@@ -249,6 +268,8 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await _require_ai_key_configured(context, admin_id, context_label="/ai", user_id=admin_id):
         return
 
+    processing_message = None
+    provider_started = False
     try:
         processing_message = await context.bot.send_message(
             chat_id=admin_id, text="⏳ در حال پردازش...",
@@ -256,11 +277,13 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_typing(context.bot, admin_id)
         system_prompt = _admin_system_prompt()
         try:
+            provider_started = True
             full_text, _model_used = await ai_service.ask(
                 user_question, system_prompt, usage_label="admin",
             )
         except ai_service.AIResponseEmpty:
             await _safe_delete(context, admin_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(
                 chat_id=admin_id,
                 text="پاسخی دریافت نشد (احتمالاً فیلتر ایمنی).",
@@ -268,6 +291,7 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         except ai_service.AIResponseIncomplete:
             await _safe_delete(context, admin_id, processing_message.message_id)
+            processing_message = None
             await context.bot.send_message(chat_id=admin_id, text="پاسخ مدل به سقف خروجی رسید و کامل نیست؛ نمایش داده نشد. سقف خروجی یا طول سؤال را بازبینی کنید.")
             return
         except ai_service.AIServiceUnavailable as e:
@@ -279,6 +303,7 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         await _safe_delete(context, admin_id, processing_message.message_id)
+        processing_message = None
 
         async def send_fn(chunk, parse_mode):
             await original_message.reply_text(text=chunk, parse_mode=parse_mode)
@@ -288,6 +313,14 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bot=context.bot, chat_id=admin_id, reply_to_message_id=original_message.message_id,
         )
 
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ai_admin",
+            processing_message=processing_message,
+            reservation_id=None,
+            provider_started=provider_started,
+        )
+        raise
     except Exception as e:
         await _report_unexpected_error(
             context, e, command_name="ai", chat_id=admin_id, user_id=admin_id,

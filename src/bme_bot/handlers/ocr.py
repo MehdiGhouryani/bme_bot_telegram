@@ -1,6 +1,7 @@
 # src/bme_bot/handlers/ocr.py
 # هندلر ابزار «تبدیل عکس به متن».
 
+import asyncio
 import logging
 import re
 
@@ -13,6 +14,7 @@ from ..services import ocr_service
 from ..utils import admin as admin_utils
 from ..utils import ephemeral, error_reporting, messages, persian_text, text_chunking
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 from .menus import make_submenu_handler
 
 logger = logging.getLogger(__name__)
@@ -112,9 +114,20 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await ocr_usage_repository.release_ocr_reservation(reservation_id)
@@ -122,6 +135,16 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     try:
         result = await ocr_service.extract_text(image_bytes)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     except ocr_service.OcrServiceUnavailable as e:
         if reservation_id:
             await ocr_usage_repository.release_ocr_reservation(reservation_id)
@@ -152,9 +175,20 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if reservation_id:
-        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "ocr", detail=result.provider)
+    try:
+        if reservation_id:
+            await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "ocr", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
 
     if not result.text:
         await processing_message.edit_text(_NO_TEXT_FOUND_MESSAGE)
@@ -237,9 +271,20 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
     # (نه ephemeral) است — چون فقط چند ثانیه دیده می‌شه و بلافاصله حذف
     # می‌شه، نیازی به زیرساخت edit/delete مخصوص ephemeral (که این پروژه
     # هنوز پیاده نکرده، رجوع به utils/ephemeral.py) نیست.
+    processing_message = None
     try:
         processing_message = await update.message.reply_text(_GROUP_PROCESSING_MESSAGE)
         await send_typing(context.bot, chat_id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr_group",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await ocr_usage_repository.release_ocr_reservation(reservation_id)
@@ -251,6 +296,16 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
 
     try:
         result = await ocr_service.extract_text(image_bytes)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr_group",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     except ocr_service.OcrServiceUnavailable as e:
         if reservation_id:
             await ocr_usage_repository.release_ocr_reservation(reservation_id)
@@ -281,15 +336,26 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
         )
         return
 
-    if reservation_id:
-        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+    try:
+        if reservation_id:
+            await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "ocr_group", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr_group",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     # نام جداگانه‌ی «ocr_group» (نه «ocr») عمداً است — فقط برای آمار
     # «پربازدیدترین بخش‌ها» تا ادمین بتونه سهم گروه رو از چت خصوصی جدا
     # ببینه؛ سقف روزانه (بالاتر) کاملاً مستقل از این نام و مشترکه. مثل
     # «quiz_random»، این نام عمداً به _FEATURE_DISPLAY_NAMES در admin.py
     # اضافه نشده چون اون دیکشنری هم‌زمان پایه‌ی خلاصه‌ی سقف روزانه‌ی
     # per-user است و «ocr_group» سقف جداگانه‌ای نداره.
-    await feature_usage_repository.log_usage(user_id, "ocr_group", detail=result.provider)
 
     if not result.text:
         await finish(_NO_TEXT_FOUND_MESSAGE)

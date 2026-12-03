@@ -10,6 +10,7 @@
 # increment_ocr_usage ست می‌کند؛ تست‌های اختصاصی محدودیت (پایین فایل) این
 # پیش‌فرض را خودشان override می‌کنند.
 
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -561,3 +562,21 @@ async def test_group_ocr_provider_error_reports_and_sends_ephemeral_message(monk
     report_issue_mock.assert_awaited_once()
     _, kwargs = context.bot.send_message.call_args
     assert kwargs["text"] == ocr._PROVIDER_ERROR_MESSAGE
+
+@pytest.mark.asyncio
+async def test_cancelled_ocr_commits_reserved_usage_and_deletes_processing_message(monkeypatch):
+    update, message = _make_update_with_photo()
+    context = _make_context(user_data={"awaiting_ocr_image": True})
+    processing_message = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    monkeypatch.setattr(
+        ocr_service, "extract_text", AsyncMock(side_effect=asyncio.CancelledError),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await ocr.handle_photo_message(update, context)
+
+    ocr_usage_repository.complete_ocr_reservation.assert_awaited_once_with("reservation-1")
+    ocr_usage_repository.release_ocr_reservation.assert_not_awaited()
+    processing_message.delete.assert_awaited_once()
+

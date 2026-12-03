@@ -38,6 +38,7 @@ from ..services import ai_service
 from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages, quiz_archive
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -310,9 +311,20 @@ async def _generate_and_send_quiz(
         if not can_process:
             await update.message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await update.message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, chat_id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await quiz_usage_repository.release_quiz_reservation(reservation_id)
@@ -330,6 +342,16 @@ async def _generate_and_send_quiz(
             usage_label="quiz",
         )
         questions = _parse_and_validate_quiz(raw_text)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
     except ai_service.AIResponseEmpty as e:
         # برخلاف QuizGenerationError پایین‌تر (که AI واقعاً پاسخ داده ولی
         # JSON نامعتبر بوده)، این حالت یعنی یه درخواست AI واقعی زده و
@@ -376,12 +398,24 @@ async def _generate_and_send_quiz(
         )
         return
 
-    if reservation_id:
-        await quiz_usage_repository.complete_quiz_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
-    await quiz_archive.archive_quiz(user_id, questions, model_used)
+    try:
+        if reservation_id:
+            await quiz_usage_repository.complete_quiz_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
+        await quiz_archive.archive_quiz(user_id, questions, model_used)
+        await processing_message.edit_text(f"✅ {len(questions)} سوال از روی متن شما ساخته شد:")
+        processing_message = None
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
 
-    await processing_message.edit_text(f"✅ {len(questions)} سوال از روی متن شما ساخته شد:")
     for q in questions:
         await context.bot.send_poll(
             chat_id=chat_id,

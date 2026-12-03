@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -20,6 +21,7 @@ from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages
 from ..utils.rich_message import send_rich_message
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -148,9 +150,20 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         if not can_process:
             await message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await jozve_usage_repository.release_jozve_reservation(reservation_id)
@@ -158,6 +171,16 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
 
     try:
         stt_result = await stt_service.transcribe(audio_bytes, filename=filename)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
     except stt_service.SttServiceUnavailable as e:
         if reservation_id:
             await jozve_usage_repository.release_jozve_reservation(reservation_id)
@@ -188,10 +211,22 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
     if not stt_result.text:
         # پیاده‌سازی موفق بود، فقط واقعاً حرفی زده نشده - سهمیه مصرف می‌شه
         # (تلاش واقعی انجام شد)، ولی هرگز به مرحله‌ی ساختاردهی نمی‌رسیم.
-        if reservation_id:
-            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
-        await feature_usage_repository.log_usage(user_id, "jozve", detail="empty_stt")
-        await processing_message.edit_text(_NO_SPEECH_MESSAGE)
+        try:
+            if reservation_id:
+                await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+            await feature_usage_repository.log_usage(user_id, "jozve", detail="empty_stt")
+            await processing_message.edit_text(_NO_SPEECH_MESSAGE)
+            processing_message = None
+        except asyncio.CancelledError:
+            await cleanup_cancelled_operation(
+                feature="jozve",
+                processing_message=processing_message,
+                reservation_id=reservation_id,
+                provider_started=True,
+                release_reservation=jozve_usage_repository.release_jozve_reservation,
+                complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+            )
+            raise
         return
 
     try:
@@ -203,19 +238,53 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
             max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
             usage_label="jozve",
         )
-    except ai_service.AIResponseEmpty as e:
-        if reservation_id:
-            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
-        msg = (
-            "متاسفانه به دلیل محدودیت‌های ایمنی، امکان ساخت جزوه از این متن نیست."
-            if e.blocked else _STRUCTURING_ERROR_MESSAGE
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
         )
-        await processing_message.edit_text(msg)
+        raise
+    except ai_service.AIResponseEmpty as e:
+        try:
+            if reservation_id:
+                await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+            msg = (
+                "متاسفانه به دلیل محدودیت‌های ایمنی، امکان ساخت جزوه از این متن نیست."
+                if e.blocked else _STRUCTURING_ERROR_MESSAGE
+            )
+            await processing_message.edit_text(msg)
+            processing_message = None
+        except asyncio.CancelledError:
+            await cleanup_cancelled_operation(
+                feature="jozve",
+                processing_message=processing_message,
+                reservation_id=reservation_id,
+                provider_started=True,
+                release_reservation=jozve_usage_repository.release_jozve_reservation,
+                complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+            )
+            raise
         return
     except ai_service.AIResponseIncomplete:
-        if reservation_id:
-            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
-        await processing_message.edit_text("خلاصه‌سازی به سقف خروجی مدل رسید و جزوه کامل تولید نشد. لطفاً فایل صوتی را به بخش‌های کوتاه‌تر تقسیم کنید و دوباره بفرستید.")
+        try:
+            if reservation_id:
+                await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+            await processing_message.edit_text("خلاصه‌سازی به سقف خروجی مدل رسید و جزوه کامل تولید نشد. لطفاً فایل صوتی را به بخش‌های کوتاه‌تر تقسیم کنید و دوباره بفرستید.")
+            processing_message = None
+        except asyncio.CancelledError:
+            await cleanup_cancelled_operation(
+                feature="jozve",
+                processing_message=processing_message,
+                reservation_id=reservation_id,
+                provider_started=True,
+                release_reservation=jozve_usage_repository.release_jozve_reservation,
+                complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+            )
+            raise
         return
     except ai_service.AIServiceUnavailable as e:
         if reservation_id:
@@ -235,11 +304,22 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         )
         return
 
-    if reservation_id:
-        await jozve_usage_repository.complete_jozve_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "jozve", detail=model_used)
-
-    await processing_message.delete()
+    try:
+        if reservation_id:
+            await jozve_usage_repository.complete_jozve_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "jozve", detail=model_used)
+        await processing_message.delete()
+        processing_message = None
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
 
     # پیام غنی (Bot API 10.1) برای خوندن فوری جزوه داخل چت، بدون نیاز به
     # دانلود فایل — کاملاً افزوده است: چه موفق بشه چه نه (خطای API، یا
