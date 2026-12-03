@@ -87,9 +87,26 @@ def _not_found_alert(query):
 
 
 async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """Re-check permissions on every state transition, not only conversation entry."""
+    """Re-check permissions and keep one pending maintenance draft bound to its chat."""
     user = update.effective_user
     if user and is_admin(user.id):
+        pending = context.user_data.get("maint_admin_pending")
+        current_chat = update.effective_chat
+        pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
+        if (
+            pending_chat_id is not None
+            and current_chat is not None
+            and pending_chat_id != current_chat.id
+        ):
+            message = "یک ویرایش یا افزودن تعمیرات در گفت‌وگوی دیگری باز است؛ ابتدا همان را تکمیل یا لغو کنید."
+            query = getattr(update, "callback_query", None)
+            if query:
+                await query.answer(message, show_alert=True)
+            else:
+                effective_message = getattr(update, "effective_message", None) or getattr(update, "message", None)
+                if effective_message:
+                    await effective_message.reply_text(message)
+            return False
         return True
 
     pending = context.user_data.get("maint_admin_pending")
