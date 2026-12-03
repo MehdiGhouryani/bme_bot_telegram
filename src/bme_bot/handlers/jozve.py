@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -20,6 +21,7 @@ from ..utils import admin as admin_utils
 from ..utils import error_reporting, messages
 from ..utils.rich_message import send_rich_message
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -148,9 +150,20 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
         if not can_process:
             await message.reply_text(f"⚠️ {limit_message}")
             return
+    processing_message = None
     try:
         processing_message = await message.reply_text(_PROCESSING_MESSAGE)
         await send_typing(context.bot, update.effective_chat.id)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=False,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
     except Exception:
         if reservation_id:
             await jozve_usage_repository.release_jozve_reservation(reservation_id)
@@ -158,6 +171,16 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
 
     try:
         stt_result = await stt_service.transcribe(audio_bytes, filename=filename)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
     except stt_service.SttServiceUnavailable as e:
         if reservation_id:
             await jozve_usage_repository.release_jozve_reservation(reservation_id)
@@ -203,6 +226,16 @@ async def handle_jozve_audio_message(update: Update, context: ContextTypes.DEFAU
             max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
             usage_label="jozve",
         )
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="jozve",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=jozve_usage_repository.release_jozve_reservation,
+            complete_reservation=jozve_usage_repository.complete_jozve_reservation,
+        )
+        raise
     except ai_service.AIResponseEmpty as e:
         if reservation_id:
             await jozve_usage_repository.complete_jozve_reservation(reservation_id)
