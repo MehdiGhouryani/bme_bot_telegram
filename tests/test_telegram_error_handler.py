@@ -40,6 +40,7 @@ async def _drain_pending_tasks():
 class _FakeApplication:
     def __init__(self, bot):
         self.bot = bot
+        self.running = True
         self.tasks = []
 
     def create_task(self, coroutine, *, name=None):
@@ -69,6 +70,20 @@ async def test_excluded_logger_names_are_never_forwarded(_reset_handler_state):
     handler.emit(_make_record(name=telegram_error_handler.__name__))
     await _drain_pending_tasks()
 
+    fake_bot.send_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_alert_is_not_scheduled_before_application_starts(_reset_handler_state):
+    fake_bot = _reset_handler_state
+    fake_bot.application.running = False
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+
+    handler.emit(_make_record(msg="startup error"))
+    await _drain_pending_tasks()
+
+    assert fake_bot.application.tasks == []
     fake_bot.send_message.assert_not_called()
 
 
