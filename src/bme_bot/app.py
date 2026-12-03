@@ -213,10 +213,32 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
         return
 
-    # Quiz count callbacks own their acknowledgement because the handler
-    # returns alerts for invalid/stale selections. Do not pre-answer here.
+    # Specialized handlers own callbacks that may show alerts or perform
+    # multi-step work. Route them before the generic acknowledgement so each
+    # Telegram callback id is answered at most once.
     if data.startswith("quiz_count:"):
         await quiz.handle_quiz_count_callback(update, context, data)
+        return
+    if data.startswith("ai_"):
+        await ai_assistant.handle_ai_callback(update, context, data)
+        return
+    if data.startswith("admin_menu:"):
+        await admin.handle_admin_menu_callback(update, context)
+        return
+    if data == "admin_settings_welcome_toggle":
+        await welcome.handle_settings_toggle(update, context)
+        return
+    if data == "check_membership":
+        await membership.check_membership(update, context)
+        return
+
+    # Only simple navigation callbacks are acknowledged by the dispatcher.
+    # Unknown payloads receive one alert and are not answered a second time.
+    if data not in {"back_to_main", "next_question", "previous_question"}:
+        try:
+            await query.answer("این بخش هنوز آماده نشده است.", show_alert=True)
+        except Exception:
+            pass
         return
 
     try:
@@ -224,31 +246,16 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    if data.startswith("ai_"):
-        await ai_assistant.handle_ai_callback(update, context, data)
-        return
-
-    if data.startswith("admin_menu:"):
-        await admin.handle_admin_menu_callback(update, context)
-        return
-
     if data == "back_to_main":
         reply_markup = menu_builder.get_main_menu_markup()
         try:
             await query.edit_message_reply_markup(reply_markup=reply_markup)
         except Exception as e:
             logger.warning("back_to_main edit failed: %s", e)
-    elif data == "check_membership":
-        await membership.check_membership(update, context)
     elif data == "next_question":
         await education.show_next_question_page(update, context)
     elif data == "previous_question":
         await education.show_previous_question_page(update, context)
-    else:
-        try:
-            await query.answer("این بخش هنوز آماده نشده است.", show_alert=True)
-        except Exception:
-            pass
 
 
 async def _describe_update(update: object, error: Exception | None = None) -> str:
