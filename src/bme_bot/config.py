@@ -203,6 +203,13 @@ STT_CHAIN_TIMEOUT_SECONDS = max(
     int(os.getenv("STT_CHAIN_TIMEOUT_SECONDS", "240")),
 )
 
+# SpeechRecognition 3.17.0 passes Recognizer.operation_timeout directly to
+# urllib.request.urlopen(timeout=...), so this bounds the blocking Google call.
+STT_GOOGLE_UNOFFICIAL_TIMEOUT_SECONDS = max(
+    1,
+    int(os.getenv("STT_GOOGLE_UNOFFICIAL_TIMEOUT_SECONDS", "15")),
+)
+
 STT_PROVIDER_ORDER = [
     p.strip()
     for p in os.getenv(

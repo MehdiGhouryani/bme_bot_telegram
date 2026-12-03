@@ -26,10 +26,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import concurrent.futures
 import dataclasses
 import importlib.util
 import json
 import logging
+import weakref
 
 import httpx
 
@@ -48,6 +50,16 @@ _MAX_AUDIO_DURATION_SECONDS = 20 * 60
 _MAX_WAV_OUTPUT_BYTES = 40 * 1024 * 1024
 _ASSEMBLYAI_POLL_INTERVAL_SECONDS = 2
 _ASSEMBLYAI_POLL_MAX_ATTEMPTS = 15  # حداکثر ۳۰ ثانیه انتظار
+
+# The unofficial Google endpoint is synchronous inside SpeechRecognition.
+# Keep physical worker count bounded even after a caller cancels its coroutine.
+_GOOGLE_UNOFFICIAL_MAX_CONCURRENT = 2
+_GOOGLE_UNOFFICIAL_QUEUE_TIMEOUT_SECONDS = 5.0
+_GOOGLE_UNOFFICIAL_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+    max_workers=_GOOGLE_UNOFFICIAL_MAX_CONCURRENT,
+    thread_name_prefix="stt-google-unofficial",
+)
+_GOOGLE_UNOFFICIAL_SEMAPHORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 # علاوه بر ویس‌نوت تلگرام (همیشه OGG)، فایل آپلودی دلخواه (mp3/m4a/wav/...)
 # هم ممکن است به transcribe() برسد (جزوه‌سازی از فایل آپلودی، نه فقط ویس‌نوت).
@@ -435,6 +447,9 @@ def _blocking_recognize_google_unofficial(wav_bytes: bytes) -> str:
     import speech_recognition as sr
 
     recognizer = sr.Recognizer()
+    # SpeechRecognition's recognize_google uses this as urllib.request.urlopen's
+    # socket timeout. Its default is None (unbounded).
+    recognizer.operation_timeout = config.STT_GOOGLE_UNOFFICIAL_TIMEOUT_SECONDS
     with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
         audio = recognizer.record(source)
     try:
@@ -445,12 +460,78 @@ def _blocking_recognize_google_unofficial(wav_bytes: bytes) -> str:
         raise SttProviderError(f"Google غیررسمی: {e}")
 
 
+def _get_google_unofficial_semaphore(loop: asyncio.AbstractEventLoop) -> asyncio.Semaphore:
+    """Get one slot limiter per event loop (pytest creates a fresh loop per test)."""
+    semaphore = _GOOGLE_UNOFFICIAL_SEMAPHORES.get(loop)
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(_GOOGLE_UNOFFICIAL_MAX_CONCURRENT)
+        _GOOGLE_UNOFFICIAL_SEMAPHORES[loop] = semaphore
+    return semaphore
+
+
+def _consume_async_future_exception(future: asyncio.Future) -> None:
+    """Retrieve a late worker exception if its caller was already cancelled."""
+    if future.cancelled():
+        return
+    try:
+        future.exception()
+    except asyncio.CancelledError:
+        pass
+
+
+def _release_google_unofficial_slot(
+    loop: asyncio.AbstractEventLoop,
+    semaphore: asyncio.Semaphore,
+) -> None:
+    """Release the slot on the owning event loop after the thread actually exits."""
+    try:
+        loop.call_soon_threadsafe(semaphore.release)
+    except RuntimeError:
+        # The event loop is already closed during interpreter shutdown; the
+        # worker itself is still bounded by urllib's operation_timeout.
+        logger.debug("STT Google worker completed after its event loop closed")
+
+
+async def _run_google_unofficial_in_thread(wav_bytes: bytes) -> str:
+    loop = asyncio.get_running_loop()
+    semaphore = _get_google_unofficial_semaphore(loop)
+    try:
+        await asyncio.wait_for(
+            semaphore.acquire(),
+            timeout=_GOOGLE_UNOFFICIAL_QUEUE_TIMEOUT_SECONDS,
+        )
+    except TimeoutError as exc:
+        raise SttProviderError(
+            "Google غیررسمی: ظرفیت پردازش موقتاً پر است؛ کمی بعد دوباره تلاش کنید."
+        ) from exc
+
+    try:
+        worker_future = _GOOGLE_UNOFFICIAL_EXECUTOR.submit(
+            _blocking_recognize_google_unofficial,
+            wav_bytes,
+        )
+    except Exception:
+        semaphore.release()
+        raise
+
+    # This callback belongs to the underlying concurrent Future. Cancelling
+    # asyncio.shield() cannot release capacity while the OS thread is running.
+    worker_future.add_done_callback(
+        lambda _completed: _release_google_unofficial_slot(loop, semaphore)
+    )
+    async_future = asyncio.wrap_future(worker_future, loop=loop)
+    async_future.add_done_callback(_consume_async_future_exception)
+
+    # shield keeps the wrapped Future alive if the calling task is cancelled.
+    return await asyncio.shield(async_future)
+
+
 async def _try_google_unofficial(audio_bytes: bytes, filename: str) -> str:
     if importlib.util.find_spec("speech_recognition") is None:
         raise SttProviderNotConfigured("google_unofficial")
 
     wav_bytes = await _ogg_to_wav_bytes(audio_bytes)
-    return await asyncio.to_thread(_blocking_recognize_google_unofficial, wav_bytes)
+    return await _run_google_unofficial_in_thread(wav_bytes)
 
 
 _PROVIDER_FUNCS = {

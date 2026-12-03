@@ -584,6 +584,106 @@ async def test_google_unofficial_runs_blocking_call_in_thread(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_google_unofficial_sets_real_speech_recognition_network_timeout(monkeypatch):
+    """Recognizer.operation_timeout must not remain None (the library default)."""
+    import types
+
+    instances = []
+
+    class FakeRecognizer:
+        def __init__(self):
+            self.operation_timeout = None
+            instances.append(self)
+
+        def record(self, _source):
+            return object()
+
+        def recognize_google(self, _audio, language):
+            assert language == "fa-IR"
+            return "متن محدودشده با timeout"
+
+    class FakeAudioFile:
+        def __init__(self, _stream):
+            pass
+
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_args):
+            return False
+
+    fake_module = types.ModuleType("speech_recognition")
+    fake_module.Recognizer = FakeRecognizer
+    fake_module.AudioFile = FakeAudioFile
+    fake_module.UnknownValueError = type("UnknownValueError", (Exception,), {})
+    fake_module.RequestError = type("RequestError", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "speech_recognition", fake_module)
+    monkeypatch.setattr(config, "STT_GOOGLE_UNOFFICIAL_TIMEOUT_SECONDS", 17)
+
+    result = stt_service._blocking_recognize_google_unofficial(b"FAKE-WAV")
+
+    assert result == "متن محدودشده با timeout"
+    assert instances[0].operation_timeout == 17
+
+
+@pytest.mark.asyncio
+async def test_google_unofficial_cancel_does_not_release_slot_before_thread_finishes(monkeypatch):
+    """Cancellation of the async waiter must not admit another live OS thread."""
+    import threading
+
+    monkeypatch.setattr(stt_service, "_GOOGLE_UNOFFICIAL_MAX_CONCURRENT", 1)
+    monkeypatch.setattr(stt_service, "_GOOGLE_UNOFFICIAL_QUEUE_TIMEOUT_SECONDS", 0.02)
+
+    started = threading.Event()
+    release_worker = threading.Event()
+    finished = threading.Event()
+    call_count = 0
+
+    def blocking_recognizer(_wav_bytes):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            started.set()
+            release_worker.wait(timeout=3)
+            finished.set()
+            return "پاسخ اول"
+        return "پاسخ دوم"
+
+    monkeypatch.setattr(
+        stt_service, "_blocking_recognize_google_unofficial", blocking_recognizer,
+    )
+
+    first = asyncio.create_task(stt_service._run_google_unofficial_in_thread(b"first"))
+    for _ in range(200):
+        if started.is_set():
+            break
+        await asyncio.sleep(0.005)
+    assert started.is_set()
+
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+
+    with pytest.raises(stt_service.SttProviderError, match="ظرفیت پردازش"):
+        await stt_service._run_google_unofficial_in_thread(b"second")
+    assert call_count == 1
+
+    release_worker.set()
+    for _ in range(200):
+        if finished.is_set():
+            break
+        await asyncio.sleep(0.005)
+    assert finished.is_set()
+
+    semaphore = stt_service._get_google_unofficial_semaphore(asyncio.get_running_loop())
+    await asyncio.wait_for(semaphore.acquire(), timeout=1)
+    semaphore.release()
+
+    assert await stt_service._run_google_unofficial_in_thread(b"second") == "پاسخ دوم"
+    assert call_count == 2
+
+
+@pytest.mark.asyncio
 async def test_ogg_to_wav_uses_async_subprocess_not_blocking_subprocess_run(monkeypatch):
     """این تست تایید می‌کند asyncio.create_subprocess_exec واقعاً استفاده
     می‌شود، نه subprocess.run بلاک‌کننده (که با یک TimeoutExpired ناگرفته
