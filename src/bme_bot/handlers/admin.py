@@ -46,6 +46,7 @@ from ..db import (
 from ..services import ai_service, ocr_service, stt_service
 from ..utils import admin as admin_utils
 from ..utils.admin import is_admin, is_main_admin, notify_admins
+from ..utils.operation_manager import cancel_managed_user_operation
 from ..utils.button_style import DANGER, SUCCESS, styled_button
 from ..utils.date_time_entity import date_time_entity
 from . import welcome
@@ -712,6 +713,8 @@ async def reset_user_usage(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def end_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await cancel_managed_user_operation(update, context)
+
     if update.callback_query:
         await update.callback_query.answer()
         await update.callback_query.edit_message_text("پایان جستجو.")
@@ -805,6 +808,8 @@ async def remind_photo_needed(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def cancel_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await cancel_managed_user_operation(update, context)
+
     context.user_data.pop("broadcast_photo_file_id", None)
     context.user_data.pop("broadcast_caption", None)
 
@@ -984,6 +989,8 @@ async def receive_limit_value(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def cancel_limit_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await cancel_managed_user_operation(update, context)
+
     context.user_data.pop("editing_limit_feature", None)
     await update.message.reply_text("ویرایش محدودیت لغو شد.")
     return ConversationHandler.END
@@ -1079,6 +1086,8 @@ async def remind_admin_id_needed(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def cancel_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await cancel_managed_user_operation(update, context)
+
     if update.callback_query:
         await update.callback_query.answer()
     await update.effective_message.reply_text("لغو شد.")

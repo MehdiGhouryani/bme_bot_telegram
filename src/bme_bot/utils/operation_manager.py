@@ -156,6 +156,26 @@ def get_operation_manager(application_or_context: Any) -> ManagedOperationManage
     return manager if isinstance(manager, ManagedOperationManager) else None
 
 
+async def cancel_managed_user_operation(update: Any, context: Any) -> bool:
+    """Cancel the current user's task only when this update is /cancel."""
+    if getattr(update, "callback_query", None) is not None:
+        return False
+
+    message = getattr(update, "effective_message", None)
+    command_text = getattr(message, "text", None)
+    if not isinstance(command_text, str) or not command_text.strip():
+        return False
+    command = command_text.strip().split(maxsplit=1)[0].split("@", 1)[0]
+    if command.casefold() != "/cancel":
+        return False
+
+    user = getattr(update, "effective_user", None)
+    manager = get_operation_manager(context)
+    if manager is None or user is None:
+        return False
+    return await manager.cancel_user(user.id)
+
+
 async def dispatch_user_operation(
     context: Any,
     update: Any,

@@ -49,6 +49,7 @@ from ..utils.text_chunking import utf16_len
 from ..utils.equipment_content import prepare_equipment_text
 from ..utils.equipment_media import equipment_photo_filename, normalize_equipment_photo
 from ..utils.telegram_delivery import DeliveryStatus, call_telegram_once
+from ..utils.operation_manager import cancel_managed_user_operation
 from . import equipment_callbacks
 
 logger = logging.getLogger(__name__)
@@ -899,7 +900,8 @@ async def cancel_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     ):
         await update.message.reply_text("ویرایش در گفت‌وگوی دیگری باز است؛ این دستور آن را لغو نمی‌کند.")
         return ConversationHandler.END
-    edit_state = context.user_data.pop("equipment_edit", None)
+    edit_state = context.user_data.pop("equipment_edit", None)    await cancel_managed_user_operation(update, context)
+
     await _clear_photo_preview_keyboard(context, edit_state)
     await update.message.reply_text("ویرایش لغو شد.")
     return ConversationHandler.END

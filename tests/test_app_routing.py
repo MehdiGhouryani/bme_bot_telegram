@@ -152,6 +152,7 @@ def test_application_builder_configures_get_updates_timeouts(monkeypatch):
     assert calls["get_updates_connect_timeout"] == app._CONNECT_TIMEOUT
     assert calls["get_updates_write_timeout"] == app._WRITE_TIMEOUT
     assert calls["get_updates_pool_timeout"] == app._POOL_TIMEOUT
+    assert calls["application_class"] is app.ManagedApplication
     assert app._GET_UPDATES_READ_TIMEOUT > app._POLLING_TIMEOUT_SECONDS
 
 
@@ -244,6 +245,56 @@ async def test_cancel_without_pending_action_returns_clear_feedback():
     await app.cancel_pending_action(update, context)
 
     assert "عملیات منتظری" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_cancel_in_conversation_fallback_cancels_managed_operation():
+    import asyncio
+
+    from bme_bot.utils.operation_manager import ManagedOperationManager
+
+    manager = ManagedOperationManager(cancel_grace_seconds=1)
+    started = asyncio.Event()
+    blocker = asyncio.Event()
+
+    class FakeApplication:
+        bot_data = {"managed_operations": manager}
+
+        def create_task(self, coroutine, *, update=None, name=None):
+            return asyncio.create_task(coroutine, name=name)
+
+    async def operation():
+        started.set()
+        await blocker.wait()
+
+    application = FakeApplication()
+    message = SimpleNamespace(
+        text="/cancel",
+        reply_text=AsyncMock(),
+    )
+    update = SimpleNamespace(
+        message=message,
+        effective_message=message,
+        effective_user=SimpleNamespace(id=4242),
+        callback_query=None,
+    )
+    context = SimpleNamespace(
+        user_data={},
+        application=application,
+    )
+    assert manager.submit(
+        application,
+        user_id=4242,
+        feature="ocr",
+        operation=operation(),
+        update=update,
+    )
+    await started.wait()
+
+    await admin.end_search(update, context)
+
+    assert manager.active_count == 0
+    assert message.reply_text.await_count == 1
 
 
 @pytest.mark.asyncio

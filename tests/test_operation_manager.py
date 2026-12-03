@@ -113,3 +113,37 @@ async def test_shutdown_stops_admission_and_cancels_active_operations():
     assert not manager.submit(
         app, user_id=4, feature="ocr", operation=rejected_operation(),
     )
+
+
+@pytest.mark.asyncio
+async def test_cancel_helper_ignores_non_command_updates():
+    from types import SimpleNamespace
+
+    from bme_bot.utils.operation_manager import cancel_managed_user_operation
+
+    manager = ManagedOperationManager()
+    app = FakeApplication()
+    started = asyncio.Event()
+    blocker = asyncio.Event()
+
+    async def operation():
+        started.set()
+        await blocker.wait()
+
+    message = SimpleNamespace(text="سلام", reply_text=None)
+    update = SimpleNamespace(
+        message=message,
+        effective_message=message,
+        effective_user=SimpleNamespace(id=99),
+        callback_query=None,
+    )
+    context = SimpleNamespace(
+        application=SimpleNamespace(bot_data={"managed_operations": manager}),
+    )
+    assert manager.submit(app, user_id=99, feature="ai", operation=operation())
+    await started.wait()
+
+    assert not await cancel_managed_user_operation(update, context)
+    assert manager.active_count == 1
+    await manager.cancel_user(99)
+

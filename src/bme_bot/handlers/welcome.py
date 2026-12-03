@@ -46,6 +46,7 @@ from ..utils.admin import is_admin
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from ..utils.rich_message import send_rich_message
 from ..utils.telegram_delivery import DeliveryStatus, call_telegram_once
+from ..utils.operation_manager import cancel_managed_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -252,6 +253,7 @@ async def cancel_welcome_text_edit_confirmation(update: Update, context: Context
 
 
 async def cancel_welcome_text_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await cancel_managed_user_operation(update, context)
     context.user_data.pop("pending_welcome_text", None)
     await update.message.reply_text("ویرایش متن خوشامدگویی لغو شد.")
     return ConversationHandler.END

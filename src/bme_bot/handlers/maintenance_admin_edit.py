@@ -57,6 +57,7 @@ from ..utils.button_style import DANGER, styled_button
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from . import maintenance_callbacks
 from ..utils.text_chunking import utf16_len
+from ..utils.operation_manager import cancel_managed_user_operation
 
 logger = logging.getLogger(__name__)
 
@@ -516,7 +517,8 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    pending = context.user_data.get("maint_admin_pending")
+    pending = context.user_data.get("maint_admin_pending")    await cancel_managed_user_operation(update, context)
+
     if not isinstance(pending, dict) or pending.get("kind") != "edit":
         await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
         return ConversationHandler.END

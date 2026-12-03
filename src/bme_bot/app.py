@@ -48,6 +48,7 @@ from .utils.operation_manager import (
     OPERATION_MANAGER_KEY,
     ManagedOperationManager,
     get_operation_manager,
+    cancel_managed_user_operation,
 )
 
 logger = logging.getLogger(__name__)
@@ -95,19 +96,14 @@ async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
 
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Cancel a managed operation and one-shot input states; ConversationHandlers keep their own fallbacks."""
-    manager = get_operation_manager(context)
-    cancelled_operation = (
-        await manager.cancel_user(update.effective_user.id)
-        if manager is not None and update.effective_user is not None
-        else False
-    )
+    cancelled_operation = await cancel_managed_user_operation(update, context)
     has_pending_action = clear_pending_user_state(context.user_data)
     if cancelled_operation:
         message = "✅ درخواست لغو عملیات جاری ارسال شد. پاک‌سازی آن در حال انجام است."
     elif has_pending_action:
         message = "✅ مرحلهٔ در انتظار لغو شد. هر زمان خواستید می‌توانید دوباره شروع کنید."
     else:
-        message = "در حال حاضر عملیات یا مرحلهٔ منتظری برای لغو وجود ندارد."
+        message = "در حال حاضر عملیات منتظری برای لغو وجود ندارد."
     if update.effective_message:
         await update.effective_message.reply_text(message)
 
