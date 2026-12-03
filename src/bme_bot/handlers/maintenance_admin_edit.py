@@ -1591,15 +1591,18 @@ async def ask_delete_section_confirm(update: Update, context: ContextTypes.DEFAU
     await query.edit_message_text(
         f"⚠️ زیربخش خالی «{section['label']}» حذف شود؟\nاین عملیات قابل بازگشت نیست.",
         reply_markup=InlineKeyboardMarkup([
-            [styled_button("بله، حذف شود", DANGER, callback_data=f"maint_admin_section_delete_confirm:{token}")],
-            [InlineKeyboardButton("انصراف", callback_data=f"maint_admin_section_delete_cancel:{token}")],
+            [styled_button("بله، حذف شود", DANGER, callback_data=_checked_callback(f"sdok:{token}"))],
+            [InlineKeyboardButton("انصراف", callback_data=_checked_callback(f"sdno:{token}"))],
         ]),
     )
     return AWAITING_SECTION_DELETE_CONFIRM
 
 
 async def _section_delete_matches(query, pending: dict, action: str) -> bool:
-    if query.data != f"maint_admin_section_delete_{action}:{pending.get('token')}":
+    expected_action = {"confirm": "sdok", "cancel": "sdno"}.get(action)
+    compact = f"{expected_action}:{pending.get('token')}" if expected_action else None
+    legacy = f"maint_admin_section_delete_{action}:{pending.get('token')}"
+    if query.data not in {compact, legacy}:
         await query.answer("این تأییدیه قدیمی است.", show_alert=True)
         return False
     actual = getattr(getattr(query, "message", None), "message_id", None)
@@ -1990,8 +1993,8 @@ maintenance_admin_conversation = ConversationHandler(
             MessageHandler(filters.TEXT & ~filters.COMMAND, receive_section_label),
         ],
         AWAITING_SECTION_DELETE_CONFIRM: [
-            CallbackQueryHandler(confirm_delete_section, pattern=r"^maint_admin_section_delete_confirm:"),
-            CallbackQueryHandler(cancel_delete_section, pattern=r"^maint_admin_section_delete_cancel:"),
+            CallbackQueryHandler(confirm_delete_section, pattern=r"^(?:maint_admin_section_delete_confirm|sdok):"),
+            CallbackQueryHandler(cancel_delete_section, pattern=r"^(?:maint_admin_section_delete_cancel|sdno):"),
         ],
         AWAITING_MEDIA: [
             MessageHandler(filters.PHOTO, receive_replacement_photo),
