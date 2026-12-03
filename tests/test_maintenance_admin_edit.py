@@ -1175,8 +1175,15 @@ async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_devi
     rename_query = FakeQuery(f"r:{device}:{empty_key}:1")
     assert await mae.start_rename_section(_callback_update(rename_query), _context()) == mae.AWAITING_SECTION_LABEL
 
+    delete_context = _context()
     delete_query = FakeQuery(f"s:{device}:{empty_key}:1")
-    assert await mae.ask_delete_section_confirm(_callback_update(delete_query), _context()) == mae.AWAITING_SECTION_DELETE_CONFIRM
+    assert await mae.ask_delete_section_confirm(_callback_update(delete_query), delete_context) == mae.AWAITING_SECTION_DELETE_CONFIRM
+    delete_callbacks = _flatten(delete_query.edited_reply_markup)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in delete_callbacks)
+    confirm_callback = next(value for value in delete_callbacks if value.startswith("sdok:"))
+    confirm_query = FakeQuery(confirm_callback)
+    assert await mae.confirm_delete_section(_callback_update(confirm_query), delete_context) == mae.MENU
+    assert await mr.get_section(device, empty_key) is None
 
 
 @pytest.mark.asyncio
