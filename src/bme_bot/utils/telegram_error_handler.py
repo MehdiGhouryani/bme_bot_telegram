@@ -73,7 +73,7 @@ class TelegramAdminErrorHandler(logging.Handler):
         if record.name in _EXCLUDED_LOGGER_NAMES:
             return
         application = _application
-        if application is None or not config.MAIN_ADMIN_CHAT_ID:
+        if application is None or not config.MAIN_ADMIN_CHAT_ID or not application.running:
             return
 
         key = f"{record.name}|{record.getMessage()[:80]}"
