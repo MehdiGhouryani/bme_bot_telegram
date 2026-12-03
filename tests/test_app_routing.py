@@ -304,7 +304,6 @@ async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
     from bme_bot.utils.operation_manager import ManagedOperationManager
 
     manager = ManagedOperationManager()
-    started = asyncio.Event()
     blocker = asyncio.Event()
 
     class FakeApplication:
@@ -330,7 +329,6 @@ async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
     monkeypatch.setattr(admin, "is_admin", lambda user_id: True)
 
     async def format_result():
-        started.set()
         await blocker.wait()
         return "نتیجهٔ تست"
 

@@ -440,9 +440,6 @@ async def _format_service_test_message() -> str:
     return "\n".join(lines)
 
 
-async def handle_admin_menu_callback
-
-
 async def _run_admin_service_test(query) -> None:
     """Perform provider checks after the callback handler has returned."""
     await query.edit_message_text(
