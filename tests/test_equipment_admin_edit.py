@@ -688,6 +688,42 @@ async def test_confirm_edit_saves_logs_and_refreshes_original_message(temp_equip
 
 
 @pytest.mark.asyncio
+async def test_equipment_confirmation_from_another_chat_cannot_commit(temp_equipment_db):
+    query = FakeQuery("equipment_edit_confirm:current-token", chat_id=111, message_id=555)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 222, "message_id": 555,
+            "original_text": "ساختار قدیمی", "check_expected_text": True,
+            "pending_text": "ساختار مخرب", "confirmation_token": "current-token",
+            "confirmation_message_id": 555,
+        },
+    })
+
+    result = await equipment_admin_edit.confirm_edit(_make_callback_update(query), context)
+
+    assert result == equipment_admin_edit.AWAITING_CONFIRMATION
+    assert query.answers[-1][1] is True
+    assert context.user_data["equipment_edit"]["chat_id"] == 222
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
+
+
+@pytest.mark.asyncio
+async def test_cancel_in_another_chat_does_not_clear_equipment_edit():
+    context = _make_context(user_data={
+        "equipment_edit": {"device": "xray", "action": "structure", "chat_id": 222},
+    })
+    update = _make_message_update("/cancel", chat_id=111)
+
+    result = await equipment_admin_edit.cancel_edit(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["equipment_edit"]["chat_id"] == 222
+    update.message.reply_text.assert_awaited_once()
+    assert "گفت‌وگوی دیگری" in update.message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_confirm_edit_for_definition_edits_caption_not_text(temp_equipment_db, monkeypatch):
     """پوشش مسیر عکس الزامی بود: definition باید edit_message_caption صدا
     بزند، نه edit_message_text (که روی پیام‌های عکس‌دار خطا می‌دهد)."""
