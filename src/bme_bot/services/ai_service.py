@@ -39,23 +39,22 @@ class AIServiceUnavailable(Exception):
 
 
 class AIResponseIncomplete(Exception):
-    \"\"\"Provider stopped at its output-token limit; partial content is unsafe to use.\"\"\"
+    """Provider stopped at its output-token limit; partial content is unsafe to use."""
 
     def __init__(self, finish_reason: str | None = None):
-        super().__init__(\"AI response reached the output-token limit\")
+        super().__init__("AI response reached the output-token limit")
         self.finish_reason = finish_reason
 
 
 def _is_output_truncated(finish_reason) -> bool:
-    \"\"\"Recognize normalized OpenAI and Gemini output-limit finish reasons.\"\"\"
+    """Recognize normalized OpenAI and Gemini output-limit finish reasons."""
     if finish_reason is None:
         return False
-    value = str(finish_reason).strip().casefold().replace(\"-\", \"_\").replace(\" \", \"_\")
+    value = str(finish_reason).strip().casefold().replace("-", "_").replace(" ", "_")
     return value in {
-        \"length\", \"max_tokens\", \"max_output_tokens\", \"max_tokens_reached\",
-        \"max_output_tokens_reached\", \"max_tokens_exceeded\", \"max_output_tokens_exceeded\",
+        "length", "max_tokens", "max_output_tokens", "max_tokens_reached",
+        "max_output_tokens_reached", "max_tokens_exceeded", "max_output_tokens_exceeded",
     }
-
 
 def _provider_for_model(model: str) -> str:
     return model.partition("/")[0].strip().lower()
