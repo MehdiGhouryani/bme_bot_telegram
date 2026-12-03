@@ -46,7 +46,10 @@ from ..db import (
 from ..services import ai_service, ocr_service, stt_service
 from ..utils import admin as admin_utils
 from ..utils.admin import is_admin, is_main_admin, notify_admins
-from ..utils.operation_manager import cancel_managed_user_operation
+from ..utils.operation_manager import (
+    cancel_managed_user_operation,
+    dispatch_user_operation,
+)
 from ..utils.button_style import DANGER, SUCCESS, styled_button
 from ..utils.date_time_entity import date_time_entity
 from . import welcome
@@ -437,6 +440,18 @@ async def _format_service_test_message() -> str:
     return "\n".join(lines)
 
 
+async def handle_admin_menu_callback
+
+
+async def _run_admin_service_test(query) -> None:
+    """Perform provider checks after the callback handler has returned."""
+    await query.edit_message_text(
+        "⏳ در حال تست همه‌ی مدل‌ها و provider ها... (چند ثانیه طول می‌کشه)"
+    )
+    result = await _format_service_test_message()
+    await query.edit_message_text(result, reply_markup=_health_details_markup())
+
+
 async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """دیسپچر بخش‌های *بدون حالت* منوی ادمین (آمار، زیرمنوی کاربران، بازگشت).
     از callback_handler عمومی (app.py) صدا زده می‌شود — برخلاف جستجو/Broadcast
@@ -463,11 +478,13 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
     elif data == "admin_menu:recent_errors":
         await query.edit_message_text(await _format_recent_errors_message(), reply_markup=_health_details_markup())
     elif data == "admin_menu:health_test":
-        # این تست تا ~۲۰ درخواست واقعی شبکه می‌زنه (هر مدل/provider جدا)،
-        # ممکنه چند ثانیه طول بکشه — یه پیام میانی می‌ذاریم تا ادمین فکر
-        # نکنه بات فریز کرده.
-        await query.edit_message_text("⏳ در حال تست همه‌ی مدل‌ها و provider ها... (چند ثانیه طول می‌کشه)")
-        await query.edit_message_text(await _format_service_test_message(), reply_markup=_health_details_markup())
+        # Provider checks can take many seconds; keep them off the update dispatcher.
+        await dispatch_user_operation(
+            context,
+            update,
+            "service_test",
+            _run_admin_service_test(query),
+        )
     elif data == "admin_menu:users":
         await query.edit_message_text("مدیریت کاربران:", reply_markup=_users_submenu_markup())
     elif data == "admin_menu:main":

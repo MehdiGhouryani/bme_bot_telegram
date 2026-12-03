@@ -298,6 +298,58 @@ async def test_cancel_in_conversation_fallback_cancels_managed_operation():
 
 
 @pytest.mark.asyncio
+async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
+    import asyncio
+
+    from bme_bot.utils.operation_manager import ManagedOperationManager
+
+    manager = ManagedOperationManager()
+    started = asyncio.Event()
+    blocker = asyncio.Event()
+
+    class FakeApplication:
+        bot_data = {"managed_operations": manager}
+
+        def create_task(self, coroutine, *, update=None, name=None):
+            return asyncio.create_task(coroutine, name=name)
+
+    query = SimpleNamespace(
+        data="admin_menu:health_test",
+        answer=AsyncMock(),
+        edit_message_text=AsyncMock(),
+    )
+    update = SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=999),
+    )
+    application = FakeApplication()
+    context = SimpleNamespace(
+        application=application,
+        user_data={},
+    )
+    monkeypatch.setattr(admin, "is_admin", lambda user_id: True)
+
+    async def format_result():
+        started.set()
+        await blocker.wait()
+        return "نتیجهٔ تست"
+
+    monkeypatch.setattr(admin, "_format_service_test_message", format_result)
+
+    await admin.handle_admin_menu_callback(update, context)
+
+    assert query.answer.await_count == 1
+    assert manager.active_count == 1
+    task = manager._tasks[999]
+    assert not task.done()
+    blocker.set()
+    await task
+    await asyncio.sleep(0)
+    assert manager.active_count == 0
+    assert query.edit_message_text.await_args.args[0] == "نتیجهٔ تست"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
