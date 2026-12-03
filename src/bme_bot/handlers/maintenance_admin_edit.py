@@ -1354,8 +1354,35 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    current_chat_id = update.effective_chat.id if update.effective_chat else None
+    pending_states = (
+        context.user_data.get("maint_admin_pending"),
+        context.user_data.get("maint_admin_delete_pending"),
+    )
+    if any(
+        isinstance(pending, dict)
+        and pending.get("chat_id") is not None
+        and current_chat_id is not None
+        and pending["chat_id"] != current_chat_id
+        for pending in pending_states
+    ):
+        await update.message.reply_text(
+            "یک عملیات تعمیرات در گفت‌وگوی دیگری باز است؛ این لغو روی آن تأثیری ندارد."
+        )
+        return ConversationHandler.END
+
     pending = context.user_data.get("maint_admin_pending")
+    delete_pending = context.user_data.get("maint_admin_delete_pending")
     await _clear_pending_preview_keyboard(context, pending)
+    if isinstance(delete_pending, dict) and delete_pending.get("message_id"):
+        try:
+            await context.bot.edit_message_reply_markup(
+                chat_id=delete_pending.get("chat_id", current_chat_id),
+                message_id=delete_pending["message_id"],
+                reply_markup=None,
+            )
+        except Exception as cleanup_error:
+            logger.debug("maintenance delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     await update.message.reply_text("لغو شد.")
@@ -1364,10 +1391,33 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """هم‌الگو با equipment_admin_edit.handle_edit_timeout."""
+    current_chat_id = update.effective_chat.id if update.effective_chat else None
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_pending_preview_keyboard(context, pending)
-    context.user_data.pop("maint_admin_pending", None)
-    context.user_data.pop("maint_admin_delete_pending", None)
+    delete_pending = context.user_data.get("maint_admin_delete_pending")
+
+    pending_matches_chat = (
+        isinstance(pending, dict)
+        and (pending.get("chat_id") is None or current_chat_id is None or pending.get("chat_id") == current_chat_id)
+    )
+    delete_matches_chat = (
+        isinstance(delete_pending, dict)
+        and (delete_pending.get("chat_id") is None or current_chat_id is None or delete_pending.get("chat_id") == current_chat_id)
+    )
+    if pending_matches_chat:
+        await _clear_pending_preview_keyboard(context, pending)
+        context.user_data.pop("maint_admin_pending", None)
+    if delete_matches_chat:
+        if delete_pending.get("message_id"):
+            try:
+                await context.bot.edit_message_reply_markup(
+                    chat_id=delete_pending.get("chat_id", current_chat_id),
+                    message_id=delete_pending["message_id"],
+                    reply_markup=None,
+                )
+            except Exception as cleanup_error:
+                logger.debug("maintenance delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
+        context.user_data.pop("maint_admin_delete_pending", None)
+
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
