@@ -251,6 +251,24 @@ async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_part
 
 
 @pytest.mark.asyncio
+async def test_rejected_media_with_caption_is_reported_as_partial_delivery(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "photo", "کپشن مهم", "bad-photo-id")
+
+    class _RejectingPhotoBot(FakeBot):
+        async def send_photo(self, chat_id, photo, caption=None):
+            raise BadRequest("wrong file identifier")
+
+    bot = _RejectingPhotoBot()
+    query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert any(text == "کپشن مهم" for _, text, _ in bot.sent_messages)
+    assert any("0 مورد از 1 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
+
+
+@pytest.mark.asyncio
 async def test_long_maintenance_caption_is_sent_as_follow_up_text(temp_equipment_db):
     await mr.set_enabled("xray", True)
     long_caption = "😀" * 600
