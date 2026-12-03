@@ -32,7 +32,6 @@ from __future__ import annotations
 import base64
 import re
 import secrets
-import uuid
 
 from ..utils.text_chunking import utf16_len
 from . import equipment_connection, equipment_operation_ledger
