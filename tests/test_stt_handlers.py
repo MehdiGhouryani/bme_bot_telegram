@@ -6,6 +6,7 @@
 # مدت voice قبل از دانلود سقف‌گذاری می‌شود و سهمیه‌ی ثانیه‌ای با رزرو
 # اتمیک کنترل می‌شود؛ ادمین‌ها از سهمیه معاف‌اند اما از سقف منابع نه.
 
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -437,3 +438,21 @@ async def test_voice_rejected_when_duration_exceeds_hard_cap(monkeypatch):
     transcribe_mock.assert_not_called()
     message.reply_text.assert_awaited_once()
     assert "۲۰ دقیقه" in message.reply_text.await_args.args[0]
+
+@pytest.mark.asyncio
+async def test_cancelled_transcription_commits_reserved_usage_and_deletes_processing_message(monkeypatch):
+    update, message = _make_update_with_voice()
+    context = _make_context(user_data={"awaiting_stt_voice": True})
+    processing_message = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    monkeypatch.setattr(
+        stt_service, "transcribe", AsyncMock(side_effect=asyncio.CancelledError),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await stt.handle_voice_message(update, context)
+
+    stt_usage_repository.complete_stt_reservation.assert_awaited_once_with("reservation-1")
+    stt_usage_repository.release_stt_reservation.assert_not_awaited()
+    processing_message.delete.assert_awaited_once()
+
