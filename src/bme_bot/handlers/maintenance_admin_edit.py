@@ -139,12 +139,23 @@ async def _section_label(item_key: str, device: str) -> str:
     return section["label"] if section else item_key
 
 
-def _section_callback(prefix: str, device: str, item_key: str, *suffix) -> str:
-    """Build a compact callback and fail closed if it exceeds Telegram's byte limit."""
-    value = ":".join(str(part) for part in (prefix, device, item_key, *suffix))
+def _checked_callback(value: str) -> str:
     if not 1 <= len(value.encode("utf-8")) <= 64:
         raise ValueError("maintenance callback_data exceeds Telegram's 64-byte limit")
     return value
+
+
+def _section_callback(prefix: str, device: str, item_key: str, *suffix) -> str:
+    """Build a compact callback and fail closed if it exceeds Telegram's byte limit."""
+    value = ":".join(str(part) for part in (prefix, device, item_key, *suffix))
+    return _checked_callback(value)
+
+
+def _enabled_callback(device: str, desired: bool, version: int) -> str:
+    verbose = f"maint_admin_set_enabled:{device}:{int(desired)}:{version}"
+    if len(verbose.encode("utf-8")) <= 64:
+        return verbose
+    return _checked_callback(f"te:{device}:{int(desired)}:{version}")
 
 
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
@@ -155,7 +166,7 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
     rows = [[
         InlineKeyboardButton(
             "غیرفعال‌کردن" if enabled else "فعال‌کردن",
-            callback_data=f"maint_admin_set_enabled:{device}:{int(not enabled)}:{status_version}",
+            callback_data=_enabled_callback(device, not enabled, status_version),
         )
     ]]
     for section in sections:
@@ -330,7 +341,7 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     query = update.callback_query
     parts = query.data.split(":")
-    if len(parts) != 4 or parts[0] != "maint_admin_set_enabled":
+    if len(parts) != 4 or parts[0] not in {"maint_admin_set_enabled", "te"}:
         # Old toggle buttons carried no expected version and could reverse a
         # state twice after a double click. Refresh instead of applying them.
         if len(parts) == 2 and parts[0] == "maint_admin_toggle" and menu_builder.is_device(parts[1]):
@@ -384,7 +395,7 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """callback_data: maint_admin_item:{device}:{item_key}."""
+    """Section menu callback (compact "mi" prefix; accepts the earlier long prefix)."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
@@ -807,7 +818,7 @@ async def cancel_delete_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """callback_data: maint_admin_add:{device}:{item_key}:{content_type}."""
+    """Add callback uses compact "a:{device}:{key}:{t|p|v}" (legacy prefix accepted)."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
@@ -1234,7 +1245,7 @@ async def remind_video_needed(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """callback_data: maint_admin_clear_ask:{device}:{item_key}."""
+    """Clear prompt callback uses compact "c:{device}:{key}" (legacy prefix accepted)."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
@@ -1274,7 +1285,7 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """callback_data: maint_admin_clear_do:{device}:{item_key}:{revision}."""
+    """Clear confirmation callback uses compact "d:{device}:{key}:{revision}"."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
@@ -1336,7 +1347,7 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """callback_data: maint_admin_clear_no:{device}:{item_key}."""
+    """Clear cancellation callback uses compact "n:{device}:{key}"."""
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
@@ -1918,7 +1929,7 @@ maintenance_admin_conversation = ConversationHandler(
     states={
         MENU: [
             CallbackQueryHandler(start_admin_menu, pattern=r"^maint_admin_open:"),
-            CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
+            CallbackQueryHandler(toggle_enabled, pattern=r"^(?:maint_admin_set_enabled|te):"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
             CallbackQueryHandler(show_item_menu, pattern=r"^(?:maint_admin_item|mi):"),
             CallbackQueryHandler(show_item_menu_page, pattern=r"^(?:maint_admin_item_page|p):"),
