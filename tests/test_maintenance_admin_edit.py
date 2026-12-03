@@ -1150,6 +1150,29 @@ async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_devi
     assert any(value.startswith(f"s:{device}:{empty_key}:") for value in empty_callbacks)
     assert all(1 <= len(value.encode("utf-8")) <= 64 for value in empty_callbacks)
 
+    # Exercise the compact callbacks through their handlers, not only the renderer.
+    item_query = FakeQuery(f"mi:{device}:{section_key}")
+    assert await mae.show_item_menu(_callback_update(item_query), _context()) == mae.MENU
+
+    add_context = _context()
+    add_query = FakeQuery(f"a:{device}:{section_key}:t")
+    assert await mae.start_add_item(_callback_update(add_query), add_context) == mae.AWAITING_TEXT
+    assert add_context.user_data["maint_admin_pending"]["content_type"] == "text"
+
+    clear_query = FakeQuery(f"c:{device}:{section_key}")
+    assert await mae.ask_clear_confirm(_callback_update(clear_query), _context()) == mae.MENU
+    clear_callbacks = _flatten(clear_query.edited_reply_markup)
+    assert f"d:{device}:{section_key}:13" in clear_callbacks
+    assert f"n:{device}:{section_key}" in clear_callbacks
+    cancel_query = FakeQuery(f"n:{device}:{section_key}")
+    assert await mae.cancel_clear(_callback_update(cancel_query), _context()) == mae.MENU
+
+    rename_query = FakeQuery(f"r:{device}:{empty_key}:1")
+    assert await mae.start_rename_section(_callback_update(rename_query), _context()) == mae.AWAITING_SECTION_LABEL
+
+    delete_query = FakeQuery(f"s:{device}:{empty_key}:1")
+    assert await mae.ask_delete_section_confirm(_callback_update(delete_query), _context()) == mae.AWAITING_SECTION_DELETE_CONFIRM
+
 
 @pytest.mark.asyncio
 async def test_admin_can_confirm_media_replacement_without_losing_existing_caption(temp_equipment_db, monkeypatch):
