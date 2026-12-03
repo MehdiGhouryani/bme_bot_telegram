@@ -98,9 +98,16 @@ class ManagedOperationManager:
             self._close_unstarted(operation)
             return False
 
+        started = False
+
+        async def run_operation() -> Any:
+            nonlocal started
+            started = True
+            return await self._run(user_id, feature, operation)
+
         try:
             task = application.create_task(
-                self._run(user_id, feature, operation),
+                run_operation(),
                 update=update,
                 name=f"operation:{feature}:{user_id}",
             )
@@ -110,7 +117,15 @@ class ManagedOperationManager:
 
         self._tasks[user_id] = task
         self._features[user_id] = feature
-        task.add_done_callback(lambda completed: self._discard_finished(user_id, completed))
+
+        def on_done(completed: asyncio.Task[Any]) -> None:
+            # A task cancelled before its first event-loop turn never enters
+            # run_operation(), so explicitly close its captured coroutine.
+            if not started:
+                self._close_unstarted(operation)
+            self._discard_finished(user_id, completed)
+
+        task.add_done_callback(on_done)
         return True
 
     async def cancel_user(self, user_id: int) -> bool:
@@ -205,6 +220,6 @@ async def dispatch_user_operation(
         return True
 
     message = getattr(update, "effective_message", None)
-    if message is not None:
+    if manager.accepting and message is not None:
         await message.reply_text(busy_message)
     return False

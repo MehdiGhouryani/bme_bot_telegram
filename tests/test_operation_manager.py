@@ -63,6 +63,24 @@ async def test_manager_enforces_global_capacity_without_queuing():
 
 
 @pytest.mark.asyncio
+async def test_cancel_before_first_task_turn_closes_unstarted_coroutine():
+    manager = ManagedOperationManager(cancel_grace_seconds=1)
+    app = FakeApplication()
+
+    async def operation():
+        raise AssertionError("an immediately cancelled operation must not start")
+
+    operation_coroutine = operation()
+    assert manager.submit(
+        app, user_id=7, feature="ai", operation=operation_coroutine,
+    )
+
+    assert await manager.cancel_user(7)
+    assert operation_coroutine.cr_frame is None
+    assert manager.active_count == 0
+
+
+@pytest.mark.asyncio
 async def test_cancel_user_does_not_cancel_another_users_task():
     manager = ManagedOperationManager(max_active=3)
     app = FakeApplication()
