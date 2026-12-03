@@ -155,7 +155,7 @@ async def _render_item_menu_text(
 
     type_labels = {"text": "متن", "photo": "عکس", "video": "ویدیو"}
     for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(page_items, start=start + 1):
-        preview = (text_content or "").replace("\\n", " ").strip()
+        preview = (text_content or "").replace("\n", " ").strip()
         if not preview:
             preview = "بدون کپشن" if file_id else "محتوای خالی"
         if len(preview) > 30:
