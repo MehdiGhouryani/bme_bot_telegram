@@ -37,13 +37,26 @@ async def _drain_pending_tasks():
         await asyncio.gather(*pending, return_exceptions=True)
 
 
+class _FakeApplication:
+    def __init__(self, bot):
+        self.bot = bot
+        self.tasks = []
+
+    def create_task(self, coroutine, *, name=None):
+        task = asyncio.create_task(coroutine, name=name)
+        self.tasks.append(task)
+        return task
+
+
 @pytest.fixture(autouse=True)
 def _reset_handler_state(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
     fake_bot = AsyncMock()
-    telegram_error_handler.set_bot(fake_bot)
+    fake_application = _FakeApplication(fake_bot)
+    fake_bot.application = fake_application
+    telegram_error_handler.set_application(fake_application)
     yield fake_bot
-    telegram_error_handler.set_bot(None)
+    telegram_error_handler.set_application(None)
 
 
 @pytest.mark.asyncio
@@ -69,6 +82,10 @@ async def test_error_from_normal_module_is_forwarded(_reset_handler_state):
     await _drain_pending_tasks()
 
     fake_bot.send_message.assert_awaited_once()
+    assert len(fake_bot.application.tasks) == 1
+    assert fake_bot.application.tasks[0].get_name() == (
+        "telegram-admin-error-alert:bme_bot.services.some_service"
+    )
     _, kwargs = fake_bot.send_message.call_args
     assert kwargs["chat_id"] == "999"
     assert "یه خطای واقعی" in kwargs["text"]
@@ -104,7 +121,7 @@ async def test_different_messages_are_not_throttled_together(_reset_handler_stat
 
 @pytest.mark.asyncio
 async def test_no_bot_set_does_not_crash():
-    telegram_error_handler.set_bot(None)
+    telegram_error_handler.set_application(None)
     handler = telegram_error_handler.TelegramAdminErrorHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))
 
