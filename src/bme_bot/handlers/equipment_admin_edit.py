@@ -224,6 +224,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if (
         isinstance(edit_state, dict)
         and update.effective_chat
+        and edit_state.get("chat_id") is not None
         and edit_state.get("chat_id") != update.effective_chat.id
     ):
         await update.message.reply_text("این ویرایش در گفت‌وگوی دیگری باز است؛ برای جلوگیری از تغییر اشتباه، این پیام نادیده گرفته شد.")
