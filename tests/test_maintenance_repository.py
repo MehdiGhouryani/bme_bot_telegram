@@ -351,7 +351,8 @@ async def test_create_custom_section_and_add_content(temp_equipment_db):
         "xray", "تعمیرات تخصصی", operation_id="section-create-1", admin_id=42,
     )
 
-    assert section_key and section_key.startswith("custom_")
+    assert section_key and len(section_key) == 21 and section_key.startswith("c")
+    assert all(char.isalnum() or char in "-_" for char in section_key)
     section = await mr.get_section("xray", section_key)
     assert section["label"] == "تعمیرات تخصصی"
     assert section["is_custom"] is True
