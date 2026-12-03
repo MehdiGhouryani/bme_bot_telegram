@@ -43,6 +43,7 @@ from .keyboards import menu_builder, reply_keyboards
 from .utils import admin as admin_utils
 from .utils import db_backup, error_reporting, messages, system_health, telegram_error_handler
 from .utils.log_context import with_update_correlation
+from .utils.pending_user_state import clear_pending_user_state
 
 logger = logging.getLogger(__name__)
 
@@ -73,16 +74,8 @@ def _tehran_time(hour: int, minute: int = 0) -> datetime.time:
     return local_datetime.timetz()
 
 
-_PENDING_USER_STATE_KEYS = (
-    "awaiting_request", "awaiting_ai_question", "ai_question_text",
-    "awaiting_ocr_image", "awaiting_stt_voice", "awaiting_quiz_count",
-    "awaiting_quiz_text", "quiz_question_count", "awaiting_jozve_audio",
-)
-
-
 async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
-    for key in _PENDING_USER_STATE_KEYS:
-        context.user_data.pop(key, None)
+    clear_pending_user_state(context.user_data)
 
 
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
