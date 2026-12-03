@@ -325,3 +325,179 @@ async def test_concurrent_add_item_allocates_distinct_display_order(temp_equipme
             orders = [row[0] async for row in cursor]
 
     assert orders == [0, 1]
+
+
+# --- administrator-managed sections and media replacement ---
+
+@pytest.mark.asyncio
+async def test_get_sections_migrates_legacy_catalog_per_device(temp_equipment_db):
+    xray_sections = await mr.get_sections("xray")
+    mri_sections = await mr.get_sections("mri")
+
+    assert [item["item_key"] for item in xray_sections] == [
+        "common_failures", "troubleshooting", "spare_parts", "calibration",
+    ]
+    assert [item["label"] for item in xray_sections] == [
+        "خرابی‌های رایج", "راهنمای عیب‌یابی و مشاوره",
+        "قطعات مهم و یدکی", "دوره‌ی سرویس و کالیبراسیون",
+    ]
+    assert all(item["item_count"] == 0 and not item["is_custom"] for item in xray_sections)
+    assert [item["item_key"] for item in mri_sections] == [item["item_key"] for item in xray_sections]
+
+
+@pytest.mark.asyncio
+async def test_create_custom_section_and_add_content(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "تعمیرات تخصصی", operation_id="section-create-1", admin_id=42,
+    )
+
+    assert section_key and section_key.startswith("custom_")
+    section = await mr.get_section("xray", section_key)
+    assert section["label"] == "تعمیرات تخصصی"
+    assert section["is_custom"] is True
+
+    await mr.add_item("xray", section_key, "text", "متن تعمیر تخصصی", None)
+    assert await mr.get_items("xray", section_key) == [("text", "متن تعمیر تخصصی", None)]
+    assert (await mr.get_section("xray", section_key))["item_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_custom_section_names_are_unique_case_insensitively_per_device(temp_equipment_db):
+    await mr.create_section(
+        "xray", "تعمیرات تخصصی", operation_id="section-create-unique-1", admin_id=42,
+    )
+    with pytest.raises(ValueError, match="already exists"):
+        await mr.create_section(
+            "xray", "  تعمیرات   تخصصی  ",
+            operation_id="section-create-unique-2", admin_id=42,
+        )
+
+    # The same label on a different device is intentionally independent.
+    other_device_key = await mr.create_section(
+        "mri", "تعمیرات تخصصی", operation_id="section-create-unique-3", admin_id=42,
+    )
+    assert other_device_key
+
+
+@pytest.mark.asyncio
+async def test_rename_section_uses_optimistic_version_and_keeps_stable_key(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "تعمیرات قبلی", operation_id="section-rename-create", admin_id=42,
+    )
+    section = await mr.get_section("xray", section_key)
+
+    renamed = await mr.rename_section(
+        "xray", section_key, "تعمیرات به‌روز",
+        expected_version=section["version"],
+        operation_id="section-rename-1", admin_id=42,
+    )
+    stale_rename = await mr.rename_section(
+        "xray", section_key, "نام کهنه",
+        expected_version=section["version"],
+        operation_id="section-rename-stale", admin_id=42,
+    )
+
+    current = await mr.get_section("xray", section_key)
+    assert renamed is True
+    assert stale_rename is False
+    assert current["item_key"] == section_key
+    assert current["label"] == "تعمیرات به‌روز"
+    assert current["version"] == section["version"] + 1
+
+
+@pytest.mark.asyncio
+async def test_delete_section_only_allows_empty_custom_sections(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "قابل حذف", operation_id="section-delete-create", admin_id=42,
+    )
+    section = await mr.get_section("xray", section_key)
+    deleted = await mr.delete_section(
+        "xray", section_key, expected_version=section["version"],
+        operation_id="section-delete-1", admin_id=42,
+    )
+    assert deleted is True
+    assert await mr.get_section("xray", section_key) is None
+
+    built_in = await mr.get_section("xray", "common_failures")
+    built_in_deleted = await mr.delete_section(
+        "xray", "common_failures", expected_version=built_in["version"],
+        operation_id="section-delete-built-in", admin_id=42,
+    )
+    assert built_in_deleted is False
+    assert await mr.get_section("xray", "common_failures") is not None
+
+
+@pytest.mark.asyncio
+async def test_non_empty_custom_section_cannot_be_deleted(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "دارای محتوا", operation_id="section-delete-content-create", admin_id=42,
+    )
+    await mr.add_item("xray", section_key, "text", "این محتوا نباید یتیم شود", None)
+    section = await mr.get_section("xray", section_key)
+
+    with pytest.raises(ValueError, match="containing items"):
+        await mr.delete_section(
+            "xray", section_key, expected_version=section["version"],
+            operation_id="section-delete-content", admin_id=42,
+        )
+    assert await mr.get_items("xray", section_key) == [("text", "این محتوا نباید یتیم شود", None)]
+
+
+@pytest.mark.asyncio
+async def test_replace_maintenance_media_preserves_caption_and_item_identity(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-old")
+    before = await mr.get_items_with_ids("xray", "common_failures")
+    item_id, _kind, _caption, _old_file, display_order, revision = before[0]
+
+    applied = await mr.update_item_media(
+        "xray", "common_failures", item_id, "photo", "photo-new",
+        expected_revision=revision, update_caption=False,
+        operation_id="replace-photo-preserve-caption", admin_id=42,
+    )
+    snapshot = await mr.get_item_snapshot(item_id)
+
+    assert applied is True
+    assert snapshot[2] == "photo"
+    assert snapshot[3] == "کپشن اصلی"
+    assert snapshot[4] == "photo-new"
+    assert snapshot[5] == display_order
+    assert snapshot[6] == revision + 1
+
+
+@pytest.mark.asyncio
+async def test_replace_maintenance_media_can_update_caption_and_reject_stale_revision(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "video", "کپشن اولیه", "video-old")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+
+    first = await mr.update_item_media(
+        "xray", "common_failures", item_id, "video", "video-new",
+        expected_revision=revision, caption="کپشن تازه", update_caption=True,
+        operation_id="replace-video-update-caption", admin_id=42,
+    )
+    stale = await mr.update_item_media(
+        "xray", "common_failures", item_id, "video", "video-stale",
+        expected_revision=revision, caption="نباید ثبت شود", update_caption=True,
+        operation_id="replace-video-stale", admin_id=42,
+    )
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert first is True
+    assert stale is False
+    assert snapshot[3] == "کپشن تازه"
+    assert snapshot[4] == "video-new"
+    assert snapshot[6] == revision + 1
+
+
+@pytest.mark.asyncio
+async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    item_id, _kind, _text, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    with pytest.raises(ValueError, match="4096"):
+        await mr.update_item_text(
+            "xray", "common_failures", item_id, "😀" * 2049,
+            expected_revision=revision,
+        )

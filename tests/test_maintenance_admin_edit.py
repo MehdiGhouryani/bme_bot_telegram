@@ -1075,3 +1075,96 @@ async def test_revoked_admin_cannot_confirm_single_item_delete(temp_equipment_db
     assert result == ConversationHandler.END
     assert await mr.get_items("xray", "common_failures") == [("text", "محتوای اصلی", None)]
     assert "maint_admin_delete_pending" not in context.user_data
+
+
+# --- administrator-managed custom sections and media replacement ---
+
+@pytest.mark.asyncio
+async def test_admin_can_create_custom_section_with_preview_and_confirmation(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        mae, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 1, "pending": 0}),
+    )
+    context = _context()
+    start_query = FakeQuery("maint_admin_section_add:xray")
+    state = await mae.start_add_section(_callback_update(start_query), context)
+    assert state == mae.AWAITING_SECTION_LABEL
+
+    update = _message_update(text="تعمیرات تخصصی")
+    state = await mae.receive_section_label(update, context)
+    assert state == mae.AWAITING_SECTION_CONFIRM
+    token = context.user_data["maint_admin_pending"]["confirmation_token"]
+
+    confirm_query = FakeQuery(f"maint_admin_section_confirm:{token}")
+    state = await mae.confirm_section_change(_callback_update(confirm_query), context)
+
+    assert state == mae.MENU
+    assert "maint_admin_pending" not in context.user_data
+    sections = await mr.get_sections("xray")
+    created = [section for section in sections if section["label"] == "تعمیرات تخصصی"]
+    assert len(created) == 1
+    assert created[0]["is_custom"] is True
+    assert "زیربخش ذخیره شد" in (confirm_query.answers[-1][0] or "")
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_exposes_custom_section_name_and_management_actions(temp_equipment_db):
+    section_key = await mr.create_section(
+        "xray", "بازبینی تخصصی", operation_id="admin-menu-custom-section", admin_id=42,
+    )
+    menu_query = FakeQuery("maint_admin_open:xray")
+    await mae.start_admin_menu(_callback_update(menu_query), _context())
+
+    assert any("بازبینی تخصصی" in text for text in _button_texts(menu_query.edited_reply_markup))
+    assert f"maint_admin_item:xray:{section_key}" in _flatten(menu_query.edited_reply_markup)
+    assert f"maint_admin_section_add:xray" in _flatten(menu_query.edited_reply_markup)
+
+
+@pytest.mark.asyncio
+async def test_admin_can_confirm_media_replacement_without_losing_existing_caption(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(
+        mae, "flush_pending_admin_audits",
+        AsyncMock(return_value={"logged": 1, "pending": 0}),
+    )
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-old")
+    item_id, _type, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    context = _context()
+    start_query = FakeQuery(f"maint_admin_replace_media:{item_id}:{revision}")
+    state = await mae.start_replace_media(_callback_update(start_query), context)
+    assert state == mae.AWAITING_MEDIA
+
+    photo = SimpleNamespace(file_id="photo-new", width=1200, height=800)
+    receive_update = _message_update(photo=[photo])
+    state = await mae.receive_replacement_photo(receive_update, context)
+    assert state == mae.AWAITING_MEDIA_CONFIRM
+    token = context.user_data["maint_admin_pending"]["confirmation_token"]
+
+    confirm_query = FakeQuery(f"maint_admin_media_confirm:{token}")
+    state = await mae.confirm_replace_media(_callback_update(confirm_query), context)
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert state == mae.MENU
+    assert snapshot[3] == "کپشن اصلی"
+    assert snapshot[4] == "photo-new"
+    assert snapshot[6] == revision + 1
+    assert "✅ فایل رسانه جایگزین شد." in (confirm_query.answers[-1][0] or "")
+
+
+@pytest.mark.asyncio
+async def test_section_delete_pending_isolated_between_chats(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_section_delete_pending": {
+            "chat_id": 222, "message_id": 555, "token": "section-delete-token",
+        },
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_section_delete_pending"]["chat_id"] == 222

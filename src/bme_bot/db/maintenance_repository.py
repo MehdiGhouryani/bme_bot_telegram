@@ -29,6 +29,10 @@
 
 from __future__ import annotations
 
+import re
+import uuid
+
+from ..utils.text_chunking import utf16_len
 from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog, equipment_tree
 
@@ -38,8 +42,61 @@ def _validate_section(device_name: str, item_key: str) -> None:
         raise ValueError("device_name must be a non-empty string")
     if not equipment_tree.is_device(device_name):
         raise ValueError(f"unknown maintenance device: {device_name!r}")
-    if item_key not in maintenance_catalog.ITEM_KEYS:
+    if not isinstance(item_key, str) or not (
+        item_key in maintenance_catalog.ITEM_KEYS
+        or re.fullmatch(r"custom_[0-9a-f]{32}", item_key)
+    ):
         raise ValueError(f"unknown maintenance item_key: {item_key!r}")
+
+
+def _validate_section_label(label: str) -> str:
+    if not isinstance(label, str):
+        raise ValueError("section label must be text")
+    normalized = " ".join(label.split()).strip()
+    if not normalized or len(normalized) > 64 or utf16_len(normalized) > 64:
+        raise ValueError("section label must contain 1 to 64 UTF-16 units")
+    if any(ord(char) < 32 or ord(char) == 127 for char in normalized):
+        raise ValueError("section label contains unsupported control characters")
+    return normalized
+
+
+async def _ensure_sections_table(conn) -> None:
+    await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_sections
+                      (device_name TEXT NOT NULL,
+                       item_key TEXT NOT NULL,
+                       label TEXT NOT NULL,
+                       display_order INTEGER NOT NULL DEFAULT 0,
+                       is_custom INTEGER NOT NULL DEFAULT 0 CHECK (is_custom IN (0, 1)),
+                       version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+                       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                       PRIMARY KEY (device_name, item_key))""")
+    await conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_maintenance_sections_label "
+        "ON device_maintenance_sections(device_name, lower(label))"
+    )
+
+
+async def _ensure_device_sections(conn, device_name: str) -> None:
+    """Idempotently migrate the four legacy sections for one device."""
+    await _ensure_sections_table(conn)
+    for order, (item_key, label) in enumerate(maintenance_catalog.MAINTENANCE_ITEMS):
+        await conn.execute(
+            "INSERT OR IGNORE INTO device_maintenance_sections "
+            "(device_name, item_key, label, display_order, is_custom, version) "
+            "VALUES (?, ?, ?, ?, 0, 1)",
+            (device_name, item_key, label, order),
+        )
+
+
+async def _assert_section_exists(conn, device_name: str, item_key: str) -> None:
+    _validate_section(device_name, item_key)
+    await _ensure_device_sections(conn, device_name)
+    async with conn.execute(
+        "SELECT 1 FROM device_maintenance_sections WHERE device_name = ? AND item_key = ?",
+        (device_name, item_key),
+    ) as cursor:
+        if await cursor.fetchone() is None:
+            raise ValueError(f"unknown maintenance section for device: {device_name}:{item_key}")
 
 
 def _validate_new_item(
@@ -50,6 +107,8 @@ def _validate_new_item(
     if content_type == "text":
         if not isinstance(text_content, str) or not text_content.strip():
             raise ValueError("text items require non-empty text_content")
+        if utf16_len(text_content) > 4096:
+            raise ValueError("text items must not exceed Telegram's 4096 UTF-16-unit limit")
         if file_id is not None:
             raise ValueError("text items must not have a file_id")
         return
@@ -59,6 +118,8 @@ def _validate_new_item(
         raise ValueError("media items require a valid, non-empty Telegram file_id")
     if text_content is not None and not isinstance(text_content, str):
         raise ValueError("media caption must be a string or None")
+    if text_content is not None and utf16_len(text_content) > 4096:
+        raise ValueError("stored maintenance text must not exceed Telegram's 4096 UTF-16-unit limit")
 
 
 async def _ensure_item_revisions_table(conn) -> None:
@@ -68,6 +129,228 @@ async def _ensure_item_revisions_table(conn) -> None:
                        item_key TEXT NOT NULL,
                        revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
                        PRIMARY KEY (device_name, item_key))""")
+
+
+async def get_sections(device_name: str) -> list[dict]:
+    """Return device-specific sections in their stable display order."""
+    if not equipment_tree.is_device(device_name):
+        raise ValueError(f"unknown maintenance device: {device_name!r}")
+    async with equipment_connection.get_connection() as conn:
+        await _ensure_device_sections(conn, device_name)
+        async with conn.execute(
+            "SELECT s.item_key, s.label, s.display_order, s.is_custom, s.version, "
+            "COUNT(i.id) AS item_count "
+            "FROM device_maintenance_sections AS s "
+            "LEFT JOIN device_maintenance_items AS i "
+            "ON i.device_name = s.device_name AND i.item_key = s.item_key "
+            "WHERE s.device_name = ? "
+            "GROUP BY s.device_name, s.item_key "
+            "ORDER BY s.display_order, s.item_key",
+            (device_name,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        await conn.commit()
+    return [
+        {
+            "item_key": row[0], "label": row[1], "display_order": int(row[2]),
+            "is_custom": bool(row[3]), "version": int(row[4]), "item_count": int(row[5]),
+        }
+        for row in rows
+    ]
+
+
+async def get_section(device_name: str, item_key: str) -> dict | None:
+    _validate_section(device_name, item_key)
+    async with equipment_connection.get_connection() as conn:
+        await _ensure_device_sections(conn, device_name)
+        async with conn.execute(
+            "SELECT s.item_key, s.label, s.display_order, s.is_custom, s.version, COUNT(i.id) "
+            "FROM device_maintenance_sections AS s "
+            "LEFT JOIN device_maintenance_items AS i "
+            "ON i.device_name = s.device_name AND i.item_key = s.item_key "
+            "WHERE s.device_name = ? AND s.item_key = ? "
+            "GROUP BY s.device_name, s.item_key",
+            (device_name, item_key),
+        ) as cursor:
+            row = await cursor.fetchone()
+        await conn.commit()
+    if row is None:
+        return None
+    return {
+        "item_key": row[0], "label": row[1], "display_order": int(row[2]),
+        "is_custom": bool(row[3]), "version": int(row[4]), "item_count": int(row[5]),
+    }
+
+
+async def create_section(
+    device_name: str, label: str, *,
+    operation_id: str, admin_id: int,
+) -> str | None:
+    """Create a custom section with an opaque stable key and durable audit entry."""
+    if not equipment_tree.is_device(device_name):
+        raise ValueError(f"unknown maintenance device: {device_name!r}")
+    label = _validate_section_label(label)
+    if not isinstance(operation_id, str) or not operation_id.strip():
+        raise ValueError("operation_id is required")
+    if not isinstance(admin_id, int) or isinstance(admin_id, bool):
+        raise ValueError("admin_id is required")
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            await _ensure_device_sections(conn, device_name)
+            is_new = await equipment_operation_ledger.register_operation(
+                conn,
+                operation_id=operation_id,
+                operation_type="create_maintenance_section",
+                target=device_name,
+                payload={"device": device_name, "label": label},
+                admin_id=admin_id,
+                audit_action="create_maintenance_section",
+                audit_target=f"{device_name}:{label}",
+            )
+            if not is_new:
+                await conn.commit()
+                return None
+            async with conn.execute(
+                "SELECT 1 FROM device_maintenance_sections "
+                "WHERE device_name = ? AND lower(label) = lower(?)",
+                (device_name, label),
+            ) as cursor:
+                if await cursor.fetchone():
+                    raise ValueError("a section with this label already exists")
+            async with conn.execute(
+                "SELECT COALESCE(MAX(display_order), -1) + 1 "
+                "FROM device_maintenance_sections WHERE device_name = ?",
+                (device_name,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            item_key = "custom_" + uuid.uuid4().hex
+            await conn.execute(
+                "INSERT INTO device_maintenance_sections "
+                "(device_name, item_key, label, display_order, is_custom, version) "
+                "VALUES (?, ?, ?, ?, 1, 1)",
+                (device_name, item_key, label, int(row[0] if row else 0)),
+            )
+            await conn.commit()
+            return item_key
+        except Exception:
+            await conn.rollback()
+            raise
+
+
+async def rename_section(
+    device_name: str, item_key: str, label: str, *,
+    expected_version: int, operation_id: str, admin_id: int,
+) -> bool:
+    _validate_section(device_name, item_key)
+    label = _validate_section_label(label)
+    if not isinstance(expected_version, int) or isinstance(expected_version, bool) or expected_version < 1:
+        raise ValueError("expected_version must be a positive integer")
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            await _assert_section_exists(conn, device_name, item_key)
+            is_new = await equipment_operation_ledger.register_operation(
+                conn,
+                operation_id=operation_id,
+                operation_type="rename_maintenance_section",
+                target=f"{device_name}:{item_key}",
+                payload={
+                    "device": device_name, "item_key": item_key,
+                    "label": label, "expected_version": expected_version,
+                },
+                admin_id=admin_id,
+                audit_action="rename_maintenance_section",
+                audit_target=f"{device_name}:{item_key}:{label}",
+            )
+            if not is_new:
+                await conn.commit()
+                return False
+            async with conn.execute(
+                "SELECT version FROM device_maintenance_sections "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                row = await cursor.fetchone()
+            if row is None or int(row[0]) != expected_version:
+                await conn.rollback()
+                return False
+            async with conn.execute(
+                "SELECT 1 FROM device_maintenance_sections "
+                "WHERE device_name = ? AND lower(label) = lower(?) AND item_key <> ?",
+                (device_name, label, item_key),
+            ) as cursor:
+                if await cursor.fetchone():
+                    raise ValueError("a section with this label already exists")
+            await conn.execute(
+                "UPDATE device_maintenance_sections SET label = ?, version = version + 1 "
+                "WHERE device_name = ? AND item_key = ? AND version = ?",
+                (label, device_name, item_key, expected_version),
+            )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
+
+
+async def delete_section(
+    device_name: str, item_key: str, *,
+    expected_version: int, operation_id: str, admin_id: int,
+) -> bool:
+    """Delete only empty custom sections; built-ins and non-empty sections are protected."""
+    _validate_section(device_name, item_key)
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            await _assert_section_exists(conn, device_name, item_key)
+            is_new = await equipment_operation_ledger.register_operation(
+                conn,
+                operation_id=operation_id,
+                operation_type="delete_maintenance_section",
+                target=f"{device_name}:{item_key}",
+                payload={
+                    "device": device_name, "item_key": item_key,
+                    "expected_version": expected_version,
+                },
+                admin_id=admin_id,
+                audit_action="delete_maintenance_section",
+                audit_target=f"{device_name}:{item_key}",
+            )
+            if not is_new:
+                await conn.commit()
+                return False
+            async with conn.execute(
+                "SELECT is_custom, version FROM device_maintenance_sections "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                section = await cursor.fetchone()
+            if not section or not bool(section[0]) or int(section[1]) != expected_version:
+                await conn.rollback()
+                return False
+            async with conn.execute(
+                "SELECT COUNT(*) FROM device_maintenance_items "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                item_count = int((await cursor.fetchone())[0])
+            if item_count:
+                await conn.rollback()
+                raise ValueError("a section containing items cannot be deleted")
+            await conn.execute(
+                "DELETE FROM device_maintenance_sections WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            )
+            await conn.execute(
+                "DELETE FROM device_maintenance_revisions WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            )
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
 
 
 async def _bump_item_revision(conn, device_name: str, item_key: str) -> None:
@@ -103,6 +386,7 @@ async def setup_tables() -> None:
             "ON device_maintenance_items(device_name, item_key)"
         )
         await _ensure_item_revisions_table(conn)
+        await _ensure_sections_table(conn)
         await equipment_operation_ledger.ensure_operation_ledger(conn)
         await conn.commit()
 
@@ -210,11 +494,9 @@ async def get_item_counts(device_name: str) -> dict:
 
 
 async def get_populated_item_keys(device_name: str) -> list:
-    """کلیدهای زیربخش‌هایی که واقعاً حداقل یک آیتم دارند، به همان ترتیب
-    فهرست ثابت (maintenance_catalog) — برای نمایش به کاربر عادی، طبق تصمیم
-    شما، زیربخش خالی اصلاً نشان داده نمی‌شود."""
-    counts = await get_item_counts(device_name)
-    return [key for key, _ in maintenance_catalog.MAINTENANCE_ITEMS if counts.get(key, 0) > 0]
+    """Return populated, device-specific sections in administrator-defined order."""
+    sections = await get_sections(device_name)
+    return [section["item_key"] for section in sections if section["item_count"] > 0]
 
 
 async def has_any_content(device_name: str) -> bool:
@@ -290,6 +572,8 @@ async def update_item_text(
     _validate_section(device_name, item_key)
     if not isinstance(text_content, str) or not text_content.strip():
         raise ValueError("text_content must be a non-empty string")
+    if utf16_len(text_content) > 4096:
+        raise ValueError("text content must not exceed Telegram's 4096 UTF-16-unit limit")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -297,6 +581,7 @@ async def update_item_text(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
+            await _assert_section_exists(conn, device_name, item_key)
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -353,6 +638,88 @@ async def update_item_text(
             raise
 
 
+async def update_item_media(
+    device_name: str, item_key: str, item_id: int, content_type: str, file_id: str, *,
+    expected_revision: int, caption: str | None = None, update_caption: bool = False,
+    operation_id: str, admin_id: int,
+) -> bool:
+    """Replace a stored Telegram media file without changing the stable item ID/order."""
+    _validate_section(device_name, item_key)
+    if content_type not in {"photo", "video"}:
+        raise ValueError("replacement media must be a photo or video")
+    if not isinstance(file_id, str) or not file_id.strip() or len(file_id) > 4096:
+        raise ValueError("replacement media requires a valid Telegram file_id")
+    if update_caption:
+        if caption is not None and not isinstance(caption, str):
+            raise ValueError("caption must be text or None")
+        if caption is not None and utf16_len(caption) > 4096:
+            raise ValueError("media captions must not exceed Telegram's 1024 UTF-16-unit limit")
+    if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
+        raise ValueError("expected_revision must be a non-negative integer")
+
+    async with equipment_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            await _ensure_item_revisions_table(conn)
+            await _assert_section_exists(conn, device_name, item_key)
+            is_new = await equipment_operation_ledger.register_operation(
+                conn,
+                operation_id=operation_id,
+                operation_type="replace_maintenance_media",
+                target=f"{device_name}:{item_key}:{item_id}",
+                payload={
+                    "device": device_name, "item_key": item_key, "item_id": item_id,
+                    "content_type": content_type, "file_id": file_id,
+                    "caption": caption if update_caption else None,
+                    "update_caption": bool(update_caption),
+                    "expected_revision": expected_revision,
+                },
+                admin_id=admin_id,
+                audit_action="replace_maintenance_media",
+                audit_target=f"{device_name}:{item_key}:{item_id}:{content_type}",
+            )
+            if not is_new:
+                await conn.commit()
+                return False
+            async with conn.execute(
+                "SELECT revision FROM device_maintenance_revisions "
+                "WHERE device_name = ? AND item_key = ?",
+                (device_name, item_key),
+            ) as cursor:
+                revision_row = await cursor.fetchone()
+            current_revision = int(revision_row[0]) if revision_row else 0
+            if current_revision != expected_revision:
+                await conn.rollback()
+                return False
+            async with conn.execute(
+                "SELECT content_type FROM device_maintenance_items "
+                "WHERE id = ? AND device_name = ? AND item_key = ?",
+                (item_id, device_name, item_key),
+            ) as cursor:
+                item_row = await cursor.fetchone()
+            if not item_row or item_row[0] != content_type:
+                await conn.rollback()
+                return False
+            if update_caption:
+                await conn.execute(
+                    "UPDATE device_maintenance_items SET file_id = ?, text_content = ? "
+                    "WHERE id = ? AND device_name = ? AND item_key = ?",
+                    (file_id, caption, item_id, device_name, item_key),
+                )
+            else:
+                await conn.execute(
+                    "UPDATE device_maintenance_items SET file_id = ? "
+                    "WHERE id = ? AND device_name = ? AND item_key = ?",
+                    (file_id, item_id, device_name, item_key),
+                )
+            await _bump_item_revision(conn, device_name, item_key)
+            await conn.commit()
+            return True
+        except Exception:
+            await conn.rollback()
+            raise
+
+
 async def delete_single_item(
     device_name: str, item_key: str, item_id: int, *,
     expected_revision: int, operation_id: str | None = None, admin_id: int | None = None,
@@ -366,6 +733,7 @@ async def delete_single_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
+            await _assert_section_exists(conn, device_name, item_key)
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
@@ -453,12 +821,12 @@ async def add_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
+            await _assert_section_exists(conn, device_name, item_key)
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")
                 is_new_operation = await equipment_operation_ledger.register_operation(
                     conn,
-                    operation_id=operation_id,
                     operation_type="add_maintenance_item",
                     target=f"{device_name}:{item_key}",
                     payload={
@@ -508,6 +876,7 @@ async def clear_item(
         await conn.execute("BEGIN IMMEDIATE")
         try:
             await _ensure_item_revisions_table(conn)
+            await _assert_section_exists(conn, device_name, item_key)
             if operation_id is not None:
                 if admin_id is None:
                     raise ValueError("admin_id is required when operation_id is provided")

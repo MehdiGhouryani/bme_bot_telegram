@@ -49,7 +49,6 @@ from telegram.ext import (
     filters,
 )
 
-from .. import maintenance_catalog
 from ..db import maintenance_repository
 from ..db.equipment_operation_ledger import flush_pending_admin_audits, operation_exists
 from ..keyboards import menu_builder, reply_keyboards
@@ -69,6 +68,11 @@ AWAITING_EDIT_TEXT = "maint_admin_awaiting_edit_text"
 AWAITING_EDIT_CONFIRM = "maint_admin_awaiting_edit_confirm"
 AWAITING_ADD_CONFIRM = "maint_admin_awaiting_add_confirm"
 AWAITING_DELETE_CONFIRM = "maint_admin_awaiting_delete_confirm"
+AWAITING_SECTION_LABEL = "maint_admin_awaiting_section_label"
+AWAITING_SECTION_CONFIRM = "maint_admin_awaiting_section_confirm"
+AWAITING_SECTION_DELETE_CONFIRM = "maint_admin_awaiting_section_delete_confirm"
+AWAITING_MEDIA = "maint_admin_awaiting_media"
+AWAITING_MEDIA_CONFIRM = "maint_admin_awaiting_media_confirm"
 
 _CONVERSATION_TIMEOUT_SECONDS = 300
 _ITEMS_PER_PAGE = 12
@@ -94,6 +98,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
         pending_states = (
             context.user_data.get("maint_admin_pending"),
             context.user_data.get("maint_admin_delete_pending"),
+            context.user_data.get("maint_admin_section_delete_pending"),
         )
         for pending in pending_states:
             pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
@@ -117,6 +122,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
     await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
+    context.user_data.pop("maint_admin_section_delete_pending", None)
     message = "دسترسی ادمین شما برای این عملیات معتبر نیست. از ابتدا وارد شوید."
     query = getattr(update, "callback_query", None)
     if query:
@@ -128,27 +134,29 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
     return False
 
 
+async def _section_label(item_key: str, device: str) -> str:
+    section = await maintenance_repository.get_section(device, item_key)
+    return section["label"] if section else item_key
+
+
 async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMarkup]:
     enabled, status_version = await maintenance_repository.get_enabled_state(device)
-    counts = await maintenance_repository.get_item_counts(device)
-
+    sections = await maintenance_repository.get_sections(device)
     status_text = "فعال ✅" if enabled else "غیرفعال ❌"
-    text = f"🔧 مدیریت تعمیرات و نگهداری — {device}\n\nوضعیت: {status_text}"
-
+    text = f"🔧 مدیریت تعمیرات و نگهداری — {device}\n\nوضعیت: {status_text}\nزیربخش‌ها: {len(sections)}"
     rows = [[
         InlineKeyboardButton(
             "غیرفعال‌کردن" if enabled else "فعال‌کردن",
             callback_data=f"maint_admin_set_enabled:{device}:{int(not enabled)}:{status_version}",
         )
     ]]
-    for item_key, label in maintenance_catalog.MAINTENANCE_ITEMS:
-        count = counts.get(item_key, 0)
-        rows.append([
-            InlineKeyboardButton(
-                f"{label} ({count} آیتم)" if count else f"{label} (خالی)",
-                callback_data=f"maint_admin_item:{device}:{item_key}",
-            )
-        ])
+    for section in sections:
+        count, label = section["item_count"], section["label"]
+        rows.append([InlineKeyboardButton(
+            f"{label} ({count} آیتم)" if count else f"{label} (خالی)",
+            callback_data=f"maint_admin_item:{device}:{section['item_key']}",
+        )])
+    rows.append([InlineKeyboardButton("➕ افزودن زیربخش جدید", callback_data=f"maint_admin_section_add:{device}")])
     rows.append([InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=f"maint_admin_exit:{device}")])
 
     return text, InlineKeyboardMarkup(rows)
@@ -157,8 +165,13 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
 async def _render_item_menu_text(
     device: str, item_key: str, *, page: int = 0,
 ) -> tuple[str, InlineKeyboardMarkup]:
+    section = await maintenance_repository.get_section(device, item_key)
+    if not section:
+        return "این زیربخش وجود ندارد یا حذف شده است.", InlineKeyboardMarkup([
+            [InlineKeyboardButton("⬅️ بازگشت", callback_data=f"maint_admin_open:{device}")]
+        ])
     items = await maintenance_repository.get_items_with_ids(device, item_key)
-    label = maintenance_catalog.get_label(item_key)
+    label = section["label"]
     page_count = max(1, (len(items) + _ITEMS_PER_PAGE - 1) // _ITEMS_PER_PAGE)
     page = max(0, min(int(page), page_count - 1))
     start = page * _ITEMS_PER_PAGE
@@ -202,14 +215,19 @@ async def _render_item_menu_text(
         rows.append(navigation)
 
     if items:
-        rows.append([
-            styled_button(
-                "🗑 پاک‌کردن کل زیربخش", DANGER, callback_data=f"maint_admin_clear_ask:{device}:{item_key}",
-            )
-        ])
-    rows.append([
-        InlineKeyboardButton("⬅️ بازگشت به فهرست زیربخش‌ها", callback_data=f"maint_admin_open:{device}")
-    ])
+        rows.append([styled_button(
+            "🗑 پاک‌کردن کل زیربخش", DANGER, callback_data=f"maint_admin_clear_ask:{device}:{item_key}",
+        )])
+    rows.append([InlineKeyboardButton(
+        "✏️ تغییر نام زیربخش",
+        callback_data=f"maint_admin_section_rename:{device}:{item_key}:{section['version']}",
+    )])
+    if section["is_custom"] and not items:
+        rows.append([styled_button(
+            "🗑 حذف زیربخش خالی", DANGER,
+            callback_data=f"maint_admin_section_delete_ask:{device}:{item_key}:{section['version']}",
+        )])
+    rows.append([InlineKeyboardButton("⬅️ بازگشت به فهرست زیربخش‌ها", callback_data=f"maint_admin_open:{device}")])
 
     return text, InlineKeyboardMarkup(rows)
 
@@ -220,7 +238,8 @@ async def _render_selected_item_menu_text(item_id: int):
         return None
 
     device, item_key, content_type, text_content, file_id, display_order, revision = snapshot
-    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+    section = await maintenance_repository.get_section(device, item_key)
+    if not menu_builder.is_device(device) or not section:
         return None
 
     type_label = {"text": "متن", "photo": "عکس", "video": "ویدیو"}.get(content_type, content_type)
@@ -230,15 +249,22 @@ async def _render_selected_item_menu_text(item_id: int):
     media_line = f"\nشناسهٔ فایل تلگرام: ثبت شده" if file_id else ""
     text = (
         f"آیتم #{item_id} — {type_label}\n"
-        f"دستگاه: {device} | زیربخش: {maintenance_catalog.get_label(item_key)}\n"
+        f"دستگاه: {device} | زیربخش: {section['label']}\n"
         f"ترتیب نمایش: {display_order + 1}{media_line}\n\n"
         f"محتوا / کپشن فعلی:\n{preview}"
     )
-    markup = InlineKeyboardMarkup([
+    item_actions = [
         [InlineKeyboardButton(
             "✏️ ویرایش متن / کپشن",
             callback_data=f"maint_admin_edit_item:{item_id}:{revision}",
         )],
+    ]
+    if content_type in {"photo", "video"}:
+        item_actions.append([InlineKeyboardButton(
+            "🔄 جایگزینی فایل رسانه",
+            callback_data=f"maint_admin_replace_media:{item_id}:{revision}",
+        )])
+    item_actions.extend([
         [styled_button(
             "🗑 حذف همین آیتم", DANGER,
             callback_data=f"maint_admin_delete_ask:{item_id}:{revision}",
@@ -248,6 +274,7 @@ async def _render_selected_item_menu_text(item_id: int):
             callback_data=f"maint_admin_item:{device}:{item_key}",
         )],
     ])
+    markup = InlineKeyboardMarkup(item_actions)
     return snapshot, text, markup
 
 
@@ -265,6 +292,7 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     active_pending = (
         context.user_data.get("maint_admin_pending")
         or context.user_data.get("maint_admin_delete_pending")
+        or context.user_data.get("maint_admin_section_delete_pending")
     )
     if isinstance(active_pending, dict) and active_pending.get("chat_id") != query.message.chat_id:
         await query.answer("عملیات دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
@@ -360,7 +388,7 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return ConversationHandler.END
     _, device, item_key = parts
 
-    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+    if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
         await _not_found_alert(query)
         return ConversationHandler.END
 
@@ -381,7 +409,7 @@ async def show_item_menu_page(update: Update, context: ContextTypes.DEFAULT_TYPE
         len(parts) != 4
         or parts[0] != "maint_admin_item_page"
         or not menu_builder.is_device(parts[1])
-        or parts[2] not in maintenance_catalog.ITEM_KEYS
+        or not await maintenance_repository.get_section(parts[1], parts[2])
         or not parts[3].isdigit()
     ):
         await _not_found_alert(query)
@@ -434,7 +462,7 @@ async def start_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     item_id, expected_revision = int(parts[1]), int(parts[2])
     snapshot = await maintenance_repository.get_item_snapshot(item_id)
-    if not snapshot or not menu_builder.is_device(snapshot[0]) or snapshot[1] not in maintenance_catalog.ITEM_KEYS:
+    if not snapshot or not menu_builder.is_device(snapshot[0]) or not await maintenance_repository.get_section(snapshot[0], snapshot[1]):
         await _not_found_alert(query)
         return MENU
     device, item_key, content_type = snapshot[0], snapshot[1], snapshot[2]
@@ -447,7 +475,7 @@ async def start_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await query.answer()
     await query.edit_message_text(
         text=(
-            f"ویرایش آیتم #{item_id} از «{maintenance_catalog.get_label(item_key)}»\n\n"
+            f"ویرایش آیتم #{item_id} از «{(await maintenance_repository.get_section(device, item_key))['label']}»\n\n"
             "متن جدید را بفرستید. برای آیتم رسانه‌ای، این متن جایگزین کپشن می‌شود.\n"
             "برای انصراف /cancel را بفرستید."
         )
@@ -651,7 +679,7 @@ async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_
         return ConversationHandler.END
     item_id, expected_revision = int(parts[1]), int(parts[2])
     snapshot = await maintenance_repository.get_item_snapshot(item_id)
-    if not snapshot or not menu_builder.is_device(snapshot[0]) or snapshot[1] not in maintenance_catalog.ITEM_KEYS:
+    if not snapshot or not menu_builder.is_device(snapshot[0]) or not await maintenance_repository.get_section(snapshot[0], snapshot[1]):
         await _not_found_alert(query)
         return MENU
     device, item_key = snapshot[0], snapshot[1]
@@ -672,7 +700,7 @@ async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_
     await query.answer()
     await query.edit_message_text(
         text=(
-            f"⚠️ آیتم #{item_id} از «{maintenance_catalog.get_label(item_key)}» حذف شود؟\n"
+            f"⚠️ آیتم #{item_id} از «{(await maintenance_repository.get_section(device, item_key))['label']}» حذف شود؟\n"
             "این عملیات فقط همین آیتم را حذف می‌کند."
         ),
         reply_markup=InlineKeyboardMarkup([
@@ -785,7 +813,7 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if (
         not menu_builder.is_device(device)
-        or item_key not in maintenance_catalog.ITEM_KEYS
+        or not await maintenance_repository.get_section(device, item_key)
         or content_type not in _VALID_CONTENT_TYPES
     ):
         await _not_found_alert(query)
@@ -797,7 +825,8 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     context.user_data.pop("maint_admin_delete_pending", None)
 
     await query.answer()
-    label = maintenance_catalog.get_label(item_key)
+    section = await maintenance_repository.get_section(device, item_key)
+    label = section["label"] if section else item_key
     await query.edit_message_text(
         text=f"در حال افزودن آیتم برای «{device} / {label}».\n\n{_ADD_PROMPTS[content_type]}"
     )
@@ -933,7 +962,8 @@ async def _preview_add_item(
             return AWAITING_PHOTO if content_type == "photo" else AWAITING_VIDEO
 
     device, item_key = pending["device"], pending["item_key"]
-    label = maintenance_catalog.get_label(item_key)
+    section = await maintenance_repository.get_section(device, item_key)
+    label = section["label"] if section else item_key
     type_label = {"text": "متن", "photo": "عکس", "video": "ویدیو"}[content_type]
     preview_body = text_content or ("بدون کپشن" if content_type != "text" else "")
     if utf16_len(preview_body) > 3500:
@@ -1207,7 +1237,7 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return ConversationHandler.END
     _, device, item_key = parts
 
-    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+    if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
         await _not_found_alert(query)
         return ConversationHandler.END
 
@@ -1215,7 +1245,7 @@ async def ask_clear_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if item_count <= 0:
         await _not_found_alert(query)
         return MENU
-    label = maintenance_catalog.get_label(item_key)
+    label = await _section_label(item_key, device)
 
     await query.answer()
     await query.edit_message_text(
@@ -1247,7 +1277,7 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
     _, device, item_key, revision_value = parts
 
-    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+    if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
         await _not_found_alert(query)
         return ConversationHandler.END
 
@@ -1309,7 +1339,7 @@ async def cancel_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         return ConversationHandler.END
     _, device, item_key = parts
 
-    if not menu_builder.is_device(device) or item_key not in maintenance_catalog.ITEM_KEYS:
+    if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
         await _not_found_alert(query)
         return ConversationHandler.END
 
@@ -1333,6 +1363,15 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
+    section_delete_pending = context.user_data.pop("maint_admin_section_delete_pending", None)
+    if isinstance(section_delete_pending, dict) and section_delete_pending.get("message_id"):
+        try:
+            await context.bot.edit_message_reply_markup(
+                chat_id=section_delete_pending.get("chat_id", query.message.chat_id),
+                message_id=section_delete_pending["message_id"], reply_markup=None,
+            )
+        except Exception as cleanup_error:
+            logger.debug("maintenance section exit cleanup skipped type=%s", type(cleanup_error).__name__)
 
     if not menu_builder.is_device(device):
         await _not_found_alert(query)
@@ -1353,11 +1392,425 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return ConversationHandler.END
 
 
+async def start_add_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if len(parts) != 2 or parts[0] != "maint_admin_section_add" or not menu_builder.is_device(parts[1]):
+        await _not_found_alert(query)
+        return MENU
+    await query.answer()
+    await query.edit_message_text(f"نام زیربخش جدید برای {parts[1]} را بفرستید (حداکثر ۶۴ نویسه). برای انصراف /cancel.")
+    context.user_data["maint_admin_pending"] = {
+        "kind": "section_add", "device": parts[1],
+        "chat_id": query.message.chat_id, "message_id": query.message.message_id,
+    }
+    return AWAITING_SECTION_LABEL
+
+
+async def start_rename_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if len(parts) != 4 or parts[0] != "maint_admin_section_rename" or not parts[3].isdigit():
+        await _not_found_alert(query)
+        return MENU
+    _, device, item_key, version_text = parts
+    section = await maintenance_repository.get_section(device, item_key)
+    if not menu_builder.is_device(device) or not section or section["version"] != int(version_text):
+        await query.answer("این منو قدیمی است؛ زیربخش دوباره بارگذاری شد.", show_alert=True)
+        if menu_builder.is_device(device):
+            text, markup = await _render_item_menu_text(device, item_key)
+            await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+    await query.answer()
+    await query.edit_message_text(f"نام جدید زیربخش «{section['label']}» را بفرستید (حداکثر ۶۴ نویسه). برای انصراف /cancel.")
+    context.user_data["maint_admin_pending"] = {
+        "kind": "section_rename", "device": device, "item_key": item_key,
+        "expected_version": section["version"], "old_label": section["label"],
+        "chat_id": query.message.chat_id, "message_id": query.message.message_id,
+    }
+    return AWAITING_SECTION_LABEL
+
+
+async def receive_section_label(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") not in {"section_add", "section_rename"}:
+        await update.message.reply_text("درخواست مدیریت زیربخش منقضی شده است؛ دوباره شروع کنید.")
+        return ConversationHandler.END
+    label = " ".join((update.message.text or "").split()).strip()
+    if label in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
+        context.user_data.pop("maint_admin_pending", None)
+        await update.message.reply_text("عملیات زیربخش لغو شد؛ تغییری ذخیره نشد.")
+        return MENU
+    if not label or utf16_len(label) > 64 or any(ord(ch) < 32 or ord(ch) == 127 for ch in label):
+        await update.message.reply_text("نام باید بین ۱ تا ۶۴ واحد UTF-16 و بدون نویسهٔ کنترلی باشد.")
+        return AWAITING_SECTION_LABEL
+    token = uuid.uuid4().hex
+    action = "ایجاد" if pending["kind"] == "section_add" else "تغییر نام"
+    preview = f"پیش‌نمایش {action} زیربخش\nدستگاه: {pending['device']}\nنام جدید: {label}\n\nهنوز ذخیره نشده است."
+    if pending["kind"] == "section_rename":
+        preview = f"پیش‌نمایش تغییر نام زیربخش\nنام فعلی: {pending['old_label']}\nنام جدید: {label}\n\nهنوز ذخیره نشده است."
+    reply = await update.message.reply_text(
+        preview,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ تأیید", callback_data=f"maint_admin_section_confirm:{token}")],
+            [InlineKeyboardButton("لغو", callback_data=f"maint_admin_section_cancel:{token}")],
+        ]),
+    )
+    pending["pending_label"] = label
+    pending["confirmation_token"] = token
+    pending["confirmation_message_id"] = getattr(reply, "message_id", None)
+    pending["operation_id"] = uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-section:{token}").hex
+    return AWAITING_SECTION_CONFIRM
+
+
+async def _section_confirmation_matches(query, pending: dict, action: str) -> bool:
+    if query.data != f"maint_admin_section_{action}:{pending.get('confirmation_token')}":
+        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
+        return False
+    expected = pending.get("confirmation_message_id")
+    actual = getattr(getattr(query, "message", None), "message_id", None)
+    if type(expected) is int and actual != expected:
+        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
+        return False
+    return True
+
+
+async def confirm_section_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") not in {"section_add", "section_rename"}:
+        await query.answer("پیش‌نمایش زیربخش منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _section_confirmation_matches(query, pending, "confirm"):
+        return AWAITING_SECTION_CONFIRM
+    try:
+        if pending["kind"] == "section_add":
+            result = await maintenance_repository.create_section(
+                pending["device"], pending["pending_label"],
+                operation_id=pending["operation_id"], admin_id=update.effective_user.id,
+            )
+            applied = result is not None
+        else:
+            applied = await maintenance_repository.rename_section(
+                pending["device"], pending["item_key"], pending["pending_label"],
+                expected_version=pending["expected_version"],
+                operation_id=pending["operation_id"], admin_id=update.effective_user.id,
+            )
+    except ValueError as exc:
+        await query.answer(str(exc)[:180], show_alert=True)
+        return AWAITING_SECTION_CONFIRM
+    except Exception as exc:
+        logger.exception("maintenance section change failed type=%s", type(exc).__name__)
+        await query.answer("ذخیره انجام نشد؛ پیش‌نمایش همچنان فعال است.", show_alert=True)
+        return AWAITING_SECTION_CONFIRM
+    device = pending["device"]
+    context.user_data.pop("maint_admin_pending", None)
+    if applied:
+        try:
+            await flush_pending_admin_audits()
+        except Exception as exc:
+            logger.warning("maintenance section audit flush deferred type=%s", type(exc).__name__)
+    await query.answer("✅ زیربخش ذخیره شد." if applied else "این عملیات قبلاً انجام شده یا داده تغییر کرده است.")
+    text, markup = await _render_device_menu_text(device)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def cancel_section_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") not in {"section_add", "section_rename"}:
+        await query.answer("پیش‌نمایش زیربخش منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _section_confirmation_matches(query, pending, "cancel"):
+        return AWAITING_SECTION_CONFIRM
+    device = pending["device"]
+    context.user_data.pop("maint_admin_pending", None)
+    await query.answer("تغییر لغو شد؛ چیزی ذخیره نشد.")
+    text, markup = await _render_device_menu_text(device)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def ask_delete_section_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if len(parts) != 4 or parts[0] != "maint_admin_section_delete_ask" or not parts[3].isdigit():
+        await _not_found_alert(query)
+        return MENU
+    _, device, item_key, version_text = parts
+    section = await maintenance_repository.get_section(device, item_key)
+    if not menu_builder.is_device(device) or not section or not section["is_custom"]:
+        await _not_found_alert(query)
+        return MENU
+    if section["version"] != int(version_text) or await maintenance_repository.get_items(device, item_key):
+        await query.answer("فقط زیربخش سفارشیِ خالی قابل حذف است؛ منو به‌روز شد.", show_alert=True)
+        text, markup = await _render_item_menu_text(device, item_key)
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+    token = uuid.uuid4().hex
+    context.user_data["maint_admin_section_delete_pending"] = {
+        "token": token, "device": device, "item_key": item_key,
+        "expected_version": section["version"], "chat_id": query.message.chat_id,
+        "message_id": query.message.message_id,
+        "operation_id": uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-section-delete:{token}").hex,
+    }
+    await query.answer()
+    await query.edit_message_text(
+        f"⚠️ زیربخش خالی «{section['label']}» حذف شود؟\nاین عملیات قابل بازگشت نیست.",
+        reply_markup=InlineKeyboardMarkup([
+            [styled_button("بله، حذف شود", DANGER, callback_data=f"maint_admin_section_delete_confirm:{token}")],
+            [InlineKeyboardButton("انصراف", callback_data=f"maint_admin_section_delete_cancel:{token}")],
+        ]),
+    )
+    return AWAITING_SECTION_DELETE_CONFIRM
+
+
+async def _section_delete_matches(query, pending: dict, action: str) -> bool:
+    if query.data != f"maint_admin_section_delete_{action}:{pending.get('token')}":
+        await query.answer("این تأییدیه قدیمی است.", show_alert=True)
+        return False
+    actual = getattr(getattr(query, "message", None), "message_id", None)
+    if type(pending.get("message_id")) is int and actual != pending["message_id"]:
+        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
+        return False
+    return True
+
+
+async def confirm_delete_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_section_delete_pending")
+    if not isinstance(pending, dict) or not await _section_delete_matches(query, pending, "confirm"):
+        return AWAITING_SECTION_DELETE_CONFIRM
+    try:
+        applied = await maintenance_repository.delete_section(
+            pending["device"], pending["item_key"],
+            expected_version=pending["expected_version"],
+            operation_id=pending["operation_id"], admin_id=update.effective_user.id,
+        )
+    except Exception as exc:
+        logger.warning("maintenance section delete failed type=%s", type(exc).__name__)
+        await query.answer("حذف انجام نشد؛ زیربخش ممکن است محتوا داشته باشد.", show_alert=True)
+        return AWAITING_SECTION_DELETE_CONFIRM
+    device = pending["device"]
+    context.user_data.pop("maint_admin_section_delete_pending", None)
+    if applied:
+        try:
+            await flush_pending_admin_audits()
+        except Exception as exc:
+            logger.warning("maintenance section delete audit flush deferred type=%s", type(exc).__name__)
+    await query.answer("✅ زیربخش حذف شد." if applied else "این زیربخش تغییر کرده یا حذف شده است.")
+    text, markup = await _render_device_menu_text(device)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def cancel_delete_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_section_delete_pending")
+    if not isinstance(pending, dict) or not await _section_delete_matches(query, pending, "cancel"):
+        return AWAITING_SECTION_DELETE_CONFIRM
+    device, item_key = pending["device"], pending["item_key"]
+    context.user_data.pop("maint_admin_section_delete_pending", None)
+    await query.answer("حذف زیربخش لغو شد.")
+    text, markup = await _render_item_menu_text(device, item_key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def start_replace_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+        await _not_found_alert(query)
+        return MENU
+    item_id, revision = int(parts[1]), int(parts[2])
+    snapshot = await maintenance_repository.get_item_snapshot(item_id)
+    if not snapshot or snapshot[2] not in {"photo", "video"} or not await maintenance_repository.get_section(snapshot[0], snapshot[1]):
+        await _not_found_alert(query)
+        return MENU
+    if int(snapshot[6]) != revision:
+        await query.answer("فهرست رسانه قدیمی است؛ دوباره باز کنید.", show_alert=True)
+        text, markup = await _render_item_menu_text(snapshot[0], snapshot[1])
+        await query.edit_message_text(text=text, reply_markup=markup)
+        return MENU
+    context.user_data["maint_admin_pending"] = {
+        "kind": "replace_media", "device": snapshot[0], "item_key": snapshot[1],
+        "item_id": item_id, "content_type": snapshot[2], "expected_revision": revision,
+        "old_caption": snapshot[3], "chat_id": query.message.chat_id,
+        "message_id": query.message.message_id,
+    }
+    await query.answer()
+    await query.edit_message_text(
+        f"فایل جدید برای آیتم #{item_id} را به‌شکل {'عکس' if snapshot[2] == 'photo' else 'ویدیو'} بفرستید.\n"
+        "کپشن ارسالی جایگزین قبلی می‌شود؛ بدون کپشن، کپشن قبلی حفظ می‌شود. برای انصراف /cancel."
+    )
+    return AWAITING_MEDIA
+
+
+async def _preview_media_replacement(update: Update, context: ContextTypes.DEFAULT_TYPE, *, content_type: str, file_id: str | None, caption: str | None) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "replace_media":
+        await update.message.reply_text("درخواست جایگزینی رسانه منقضی شده است؛ دوباره شروع کنید.")
+        return ConversationHandler.END
+    if content_type != pending["content_type"] or not isinstance(file_id, str) or not file_id.strip():
+        await update.message.reply_text("نوع رسانه با آیتم انتخاب‌شده مطابقت ندارد؛ فایل درست را بفرستید.")
+        return AWAITING_MEDIA
+    new_caption = caption if caption is not None else pending.get("old_caption")
+    if new_caption is not None and utf16_len(new_caption) > 1024:
+        await update.message.reply_text("کپشن بیش از ۱۰۲۴ واحد UTF-16 است.")
+        return AWAITING_MEDIA
+    token = uuid.uuid4().hex
+    preview = (
+        f"پیش‌نمایش جایگزینی فایل آیتم #{pending['item_id']}\n"
+        f"نوع: {'عکس' if content_type == 'photo' else 'ویدیو'}\n"
+        f"کپشن: {(new_caption or 'بدون کپشن')[:500]}\n\nفایل قبلی هنوز دست‌نخورده است."
+    )
+    reply = await update.message.reply_text(
+        preview,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ تأیید جایگزینی فایل", callback_data=f"maint_admin_media_confirm:{token}")],
+            [InlineKeyboardButton("لغو", callback_data=f"maint_admin_media_cancel:{token}")],
+        ]),
+    )
+    pending.update({
+        "pending_file_id": file_id, "pending_caption": new_caption,
+        "update_caption": caption is not None, "confirmation_token": token,
+        "confirmation_message_id": getattr(reply, "message_id", None),
+        "operation_id": uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-media:{token}").hex,
+    })
+    return AWAITING_MEDIA_CONFIRM
+
+
+async def receive_replacement_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    photos = getattr(update.message, "photo", None) or []
+    if not photos:
+        await update.message.reply_text("لطفاً عکس را به‌شکل Photo بفرستید.")
+        return AWAITING_MEDIA
+    photo = max(photos, key=lambda p: int(getattr(p, "width", 0) or 0) * int(getattr(p, "height", 0) or 0))
+    caption = update.message.caption
+    caption = entities_to_markdown(caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
+    return await _preview_media_replacement(update, context, content_type="photo", file_id=getattr(photo, "file_id", None), caption=caption)
+
+
+async def receive_replacement_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    video = getattr(update.message, "video", None)
+    caption = update.message.caption
+    caption = entities_to_markdown(caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
+    return await _preview_media_replacement(update, context, content_type="video", file_id=getattr(video, "file_id", None) if video else None, caption=caption)
+
+
+async def _media_confirmation_matches(query, pending: dict, action: str) -> bool:
+    if query.data != f"maint_admin_media_{action}:{pending.get('confirmation_token')}":
+        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
+        return False
+    expected = pending.get("confirmation_message_id")
+    actual = getattr(getattr(query, "message", None), "message_id", None)
+    if type(expected) is int and actual != expected:
+        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
+        return False
+    return True
+
+
+async def confirm_replace_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "replace_media":
+        await query.answer("پیش‌نمایش رسانه منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _media_confirmation_matches(query, pending, "confirm"):
+        return AWAITING_MEDIA_CONFIRM
+    try:
+        applied = await maintenance_repository.update_item_media(
+            pending["device"], pending["item_key"], pending["item_id"],
+            pending["content_type"], pending["pending_file_id"],
+            expected_revision=pending["expected_revision"],
+            caption=pending.get("pending_caption"), update_caption=pending.get("update_caption", False),
+            operation_id=pending["operation_id"], admin_id=update.effective_user.id,
+        )
+    except Exception as exc:
+        logger.exception("maintenance media replacement failed type=%s", type(exc).__name__)
+        await query.answer("جایگزینی انجام نشد؛ فایل قبلی حفظ شده است.", show_alert=True)
+        return AWAITING_MEDIA_CONFIRM
+    device, key, item_id = pending["device"], pending["item_key"], pending["item_id"]
+    context.user_data.pop("maint_admin_pending", None)
+    if not applied:
+        applied = await operation_exists(pending["operation_id"])
+    if applied:
+        try:
+            await flush_pending_admin_audits()
+        except Exception as exc:
+            logger.warning("maintenance media audit flush deferred type=%s", type(exc).__name__)
+    await query.answer("✅ فایل رسانه جایگزین شد." if applied else "آیتم تغییر کرده؛ فایل جایگزین نشد.", show_alert=not applied)
+    rendered = await _render_selected_item_menu_text(item_id)
+    if rendered:
+        _, text, markup = rendered
+    else:
+        text, markup = await _render_item_menu_text(device, key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def cancel_replace_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+    query = update.callback_query
+    pending = context.user_data.get("maint_admin_pending")
+    if not isinstance(pending, dict) or pending.get("kind") != "replace_media":
+        await query.answer("پیش‌نمایش رسانه منقضی شده است.", show_alert=True)
+        return MENU
+    if not await _media_confirmation_matches(query, pending, "cancel"):
+        return AWAITING_MEDIA_CONFIRM
+    device, key, item_id = pending["device"], pending["item_key"], pending["item_id"]
+    context.user_data.pop("maint_admin_pending", None)
+    await query.answer("جایگزینی لغو شد؛ فایل قبلی حفظ شد.")
+    rendered = await _render_selected_item_menu_text(item_id)
+    if rendered:
+        _, text, markup = rendered
+    else:
+        text, markup = await _render_item_menu_text(device, key)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
+
+async def remind_media_needed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await update.message.reply_text("این مرحله منتظر رسانه از همان نوع آیتم است؛ برای لغو /cancel.")
+    return AWAITING_MEDIA
+
+
+async def remind_media_confirmation_needed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await update.message.reply_text("پیش‌نمایش منتظر تأیید است؛ دوباره فایل را بفرستید یا تأیید/لغو را بزنید.")
+    return AWAITING_MEDIA_CONFIRM
+
+
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     current_chat_id = update.effective_chat.id if update.effective_chat else None
     pending_states = (
         context.user_data.get("maint_admin_pending"),
         context.user_data.get("maint_admin_delete_pending"),
+        context.user_data.get("maint_admin_section_delete_pending"),
     )
     if any(
         isinstance(pending, dict)
@@ -1373,6 +1826,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
     pending = context.user_data.get("maint_admin_pending")
     delete_pending = context.user_data.get("maint_admin_delete_pending")
+    section_delete_pending = context.user_data.get("maint_admin_section_delete_pending")
     await _clear_pending_preview_keyboard(context, pending)
     if isinstance(delete_pending, dict) and delete_pending.get("message_id"):
         try:
@@ -1385,6 +1839,15 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             logger.debug("maintenance delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
+    if isinstance(section_delete_pending, dict) and section_delete_pending.get("message_id"):
+        try:
+            await context.bot.edit_message_reply_markup(
+                chat_id=section_delete_pending.get("chat_id", current_chat_id),
+                message_id=section_delete_pending["message_id"], reply_markup=None,
+            )
+        except Exception as cleanup_error:
+            logger.debug("maintenance section delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
+    context.user_data.pop("maint_admin_section_delete_pending", None)
     await update.message.reply_text("لغو شد.")
     return ConversationHandler.END
 
@@ -1394,6 +1857,7 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     current_chat_id = update.effective_chat.id if update.effective_chat else None
     pending = context.user_data.get("maint_admin_pending")
     delete_pending = context.user_data.get("maint_admin_delete_pending")
+    section_delete_pending = context.user_data.get("maint_admin_section_delete_pending")
 
     pending_matches_chat = (
         isinstance(pending, dict)
@@ -1417,6 +1881,21 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
             except Exception as cleanup_error:
                 logger.debug("maintenance delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
         context.user_data.pop("maint_admin_delete_pending", None)
+
+    section_delete_matches_chat = (
+        isinstance(section_delete_pending, dict)
+        and (section_delete_pending.get("chat_id") is None or current_chat_id is None or section_delete_pending.get("chat_id") == current_chat_id)
+    )
+    if section_delete_matches_chat:
+        if section_delete_pending.get("message_id"):
+            try:
+                await context.bot.edit_message_reply_markup(
+                    chat_id=section_delete_pending.get("chat_id", current_chat_id),
+                    message_id=section_delete_pending["message_id"], reply_markup=None,
+                )
+            except Exception as cleanup_error:
+                logger.debug("maintenance section delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
+        context.user_data.pop("maint_admin_section_delete_pending", None)
 
     if update.effective_chat:
         await context.bot.send_message(
@@ -1442,6 +1921,10 @@ maintenance_admin_conversation = ConversationHandler(
             CallbackQueryHandler(do_clear, pattern=r"^maint_admin_clear_do:"),
             CallbackQueryHandler(cancel_clear, pattern=r"^maint_admin_clear_no:"),
             CallbackQueryHandler(exit_to_device, pattern=r"^maint_admin_exit:"),
+            CallbackQueryHandler(start_add_section, pattern=r"^maint_admin_section_add:"),
+            CallbackQueryHandler(start_rename_section, pattern=r"^maint_admin_section_rename:"),
+            CallbackQueryHandler(ask_delete_section_confirm, pattern=r"^maint_admin_section_delete_ask:"),
+            CallbackQueryHandler(start_replace_media, pattern=r"^maint_admin_replace_media:"),
         ],
         AWAITING_TEXT: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, receive_text_item),
@@ -1476,6 +1959,31 @@ maintenance_admin_conversation = ConversationHandler(
         AWAITING_DELETE_CONFIRM: [
             CallbackQueryHandler(confirm_delete_item, pattern=r"^maint_admin_delete_confirm:"),
             CallbackQueryHandler(cancel_delete_item, pattern=r"^maint_admin_delete_cancel:"),
+        ],
+        AWAITING_SECTION_LABEL: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_section_label),
+            MessageHandler(~filters.COMMAND, remind_text_needed),
+        ],
+        AWAITING_SECTION_CONFIRM: [
+            CallbackQueryHandler(confirm_section_change, pattern=r"^maint_admin_section_confirm:"),
+            CallbackQueryHandler(cancel_section_change, pattern=r"^maint_admin_section_cancel:"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_section_label),
+        ],
+        AWAITING_SECTION_DELETE_CONFIRM: [
+            CallbackQueryHandler(confirm_delete_section, pattern=r"^maint_admin_section_delete_confirm:"),
+            CallbackQueryHandler(cancel_delete_section, pattern=r"^maint_admin_section_delete_cancel:"),
+        ],
+        AWAITING_MEDIA: [
+            MessageHandler(filters.PHOTO, receive_replacement_photo),
+            MessageHandler(filters.VIDEO, receive_replacement_video),
+            MessageHandler(~filters.COMMAND, remind_media_needed),
+        ],
+        AWAITING_MEDIA_CONFIRM: [
+            CallbackQueryHandler(confirm_replace_media, pattern=r"^maint_admin_media_confirm:"),
+            CallbackQueryHandler(cancel_replace_media, pattern=r"^maint_admin_media_cancel:"),
+            MessageHandler(filters.PHOTO, receive_replacement_photo),
+            MessageHandler(filters.VIDEO, receive_replacement_video),
+            MessageHandler(~filters.COMMAND, remind_media_confirmation_needed),
         ],
         ConversationHandler.TIMEOUT: [TypeHandler(Update, handle_timeout)],
     },
