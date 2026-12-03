@@ -25,6 +25,9 @@ from ..db import users_repository
 logger = logging.getLogger(__name__)
 
 _BANNED_MESSAGE = "⛔ شما توسط ادمین مسدود شده‌اید و امکان استفاده از ربات را ندارید."
+_ACCESS_CHECK_UNAVAILABLE = (
+    "فعلاً امکان بررسی دسترسی شما وجود ندارد. لطفاً چند لحظه بعد دوباره تلاش کنید."
+)
 
 
 async def enforce_ban_and_track_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -34,7 +37,35 @@ async def enforce_ban_and_track_activity(update: Update, context: ContextTypes.D
     if not user:
         return
 
-    if await users_repository.is_banned(user.id):
+    try:
+        is_banned = await users_repository.is_banned(user.id)
+    except Exception as exc:
+        # Authorization state must be known before any command or callback is
+        # allowed through. Application error handlers alone are not a safe
+        # gate: PTB may continue processing other handler groups afterwards.
+        logger.exception(
+            "ban status lookup failed; stopping update user=%s error_type=%s",
+            user.id,
+            type(exc).__name__,
+        )
+        try:
+            if update.callback_query:
+                await update.callback_query.answer(
+                    _ACCESS_CHECK_UNAVAILABLE, show_alert=True,
+                )
+            elif update.effective_chat:
+                await context.bot.send_message(
+                    chat_id=update.effective_chat.id,
+                    text=_ACCESS_CHECK_UNAVAILABLE,
+                )
+        except Exception:
+            logger.warning(
+                "access-check failure notice failed user=%s",
+                user.id,
+            )
+        raise ApplicationHandlerStop from exc
+
+    if is_banned:
         try:
             if update.callback_query:
                 await update.callback_query.answer(_BANNED_MESSAGE, show_alert=True)
