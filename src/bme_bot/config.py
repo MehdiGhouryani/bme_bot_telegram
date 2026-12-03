@@ -38,7 +38,7 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 # نام مدل اصلی و زنجیره‌ی fallback (به سبک LiteLLM: "provider/model"). عمداً
 # اینجا و نه هاردکد در ai_service.py، چون کاتالوگ مدل‌های رایگان ارائه‌دهندگان
 # ثالث به‌کرات تغییر/منسوخ می‌شود — پیش‌فرض‌ها قابل بازنویسی با متغیر محیطی‌اند،
-# بدون نیاز به لمس کد. مدل دوم Groq فعلی (`qwen/qwen3.6-27b`) هنوز در فهرست
+# بدون نیاز به لمس کد. مدل دوم Groq فعلی (`qwen/qwen3.8-27b`) هنوز در فهرست
 # «Production Models» رسمی Groq نیست (Preview است) ولی deprecation هم ندارد؛
 # همین مدل هم‌زمان مدل vision-capable سرویس OCR است (services/ocr_service.py).
 # قبل از استقرار جدید، وضعیت فعلی مدل‌ها را با console.groq.com/docs/models
@@ -58,7 +58,7 @@ AI_FALLBACK_MODELS = [
     model.strip()
     for model in os.getenv(
         "AI_FALLBACK_MODELS",
-        "groq/openai/gpt-oss-120b,groq/qwen/qwen3.6-27b,"
+        "groq/openai/gpt-oss-120b,groq/qwen/qwen3.8-27b,"
         "openrouter/meta-llama/llama-3.3-70b-instruct:free",
     ).split(",")
     if model.strip()
@@ -159,10 +159,10 @@ OCR_PROVIDER_ORDER = [
 ]
 
 # مدل vision-capable برای لایه‌ی OCR مبتنی بر LiteLLM (فعلاً فقط Groq). طبق
-# مستندات رسمی Groq (console.groq.com/docs/vision)، qwen/qwen3.6-27b صریحاً
+# مستندات رسمی Groq (console.groq.com/docs/vision)، qwen/qwen3.8-27b صریحاً
 # برای «Optical Character Recognition (OCR)» تبلیغ شده — تنها مدل vision این
 # فهرست که چنین ادعای رسمی‌ای دارد.
-OCR_VISION_MODEL = os.getenv("OCR_VISION_MODEL", "groq/qwen/qwen3.6-27b")
+OCR_VISION_MODEL = os.getenv("OCR_VISION_MODEL", "groq/qwen/qwen3.8-27b")
 
 # مدل vision-capable Gemini برای لایه‌ی OCR جدید. عمداً جدا نگه داشته شده
 # (نه ارجاع مستقیم به AI_PRIMARY_MODEL) دقیقاً به همون دلیلی که
