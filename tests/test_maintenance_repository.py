@@ -134,6 +134,12 @@ async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+async def test_add_item_rejects_device_not_in_equipment_tree(temp_equipment_db):
+    with pytest.raises(ValueError, match="unknown maintenance device"):
+        await mr.add_item("fabricated_device", "common_failures", "text", "محتوا", None)
+
+
+@pytest.mark.asyncio
 async def test_update_item_text_retry_after_commit_keeps_duplicate_contract(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
     items = await mr.get_items_with_ids("xray", "common_failures")
