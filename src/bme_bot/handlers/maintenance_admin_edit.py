@@ -517,8 +517,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-    pending = context.user_data.get("maint_admin_pending")    await cancel_managed_user_operation(update, context)
-
+    pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") != "edit":
         await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
         return ConversationHandler.END
@@ -1849,6 +1848,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         )
         return ConversationHandler.END
 
+    await cancel_managed_user_operation(update, context)
     pending = context.user_data.get("maint_admin_pending")
     delete_pending = context.user_data.get("maint_admin_delete_pending")
     section_delete_pending = context.user_data.get("maint_admin_section_delete_pending")
