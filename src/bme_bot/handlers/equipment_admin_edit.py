@@ -85,6 +85,13 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
         return ConversationHandler.END
+    if not query.message:
+        await query.answer("پیام مبدأ در دسترس نیست.", show_alert=True)
+        return ConversationHandler.END
+    active_edit = context.user_data.get("equipment_edit")
+    if isinstance(active_edit, dict) and active_edit.get("chat_id") != query.message.chat_id:
+        await query.answer("ویرایش دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
+        return ConversationHandler.END
 
     decoded = menu_builder.decode_admin_edit_field(query.data)
     if decoded is None:
@@ -111,6 +118,7 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         "message_id": query.message.message_id,
         "original_text": current_text,
         "check_expected_text": True,
+        "message_has_photo": bool(getattr(query.message, "photo", None)),
     }
 
     await context.bot.send_message(
@@ -130,6 +138,10 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user = update.effective_user
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
+        return ConversationHandler.END
+    active_edit = context.user_data.get("equipment_edit")
+    if isinstance(active_edit, dict) and query.message and active_edit.get("chat_id") != query.message.chat_id:
+        await query.answer("ویرایش دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
         return ConversationHandler.END
 
     prefix = "admin_edit_photo:"
@@ -228,7 +240,8 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # «معرفی» (کپشن عکس) با ParseMode.MARKDOWN قدیمی نشون داده می‌شه (بولد
     # تک‌ستاره)؛ بقیه با Rich Markdown (بولد دو-ستاره، تیتر ##). بدون این
     # تفکیک، بازسازی بولد از entity با سینتکس اشتباه به مقصد اشتباه می‌رسید.
-    flavor = FLAVOR_LEGACY if action == "definition" else FLAVOR_RICH
+    message_has_photo = bool(edit_state.get("message_has_photo", False))
+    flavor = FLAVOR_LEGACY if action == "definition" and message_has_photo else FLAVOR_RICH
     # بازسازی فرمت‌دهی زنده‌ی تلگرام (وقتی ادمین از دکمه/میانبر B/I تلگرام
     # استفاده می‌کنه، کلاینت خودش */** رو از .text حذف و entity واقعی
     # می‌سازه — بدون این تبدیل، فرمت ادمین بی‌صدا گم می‌شد، نه فقط وقتی
@@ -243,7 +256,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # می‌شه.
     new_text_length = utf16_len(new_text)
 
-    if action == "definition" and new_text_length > _DEFINITION_CAPTION_MAX_LENGTH:
+    if action == "definition" and message_has_photo and new_text_length > _DEFINITION_CAPTION_MAX_LENGTH:
         await update.message.reply_text(
             "⚠️ متن «معرفی» به‌عنوان کپشن عکس برای کاربران نمایش داده می‌شود و تلگرام "
             f"کپشن عکس را حداکثر {_DEFINITION_CAPTION_MAX_LENGTH} کاراکتر می‌پذیرد "
@@ -768,10 +781,10 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
             menu_builder.get_device_detail_markup(device, line, hide_definition_row=(action == "definition")),
             device, action, update.effective_user.id,
         )
-        if action == "definition":
+        if action == "definition" and edit_state.get("message_has_photo", False):
             await context.bot.edit_message_caption(
                 chat_id=edit_state["chat_id"], message_id=edit_state["message_id"],
-                caption=new_text, reply_markup=reply_markup,
+                caption=new_text, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup,
             )
         else:
             refreshed = await edit_rich_message(
