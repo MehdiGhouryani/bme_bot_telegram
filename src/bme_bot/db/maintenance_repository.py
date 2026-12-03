@@ -160,7 +160,12 @@ async def get_sections(device_name: str) -> list[dict]:
 
 
 async def get_section(device_name: str, item_key: str) -> dict | None:
-    _validate_section(device_name, item_key)
+    # Callback data is user-controlled. Treat unknown/malformed lookup keys as
+    # an absent section; mutation methods still raise on invalid input.
+    try:
+        _validate_section(device_name, item_key)
+    except ValueError:
+        return None
     async with equipment_connection.get_connection() as conn:
         await _ensure_device_sections(conn, device_name)
         async with conn.execute(
@@ -342,6 +347,9 @@ async def delete_section(
                 "DELETE FROM device_maintenance_sections WHERE device_name = ? AND item_key = ?",
                 (device_name, item_key),
             )
+            # A section can be deleted before any item mutation has ever
+            # created the lazy revision table.
+            await _ensure_item_revisions_table(conn)
             await conn.execute(
                 "DELETE FROM device_maintenance_revisions WHERE device_name = ? AND item_key = ?",
                 (device_name, item_key),
@@ -827,6 +835,7 @@ async def add_item(
                     raise ValueError("admin_id is required when operation_id is provided")
                 is_new_operation = await equipment_operation_ledger.register_operation(
                     conn,
+                    operation_id=operation_id,
                     operation_type="add_maintenance_item",
                     target=f"{device_name}:{item_key}",
                     payload={
