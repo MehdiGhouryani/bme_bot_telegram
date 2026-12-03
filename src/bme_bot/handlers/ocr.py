@@ -175,9 +175,20 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if reservation_id:
-        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "ocr", detail=result.provider)
+    try:
+        if reservation_id:
+            await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "ocr", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
 
     if not result.text:
         await processing_message.edit_text(_NO_TEXT_FOUND_MESSAGE)
@@ -325,15 +336,26 @@ async def handle_group_ocr_request(update: Update, context: ContextTypes.DEFAULT
         )
         return
 
-    if reservation_id:
-        await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+    try:
+        if reservation_id:
+            await ocr_usage_repository.complete_ocr_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "ocr_group", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ocr_group",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=ocr_usage_repository.release_ocr_reservation,
+            complete_reservation=ocr_usage_repository.complete_ocr_reservation,
+        )
+        raise
     # نام جداگانه‌ی «ocr_group» (نه «ocr») عمداً است — فقط برای آمار
     # «پربازدیدترین بخش‌ها» تا ادمین بتونه سهم گروه رو از چت خصوصی جدا
     # ببینه؛ سقف روزانه (بالاتر) کاملاً مستقل از این نام و مشترکه. مثل
     # «quiz_random»، این نام عمداً به _FEATURE_DISPLAY_NAMES در admin.py
     # اضافه نشده چون اون دیکشنری هم‌زمان پایه‌ی خلاصه‌ی سقف روزانه‌ی
     # per-user است و «ocr_group» سقف جداگانه‌ای نداره.
-    await feature_usage_repository.log_usage(user_id, "ocr_group", detail=result.provider)
 
     if not result.text:
         await finish(_NO_TEXT_FOUND_MESSAGE)
