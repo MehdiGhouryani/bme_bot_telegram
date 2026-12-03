@@ -9,6 +9,7 @@ import logging
 import litellm
 
 from .. import config
+from ..db import ai_token_usage_repository
 from ..utils import messages
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
@@ -35,6 +36,25 @@ class AIResponseEmpty(Exception):
 class AIServiceUnavailable(Exception):
     def __init__(self, message: str = NO_API_KEY_MESSAGE):
         super().__init__(message)
+
+
+class AIResponseIncomplete(Exception):
+    \"\"\"Provider stopped at its output-token limit; partial content is unsafe to use.\"\"\"
+
+    def __init__(self, finish_reason: str | None = None):
+        super().__init__(\"AI response reached the output-token limit\")
+        self.finish_reason = finish_reason
+
+
+def _is_output_truncated(finish_reason) -> bool:
+    \"\"\"Recognize normalized OpenAI and Gemini output-limit finish reasons.\"\"\"
+    if finish_reason is None:
+        return False
+    value = str(finish_reason).strip().casefold().replace(\"-\", \"_\").replace(\" \", \"_\")
+    return value in {
+        \"length\", \"max_tokens\", \"max_output_tokens\", \"max_tokens_reached\",
+        \"max_output_tokens_reached\", \"max_tokens_exceeded\", \"max_output_tokens_exceeded\",
+    }
 
 
 def _provider_for_model(model: str) -> str:
@@ -164,6 +184,15 @@ async def ask(
                 output_token_limit,
                 finish_reason,
             )
+
+            # Persist only content-free daily totals. Storage errors are isolated in the repository.
+            await ai_token_usage_repository.record_daily_usage(
+                feature=usage_label, model=successful_model, usage=usage,
+                finish_reason=finish_reason,
+            )
+            # Never deliver provider-truncated output as if it were complete.
+            if _is_output_truncated(finish_reason):
+                raise AIResponseIncomplete(str(finish_reason))
 
             # Empty/filter responses can still consume prompt tokens, so log
             # their provider-reported usage before handling the empty result.
