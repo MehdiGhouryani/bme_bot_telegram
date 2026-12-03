@@ -14,4 +14,9 @@
 from ._connection_factory import make_connection_getter
 from .. import config
 
-get_connection = make_connection_getter(lambda: config.EQUIPMENT_DB_PATH, must_exist=True)
+# WAL lets concurrent user reads keep a stable snapshot while an admin commits
+# an equipment-text/photo edit. Backups must use SQLite's backup API, not copy
+# only the .db file while the bot is running (db_backup.create_backup does so).
+get_connection = make_connection_getter(
+    lambda: config.EQUIPMENT_DB_PATH, wal=True, must_exist=True,
+)
