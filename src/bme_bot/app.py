@@ -80,8 +80,7 @@ async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
 
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Cancel one-shot user input flows; ConversationHandler flows keep their own /cancel fallbacks."""
-    has_pending_action = any(context.user_data.get(key) for key in _PENDING_USER_STATE_KEYS)
-    await _clear_user_state(context)
+    has_pending_action = clear_pending_user_state(context.user_data)
     message = (
         "✅ عملیات جاری لغو شد. هر زمان خواستید می‌توانید از منو دوباره شروع کنید."
         if has_pending_action
