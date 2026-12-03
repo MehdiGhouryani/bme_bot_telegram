@@ -707,6 +707,7 @@ async def test_confirm_and_send_broadcast_launches_background_task(monkeypatch):
 
     update, _, edits = _admin_update(callback_data="admin_broadcast_confirm")
     context = _context(user_data={"broadcast_photo_file_id": "photo123", "broadcast_caption": "سلام"})
+    context.application = SimpleNamespace(create_task=asyncio.create_task)
 
     result = await admin.confirm_and_send_broadcast(update, context)
     assert result == ConversationHandler.END

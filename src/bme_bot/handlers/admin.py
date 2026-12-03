@@ -102,10 +102,6 @@ ADMIN_ADD_AWAITING_ID = "admin_add_awaiting_id"
 # جلوگیری از 429.
 _BROADCAST_THROTTLE_SECONDS = 1 / 25
 
-# مرجع تسک‌های پس‌زمینه‌ی در حال ارسال Broadcast — صرفاً برای جلوگیری از
-# garbage-collect شدن زودهنگام (یک gotcha شناخته‌شده‌ی asyncio.create_task).
-_background_broadcast_tasks = set()
-
 # *** نکته‌ی فنی حیاتی ***
 # conversation_timeout فقط با یک JobQueue فعال کار می‌کند (تایید‌شده با خواندن
 # مستقیم سورس PTB: telegram/ext/_handlers/conversationhandler.py). بدون
@@ -884,9 +880,13 @@ async def confirm_and_send_broadcast(update: Update, context: ContextTypes.DEFAU
     photo_file_id = context.user_data.pop("broadcast_photo_file_id", None)
     caption = context.user_data.pop("broadcast_caption", "")
 
-    task = asyncio.create_task(_broadcast_worker(context, admin_user.id, photo_file_id, caption))
-    _background_broadcast_tasks.add(task)
-    task.add_done_callback(_background_broadcast_tasks.discard)
+    # Let PTB own the task so Application.stop() waits for in-flight work during
+    # a graceful shutdown instead of leaving a broadcast detached from the bot
+    # lifecycle. The returned task is tracked by Application itself.
+    context.application.create_task(
+        _broadcast_worker(context, admin_user.id, photo_file_id, caption),
+        name=f"broadcast-{admin_user.id}",
+    )
 
     return ConversationHandler.END
 
