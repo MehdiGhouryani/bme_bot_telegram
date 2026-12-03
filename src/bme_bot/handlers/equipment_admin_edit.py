@@ -293,7 +293,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     confirmation_message = None
     preview_prefix = "📝 پیش‌نمایش (این متن دقیقاً همین‌طوری به کاربرها نشون داده می‌شه):\n\n"
 
-    if action == "definition":
+    if action == "definition" and message_has_photo:
         try:
             confirmation_message = await update.message.reply_text(
                 preview_prefix + new_text,
