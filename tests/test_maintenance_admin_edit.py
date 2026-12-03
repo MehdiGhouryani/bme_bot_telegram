@@ -153,7 +153,7 @@ async def test_valid_open_shows_disabled_status_and_empty_counts(temp_equipment_
     assert any("خالی" in t for t in button_texts)
     callback_datas = _flatten(query.edited_reply_markup)
     assert "maint_admin_set_enabled:xray:1:0" in callback_datas
-    assert "maint_admin_item:xray:common_failures" in callback_datas
+    assert "mi:xray:common_failures" in callback_datas
     assert "maint_admin_exit:xray" in callback_datas
 
 
@@ -182,10 +182,10 @@ async def test_admin_item_list_is_paginated(temp_equipment_db):
     assert first_result == mae.MENU
     first_callbacks = _flatten(first_query.edited_reply_markup)
     assert len([value for value in first_callbacks if value.startswith("maint_admin_select:")]) == 12
-    assert "maint_admin_item_page:xray:common_failures:1" in first_callbacks
+    assert "p:xray:common_failures:1" in first_callbacks
     assert "صفحه 1 از 2" in first_query.edited_text
 
-    second_query = FakeQuery("maint_admin_item_page:xray:common_failures:1")
+    second_query = FakeQuery("p:xray:common_failures:1")
     second_result = await mae.show_item_menu_page(_callback_update(second_query), _context())
     assert second_result == mae.MENU
     second_callbacks = _flatten(second_query.edited_reply_markup)
@@ -338,8 +338,8 @@ async def test_show_item_menu_no_clear_button_when_empty(temp_equipment_db):
 
     assert result == mae.MENU
     callback_datas = _flatten(query.edited_reply_markup)
-    assert not any(cd.startswith("maint_admin_clear_ask:") for cd in callback_datas)
-    assert "maint_admin_add:xray:common_failures:text" in callback_datas
+    assert not any(cd.startswith("c:") for cd in callback_datas)
+    assert "a:xray:common_failures:t" in callback_datas
 
 
 @pytest.mark.asyncio
@@ -350,7 +350,7 @@ async def test_show_item_menu_has_clear_button_when_populated(temp_equipment_db)
     await mae.show_item_menu(_callback_update(query), _context())
 
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_ask:xray:common_failures" in callback_datas
+    assert "c:xray:common_failures" in callback_datas
 
 
 # --- per-item management: revision-bound selection, edit preview, and delete confirmation ---
@@ -873,8 +873,8 @@ async def test_ask_clear_confirm_shows_count_and_two_buttons(temp_equipment_db):
     assert result == mae.MENU
     assert "2 آیتم" in query.edited_text
     callback_datas = _flatten(query.edited_reply_markup)
-    assert "maint_admin_clear_do:xray:common_failures:2" in callback_datas
-    assert "maint_admin_clear_no:xray:common_failures" in callback_datas
+    assert "d:xray:common_failures:2" in callback_datas
+    assert "n:xray:common_failures" in callback_datas
 
 
 @pytest.mark.asyncio
@@ -1008,7 +1008,7 @@ async def test_stale_clear_confirmation_does_not_delete_new_items(temp_equipment
     await mae.ask_clear_confirm(_callback_update(ask_query), _context())
     clear_callback = next(
         data for data in _flatten(ask_query.edited_reply_markup)
-        if data.startswith("maint_admin_clear_do:")
+        if data.startswith("d:")
     )
 
     await mr.add_item("xray", "common_failures", "text", "آیتم جدید", None)
@@ -1116,8 +1116,39 @@ async def test_admin_menu_exposes_custom_section_name_and_management_actions(tem
     await mae.start_admin_menu(_callback_update(menu_query), _context())
 
     assert any("بازبینی تخصصی" in text for text in _button_texts(menu_query.edited_reply_markup))
-    assert f"maint_admin_item:xray:{section_key}" in _flatten(menu_query.edited_reply_markup)
+    assert f"mi:xray:{section_key}" in _flatten(menu_query.edited_reply_markup)
     assert f"maint_admin_section_add:xray" in _flatten(menu_query.edited_reply_markup)
+
+
+@pytest.mark.asyncio
+async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_device(temp_equipment_db):
+    device = "surgical_instruments"
+    section_key = await mr.create_section(
+        device, "تعمیرات فوق‌تخصصی",
+        operation_id="long-device-custom-section", admin_id=42,
+    )
+    for index in range(13):
+        await mr.add_item(device, section_key, "text", f"آیتم {index}", None)
+
+    _, device_markup = await mae._render_device_menu_text(device)
+    _, item_markup = await mae._render_item_menu_text(device, section_key)
+    callbacks = _flatten(device_markup) + _flatten(item_markup)
+
+    assert any(value.startswith(f"mi:{device}:{section_key}") for value in callbacks)
+    assert any(value.startswith(f"p:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"a:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"r:{device}:{section_key}:") for value in callbacks)
+    assert any(value.startswith(f"c:{device}:{section_key}") for value in callbacks)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+    empty_key = await mr.create_section(
+        device, "بخش خالی",
+        operation_id="long-device-empty-section", admin_id=42,
+    )
+    _, empty_markup = await mae._render_item_menu_text(device, empty_key)
+    empty_callbacks = _flatten(empty_markup)
+    assert any(value.startswith(f"s:{device}:{empty_key}:") for value in empty_callbacks)
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in empty_callbacks)
 
 
 @pytest.mark.asyncio
