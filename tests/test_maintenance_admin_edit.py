@@ -1167,6 +1167,11 @@ async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_devi
     cancel_query = FakeQuery(f"n:{device}:{section_key}")
     assert await mae.cancel_clear(_callback_update(cancel_query), _context()) == mae.MENU
 
+    clear_do = next(value for value in clear_callbacks if value.startswith(f"d:{device}:{section_key}:"))
+    do_query = FakeQuery(clear_do)
+    assert await mae.do_clear(_callback_update(do_query), _context()) == mae.MENU
+    assert await mr.get_items(device, section_key) == []
+
     rename_query = FakeQuery(f"r:{device}:{empty_key}:1")
     assert await mae.start_rename_section(_callback_update(rename_query), _context()) == mae.AWAITING_SECTION_LABEL
 
