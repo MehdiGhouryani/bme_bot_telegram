@@ -71,6 +71,7 @@ AWAITING_ADD_CONFIRM = "maint_admin_awaiting_add_confirm"
 AWAITING_DELETE_CONFIRM = "maint_admin_awaiting_delete_confirm"
 
 _CONVERSATION_TIMEOUT_SECONDS = 300
+_ITEMS_PER_PAGE = 12
 
 _VALID_CONTENT_TYPES = frozenset({"text", "photo", "video"})
 
@@ -132,11 +133,20 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
     return text, InlineKeyboardMarkup(rows)
 
 
-async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, InlineKeyboardMarkup]:
+async def _render_item_menu_text(
+    device: str, item_key: str, *, page: int = 0,
+) -> tuple[str, InlineKeyboardMarkup]:
     items = await maintenance_repository.get_items_with_ids(device, item_key)
     label = maintenance_catalog.get_label(item_key)
+    page_count = max(1, (len(items) + _ITEMS_PER_PAGE - 1) // _ITEMS_PER_PAGE)
+    page = max(0, min(int(page), page_count - 1))
+    start = page * _ITEMS_PER_PAGE
+    page_items = items[start:start + _ITEMS_PER_PAGE]
 
-    text = f"«{label}» — دستگاه: {device}\n\nتعداد آیتم فعلی: {len(items)}"
+    text = (
+        f"«{label}» — دستگاه: {device}\n\n"
+        f"تعداد آیتم فعلی: {len(items)} | صفحه {page + 1} از {page_count}"
+    )
     rows = [
         [InlineKeyboardButton("➕ افزودن متن", callback_data=f"maint_admin_add:{device}:{item_key}:text")],
         [InlineKeyboardButton("➕ افزودن عکس", callback_data=f"maint_admin_add:{device}:{item_key}:photo")],
@@ -144,8 +154,8 @@ async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, Inlin
     ]
 
     type_labels = {"text": "متن", "photo": "عکس", "video": "ویدیو"}
-    for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(items, start=1):
-        preview = (text_content or "").replace("\n", " ").strip()
+    for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(page_items, start=start + 1):
+        preview = (text_content or "").replace("\\n", " ").strip()
         if not preview:
             preview = "بدون کپشن" if file_id else "محتوای خالی"
         if len(preview) > 30:
@@ -157,6 +167,18 @@ async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, Inlin
                 callback_data=f"maint_admin_select:{item_id}:{revision}",
             )
         ])
+
+    if page_count > 1:
+        navigation = []
+        if page > 0:
+            navigation.append(InlineKeyboardButton(
+                "⬅️ قبلی", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page - 1}",
+            ))
+        if page < page_count - 1:
+            navigation.append(InlineKeyboardButton(
+                "بعدی ➡️", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page + 1}",
+            ))
+        rows.append(navigation)
 
     if items:
         rows.append([
@@ -215,6 +237,13 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user = update.effective_user
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
+        return ConversationHandler.END
+    if not query.message:
+        await query.answer("پیام مبدأ در دسترس نیست.", show_alert=True)
+        return ConversationHandler.END
+    active_pending = context.user_data.get("maint_admin_pending")
+    if isinstance(active_pending, dict) and active_pending.get("chat_id") != query.message.chat_id:
+        await query.answer("ویرایش یا افزودن دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
         return ConversationHandler.END
 
     _, device = query.data.split(":", 1)
@@ -316,6 +345,29 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await query.edit_message_text(text=text, reply_markup=markup)
     return MENU
 
+
+async def show_item_menu_page(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Render one bounded page of the admin item list."""
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if (
+        len(parts) != 4
+        or parts[0] != "maint_admin_item_page"
+        or not menu_builder.is_device(parts[1])
+        or parts[2] not in maintenance_catalog.ITEM_KEYS
+        or not parts[3].isdigit()
+    ):
+        await _not_found_alert(query)
+        return MENU
+
+    page = int(parts[3])
+    await query.answer()
+    text, markup = await _render_item_menu_text(parts[1], parts[2], page=page)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
 
 async def show_selected_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """callback_data: maint_admin_select:{item_id}:{section_revision}."""
@@ -1302,6 +1354,7 @@ maintenance_admin_conversation = ConversationHandler(
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
             CallbackQueryHandler(show_item_menu, pattern=r"^maint_admin_item:"),
+            CallbackQueryHandler(show_item_menu_page, pattern=r"^maint_admin_item_page:"),
             CallbackQueryHandler(show_selected_item_menu, pattern=r"^maint_admin_select:"),
             CallbackQueryHandler(start_edit_item, pattern=r"^maint_admin_edit_item:"),
             CallbackQueryHandler(ask_delete_item_confirm, pattern=r"^maint_admin_delete_ask:"),
