@@ -396,3 +396,5 @@ async def handle_ai_callback(update: Update, context: ContextTypes.DEFAULT_TYPE,
             )
         else:
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {message}")
+    else:
+        await query.answer("این انتخاب معتبر نیست یا منقضی شده است.", show_alert=True)
