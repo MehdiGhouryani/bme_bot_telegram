@@ -30,6 +30,7 @@ def _reset_ai_provider_config(monkeypatch):
     monkeypatch.setattr(config, "GROQ_API_KEY", None)
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
     monkeypatch.setattr(circuit_breaker, "_registry", {})
+    monkeypatch.setattr(ai_service.ai_token_usage_repository, "record_daily_usage", AsyncMock(return_value=True))
 
 
 def _fake_litellm_response(
@@ -61,6 +62,19 @@ async def test_ask_returns_text_from_litellm_response(monkeypatch):
     text, _model = await ai_service.ask("یک سوال", "پرامپت سیستمی")
 
     assert text == "پاسخ آزمایشی"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("finish_reason", ["length", "MAX_TOKENS", "max_output_tokens"])
+async def test_ask_rejects_provider_truncated_output(monkeypatch, finish_reason):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-key-for-test")
+    response = _fake_litellm_response(content="partial answer", finish_reason=finish_reason)
+    monkeypatch.setattr(ai_service.litellm, "acompletion", AsyncMock(return_value=response))
+
+    with pytest.raises(ai_service.AIResponseIncomplete):
+        await ai_service.ask("question", "system prompt")
+
+    ai_service.ai_token_usage_repository.record_daily_usage.assert_awaited_once()
 
 
 @pytest.mark.asyncio
