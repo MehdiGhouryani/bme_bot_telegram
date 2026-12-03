@@ -168,6 +168,41 @@ async def test_valid_open_shows_enabled_status_and_item_counts(temp_equipment_db
 # --- toggle_enabled ---
 
 @pytest.mark.asyncio
+async def test_admin_item_list_is_paginated(temp_equipment_db):
+    for index in range(13):
+        await mr.add_item("xray", "common_failures", "text", f"مورد {index}", None)
+
+    first_query = FakeQuery("maint_admin_item:xray:common_failures")
+    first_result = await mae.show_item_menu(_callback_update(first_query), _context())
+    assert first_result == mae.MENU
+    first_callbacks = _flatten(first_query.edited_reply_markup)
+    assert len([value for value in first_callbacks if value.startswith("maint_admin_select:")]) == 12
+    assert "maint_admin_item_page:xray:common_failures:1" in first_callbacks
+    assert "صفحه 1 از 2" in first_query.edited_text
+
+    second_query = FakeQuery("maint_admin_item_page:xray:common_failures:1")
+    second_result = await mae.show_item_menu_page(_callback_update(second_query), _context())
+    assert second_result == mae.MENU
+    second_callbacks = _flatten(second_query.edited_reply_markup)
+    assert len([value for value in second_callbacks if value.startswith("maint_admin_select:")]) == 1
+    assert "صفحه 2 از 2" in second_query.edited_text
+
+
+@pytest.mark.asyncio
+async def test_admin_management_does_not_overwrite_pending_edit_in_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    query = FakeQuery("maint_admin_open:xray", chat_id=111)
+
+    result = await mae.start_admin_menu(_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+
+
+@pytest.mark.asyncio
 async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_mock):
     query = FakeQuery("maint_admin_set_enabled:xray:1:0")
     result = await mae.toggle_enabled(_callback_update(query), _context())
