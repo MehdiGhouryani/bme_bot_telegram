@@ -4,6 +4,7 @@
 # خروجی AI، و ارسال quiz poll بومی تلگرام. ساختار عیناً از
 # test_ocr_handlers.py/test_stt_handlers.py الگو گرفته شده.
 
+import asyncio
 import io
 import json
 import sys
@@ -1037,3 +1038,21 @@ async def test_telegram_file_size_checked_before_quiz_document_download():
     context.bot.get_file.assert_awaited_once_with("file123")
     telegram_file.download_as_bytearray.assert_not_awaited()
     message.reply_text.assert_awaited_once_with(quiz._FILE_TOO_LARGE_MESSAGE)
+
+@pytest.mark.asyncio
+async def test_cancelled_quiz_generation_commits_usage_and_deletes_processing_message(monkeypatch):
+    update, message = _make_update_with_text()
+    context = _make_context(user_data={"awaiting_quiz_text": True})
+    processing_message = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    monkeypatch.setattr(
+        ai_service, "ask", AsyncMock(side_effect=asyncio.CancelledError),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await quiz.handle_quiz_text_message(update, context)
+
+    quiz_usage_repository.complete_quiz_reservation.assert_awaited_once_with("reservation-1")
+    quiz_usage_repository.release_quiz_reservation.assert_not_awaited()
+    processing_message.delete.assert_awaited_once()
+
