@@ -55,6 +55,7 @@ from ..db.equipment_operation_ledger import flush_pending_admin_audits, operatio
 from ..keyboards import menu_builder, reply_keyboards
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
+from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from . import maintenance_callbacks
 from ..utils.text_chunking import utf16_len
 
@@ -70,6 +71,7 @@ AWAITING_ADD_CONFIRM = "maint_admin_awaiting_add_confirm"
 AWAITING_DELETE_CONFIRM = "maint_admin_awaiting_delete_confirm"
 
 _CONVERSATION_TIMEOUT_SECONDS = 300
+_ITEMS_PER_PAGE = 12
 
 _VALID_CONTENT_TYPES = frozenset({"text", "photo", "video"})
 
@@ -85,9 +87,30 @@ def _not_found_alert(query):
 
 
 async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """Re-check permissions on every state transition, not only conversation entry."""
+    """Re-check permissions and keep one pending maintenance draft bound to its chat."""
     user = update.effective_user
     if user and is_admin(user.id):
+        current_chat = getattr(update, "effective_chat", None)
+        pending_states = (
+            context.user_data.get("maint_admin_pending"),
+            context.user_data.get("maint_admin_delete_pending"),
+        )
+        for pending in pending_states:
+            pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
+            if (
+                pending_chat_id is not None
+                and current_chat is not None
+                and pending_chat_id != current_chat.id
+            ):
+                message = "یک عملیات تعمیرات در گفت‌وگوی دیگری باز است؛ ابتدا همان را تکمیل یا لغو کنید."
+                query = getattr(update, "callback_query", None)
+                if query:
+                    await query.answer(message, show_alert=True)
+                else:
+                    effective_message = getattr(update, "effective_message", None) or getattr(update, "message", None)
+                    if effective_message:
+                        await effective_message.reply_text(message)
+                return False
         return True
 
     pending = context.user_data.get("maint_admin_pending")
@@ -131,11 +154,20 @@ async def _render_device_menu_text(device: str) -> tuple[str, InlineKeyboardMark
     return text, InlineKeyboardMarkup(rows)
 
 
-async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, InlineKeyboardMarkup]:
+async def _render_item_menu_text(
+    device: str, item_key: str, *, page: int = 0,
+) -> tuple[str, InlineKeyboardMarkup]:
     items = await maintenance_repository.get_items_with_ids(device, item_key)
     label = maintenance_catalog.get_label(item_key)
+    page_count = max(1, (len(items) + _ITEMS_PER_PAGE - 1) // _ITEMS_PER_PAGE)
+    page = max(0, min(int(page), page_count - 1))
+    start = page * _ITEMS_PER_PAGE
+    page_items = items[start:start + _ITEMS_PER_PAGE]
 
-    text = f"«{label}» — دستگاه: {device}\n\nتعداد آیتم فعلی: {len(items)}"
+    text = (
+        f"«{label}» — دستگاه: {device}\n\n"
+        f"تعداد آیتم فعلی: {len(items)} | صفحه {page + 1} از {page_count}"
+    )
     rows = [
         [InlineKeyboardButton("➕ افزودن متن", callback_data=f"maint_admin_add:{device}:{item_key}:text")],
         [InlineKeyboardButton("➕ افزودن عکس", callback_data=f"maint_admin_add:{device}:{item_key}:photo")],
@@ -143,7 +175,7 @@ async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, Inlin
     ]
 
     type_labels = {"text": "متن", "photo": "عکس", "video": "ویدیو"}
-    for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(items, start=1):
+    for index, (item_id, content_type, text_content, file_id, _order, revision) in enumerate(page_items, start=start + 1):
         preview = (text_content or "").replace("\n", " ").strip()
         if not preview:
             preview = "بدون کپشن" if file_id else "محتوای خالی"
@@ -156,6 +188,18 @@ async def _render_item_menu_text(device: str, item_key: str) -> tuple[str, Inlin
                 callback_data=f"maint_admin_select:{item_id}:{revision}",
             )
         ])
+
+    if page_count > 1:
+        navigation = []
+        if page > 0:
+            navigation.append(InlineKeyboardButton(
+                "⬅️ قبلی", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page - 1}",
+            ))
+        if page < page_count - 1:
+            navigation.append(InlineKeyboardButton(
+                "بعدی ➡️", callback_data=f"maint_admin_item_page:{device}:{item_key}:{page + 1}",
+            ))
+        rows.append(navigation)
 
     if items:
         rows.append([
@@ -214,6 +258,16 @@ async def start_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user = update.effective_user
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
+        return ConversationHandler.END
+    if not query.message:
+        await query.answer("پیام مبدأ در دسترس نیست.", show_alert=True)
+        return ConversationHandler.END
+    active_pending = (
+        context.user_data.get("maint_admin_pending")
+        or context.user_data.get("maint_admin_delete_pending")
+    )
+    if isinstance(active_pending, dict) and active_pending.get("chat_id") != query.message.chat_id:
+        await query.answer("عملیات دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
         return ConversationHandler.END
 
     _, device = query.data.split(":", 1)
@@ -316,6 +370,29 @@ async def show_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return MENU
 
 
+async def show_item_menu_page(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Render one bounded page of the admin item list."""
+    if not await _ensure_current_admin(update, context):
+        return ConversationHandler.END
+
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    if (
+        len(parts) != 4
+        or parts[0] != "maint_admin_item_page"
+        or not menu_builder.is_device(parts[1])
+        or parts[2] not in maintenance_catalog.ITEM_KEYS
+        or not parts[3].isdigit()
+    ):
+        await _not_found_alert(query)
+        return MENU
+
+    page = int(parts[3])
+    await query.answer()
+    text, markup = await _render_item_menu_text(parts[1], parts[2], page=page)
+    await query.edit_message_text(text=text, reply_markup=markup)
+    return MENU
+
 async def show_selected_item_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """callback_data: maint_admin_select:{item_id}:{section_revision}."""
     if not await _ensure_current_admin(update, context):
@@ -397,7 +474,9 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
         return ConversationHandler.END
 
-    new_text = update.message.text
+    new_text = entities_to_markdown(
+        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+    )
     if new_text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         await _clear_pending_preview_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
@@ -585,6 +664,7 @@ async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_
     token = uuid.uuid4().hex
     context.user_data["maint_admin_delete_pending"] = {
         "token": token, "device": device, "item_key": item_key,
+        "chat_id": query.message.chat_id if query.message else None,
         "item_id": item_id, "expected_revision": expected_revision,
         "message_id": getattr(query.message, "message_id", None),
         "operation_id": uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-delete:{token}").hex,
@@ -913,8 +993,11 @@ async def _preview_add_item(
 
 
 async def receive_text_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    text_content = entities_to_markdown(
+        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+    )
     return await _preview_add_item(
-        update, context, content_type="text", text_content=update.message.text, file_id=None,
+        update, context, content_type="text", text_content=text_content, file_id=None,
     )
 
 
@@ -932,7 +1015,11 @@ async def receive_photo_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
     return await _preview_add_item(
         update, context, content_type="photo",
-        text_content=update.message.caption, file_id=getattr(photo, "file_id", None),
+        text_content=(
+            entities_to_markdown(
+                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.message.caption is not None else None
+        ), file_id=getattr(photo, "file_id", None),
     )
 
 
@@ -940,7 +1027,11 @@ async def receive_video_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     video = getattr(update.message, "video", None)
     return await _preview_add_item(
         update, context, content_type="video",
-        text_content=update.message.caption,
+        text_content=(
+            entities_to_markdown(
+                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.message.caption is not None else None
+        ),
         file_id=getattr(video, "file_id", None) if video else None,
     )
 
@@ -1166,12 +1257,17 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-clear:{query_id}:{update.effective_user.id}").hex
         if query_id else uuid.uuid4().hex
     )
-    applied = await maintenance_repository.clear_item(
-        device, item_key,
-        operation_id=operation_id,
-        admin_id=update.effective_user.id,
-        expected_revision=expected_revision,
-    )
+    try:
+        applied = await maintenance_repository.clear_item(
+            device, item_key,
+            operation_id=operation_id,
+            admin_id=update.effective_user.id,
+            expected_revision=expected_revision,
+        )
+    except Exception as save_error:
+        logger.exception("maintenance clear failed device=%s item_key=%s", device, item_key)
+        await query.answer("پاک‌سازی انجام نشد؛ هیچ تغییری تأیید نشده است. دوباره تلاش کنید.", show_alert=True)
+        return MENU
     if not applied:
         applied = await operation_exists(operation_id)
     if not applied:
@@ -1183,7 +1279,11 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await query.edit_message_text(text=text, reply_markup=markup)
         return MENU
 
-    audit_result = await flush_pending_admin_audits()
+    try:
+        audit_result = await flush_pending_admin_audits()
+    except Exception as audit_error:
+        logger.warning("maintenance clear audit flush deferred type=%s", type(audit_error).__name__)
+        audit_result = {"pending": True}
 
     if audit_result["pending"]:
         answer = "✅ پاک‌سازی انجام شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
@@ -1254,8 +1354,35 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    current_chat_id = update.effective_chat.id if update.effective_chat else None
+    pending_states = (
+        context.user_data.get("maint_admin_pending"),
+        context.user_data.get("maint_admin_delete_pending"),
+    )
+    if any(
+        isinstance(pending, dict)
+        and pending.get("chat_id") is not None
+        and current_chat_id is not None
+        and pending["chat_id"] != current_chat_id
+        for pending in pending_states
+    ):
+        await update.message.reply_text(
+            "یک عملیات تعمیرات در گفت‌وگوی دیگری باز است؛ این لغو روی آن تأثیری ندارد."
+        )
+        return ConversationHandler.END
+
     pending = context.user_data.get("maint_admin_pending")
+    delete_pending = context.user_data.get("maint_admin_delete_pending")
     await _clear_pending_preview_keyboard(context, pending)
+    if isinstance(delete_pending, dict) and delete_pending.get("message_id"):
+        try:
+            await context.bot.edit_message_reply_markup(
+                chat_id=delete_pending.get("chat_id", current_chat_id),
+                message_id=delete_pending["message_id"],
+                reply_markup=None,
+            )
+        except Exception as cleanup_error:
+            logger.debug("maintenance delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     await update.message.reply_text("لغو شد.")
@@ -1264,10 +1391,33 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """هم‌الگو با equipment_admin_edit.handle_edit_timeout."""
+    current_chat_id = update.effective_chat.id if update.effective_chat else None
     pending = context.user_data.get("maint_admin_pending")
-    await _clear_pending_preview_keyboard(context, pending)
-    context.user_data.pop("maint_admin_pending", None)
-    context.user_data.pop("maint_admin_delete_pending", None)
+    delete_pending = context.user_data.get("maint_admin_delete_pending")
+
+    pending_matches_chat = (
+        isinstance(pending, dict)
+        and (pending.get("chat_id") is None or current_chat_id is None or pending.get("chat_id") == current_chat_id)
+    )
+    delete_matches_chat = (
+        isinstance(delete_pending, dict)
+        and (delete_pending.get("chat_id") is None or current_chat_id is None or delete_pending.get("chat_id") == current_chat_id)
+    )
+    if pending_matches_chat:
+        await _clear_pending_preview_keyboard(context, pending)
+        context.user_data.pop("maint_admin_pending", None)
+    if delete_matches_chat:
+        if delete_pending.get("message_id"):
+            try:
+                await context.bot.edit_message_reply_markup(
+                    chat_id=delete_pending.get("chat_id", current_chat_id),
+                    message_id=delete_pending["message_id"],
+                    reply_markup=None,
+                )
+            except Exception as cleanup_error:
+                logger.debug("maintenance delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
+        context.user_data.pop("maint_admin_delete_pending", None)
+
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -1283,6 +1433,7 @@ maintenance_admin_conversation = ConversationHandler(
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_set_enabled:"),
             CallbackQueryHandler(toggle_enabled, pattern=r"^maint_admin_toggle:"),
             CallbackQueryHandler(show_item_menu, pattern=r"^maint_admin_item:"),
+            CallbackQueryHandler(show_item_menu_page, pattern=r"^maint_admin_item_page:"),
             CallbackQueryHandler(show_selected_item_menu, pattern=r"^maint_admin_select:"),
             CallbackQueryHandler(start_edit_item, pattern=r"^maint_admin_edit_item:"),
             CallbackQueryHandler(ask_delete_item_confirm, pattern=r"^maint_admin_delete_ask:"),

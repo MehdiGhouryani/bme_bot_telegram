@@ -85,6 +85,13 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
         return ConversationHandler.END
+    if not query.message:
+        await query.answer("پیام مبدأ در دسترس نیست.", show_alert=True)
+        return ConversationHandler.END
+    active_edit = context.user_data.get("equipment_edit")
+    if isinstance(active_edit, dict) and active_edit.get("chat_id") != query.message.chat_id:
+        await query.answer("ویرایش دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
+        return ConversationHandler.END
 
     decoded = menu_builder.decode_admin_edit_field(query.data)
     if decoded is None:
@@ -111,6 +118,7 @@ async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         "message_id": query.message.message_id,
         "original_text": current_text,
         "check_expected_text": True,
+        "message_has_photo": bool(getattr(query.message, "photo", None)),
     }
 
     await context.bot.send_message(
@@ -130,6 +138,10 @@ async def start_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user = update.effective_user
     if not user or not is_admin(user.id):
         await query.answer("شما اجازه‌ی دسترسی به این بخش را ندارید.", show_alert=True)
+        return ConversationHandler.END
+    active_edit = context.user_data.get("equipment_edit")
+    if isinstance(active_edit, dict) and query.message and active_edit.get("chat_id") != query.message.chat_id:
+        await query.answer("ویرایش دیگری در گفت‌وگوی دیگر باز است؛ ابتدا آن را لغو یا تکمیل کنید.", show_alert=True)
         return ConversationHandler.END
 
     prefix = "admin_edit_photo:"
@@ -208,6 +220,16 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
         return ConversationHandler.END
 
+    edit_state = context.user_data.get("equipment_edit")
+    if (
+        isinstance(edit_state, dict)
+        and update.effective_chat
+        and edit_state.get("chat_id") is not None
+        and edit_state.get("chat_id") is not None
+        and edit_state.get("chat_id") != update.effective_chat.id
+    ):
+        await update.message.reply_text("این ویرایش در گفت‌وگوی دیگری باز است؛ برای جلوگیری از تغییر اشتباه، این پیام نادیده گرفته شد.")
+        return ConversationHandler.END
 
     if update.message.text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         context.user_data.pop("equipment_edit", None)
@@ -217,7 +239,6 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         return ConversationHandler.END
 
-    edit_state = context.user_data.get("equipment_edit")
     if not edit_state:
         # نباید عملاً پیش بیاید (state فقط با start_edit ست می‌شود)، ولی یک
         # محافظ دفاعی ارزان است — بهتر از AttributeError خام.
@@ -228,7 +249,8 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # «معرفی» (کپشن عکس) با ParseMode.MARKDOWN قدیمی نشون داده می‌شه (بولد
     # تک‌ستاره)؛ بقیه با Rich Markdown (بولد دو-ستاره، تیتر ##). بدون این
     # تفکیک، بازسازی بولد از entity با سینتکس اشتباه به مقصد اشتباه می‌رسید.
-    flavor = FLAVOR_LEGACY if action == "definition" else FLAVOR_RICH
+    message_has_photo = bool(edit_state.get("message_has_photo", False))
+    flavor = FLAVOR_LEGACY if action == "definition" and message_has_photo else FLAVOR_RICH
     # بازسازی فرمت‌دهی زنده‌ی تلگرام (وقتی ادمین از دکمه/میانبر B/I تلگرام
     # استفاده می‌کنه، کلاینت خودش */** رو از .text حذف و entity واقعی
     # می‌سازه — بدون این تبدیل، فرمت ادمین بی‌صدا گم می‌شد، نه فقط وقتی
@@ -243,7 +265,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # می‌شه.
     new_text_length = utf16_len(new_text)
 
-    if action == "definition" and new_text_length > _DEFINITION_CAPTION_MAX_LENGTH:
+    if action == "definition" and message_has_photo and new_text_length > _DEFINITION_CAPTION_MAX_LENGTH:
         await update.message.reply_text(
             "⚠️ متن «معرفی» به‌عنوان کپشن عکس برای کاربران نمایش داده می‌شود و تلگرام "
             f"کپشن عکس را حداکثر {_DEFINITION_CAPTION_MAX_LENGTH} کاراکتر می‌پذیرد "
@@ -271,7 +293,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     confirmation_message = None
     preview_prefix = "📝 پیش‌نمایش (این متن دقیقاً همین‌طوری به کاربرها نشون داده می‌شه):\n\n"
 
-    if action == "definition":
+    if action == "definition" and message_has_photo:
         try:
             confirmation_message = await update.message.reply_text(
                 preview_prefix + new_text,
@@ -363,6 +385,14 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
         return ConversationHandler.END
     edit_state = context.user_data.get("equipment_edit")
+    if (
+        isinstance(edit_state, dict)
+        and update.effective_chat
+        and edit_state.get("chat_id") is not None
+        and edit_state.get("chat_id") != update.effective_chat.id
+    ):
+        await update.message.reply_text("این ویرایش تصویر در گفت‌وگوی دیگری باز است؛ برای جلوگیری از تغییر اشتباه، این تصویر نادیده گرفته شد.")
+        return ConversationHandler.END
     if not edit_state or edit_state.get("edit_mode") != "photo":
         await update.message.reply_text("وضعیت ویرایش تصویر منقضی شده است؛ دوباره از منوی دستگاه شروع کنید.")
         return ConversationHandler.END
@@ -543,7 +573,11 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.answer("این پیش‌نمایش دیگر معتبر نیست؛ از منوی دستگاه دوباره شروع کنید.", show_alert=True)
         return ConversationHandler.END
     expected_preview_id = edit_state.get("preview_message_id")
-    if expected_preview_id and query.message and query.message.message_id != expected_preview_id:
+    if (
+        not query.message
+        or query.message.chat_id != edit_state.get("chat_id")
+        or (expected_preview_id and query.message.message_id != expected_preview_id)
+    ):
         await query.answer("این پیش‌نمایش قدیمی است؛ آخرین تصویر را از پیام جدید تایید کنید.", show_alert=True)
         return AWAITING_PHOTO_CONFIRMATION
 
@@ -686,7 +720,9 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     expected_token = edit_state.get("confirmation_token")
     expected_message_id = edit_state.get("confirmation_message_id")
     if (
-        not expected_token
+        not query.message
+        or query.message.chat_id != edit_state.get("chat_id")
+        or not expected_token
         or query.data != f"equipment_edit_confirm:{expected_token}"
         or (
             expected_message_id is not None
@@ -768,10 +804,10 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
             menu_builder.get_device_detail_markup(device, line, hide_definition_row=(action == "definition")),
             device, action, update.effective_user.id,
         )
-        if action == "definition":
+        if action == "definition" and edit_state.get("message_has_photo", False):
             await context.bot.edit_message_caption(
                 chat_id=edit_state["chat_id"], message_id=edit_state["message_id"],
-                caption=new_text, reply_markup=reply_markup,
+                caption=new_text, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup,
             )
         else:
             refreshed = await edit_rich_message(
@@ -793,7 +829,14 @@ async def cancel_photo_edit_confirmation(update: Update, context: ContextTypes.D
     query = update.callback_query
     edit_state = context.user_data.get("equipment_edit")
     expected_preview_id = edit_state.get("preview_message_id") if edit_state else None
-    if expected_preview_id and query.message and query.message.message_id != expected_preview_id:
+    if (
+        edit_state
+        and (
+            not query.message
+            or query.message.chat_id != edit_state.get("chat_id")
+            or (expected_preview_id and query.message.message_id != expected_preview_id)
+        )
+    ):
         await query.answer("این پیش‌نمایش قدیمی است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
         return AWAITING_PHOTO_CONFIRMATION
 
@@ -821,6 +864,8 @@ async def cancel_edit_confirmation(update: Update, context: ContextTypes.DEFAULT
         not edit_state
         or not expected_token
         or query.data != f"equipment_edit_cancel:{expected_token}"
+        or not query.message
+        or query.message.chat_id != edit_state.get("chat_id")
         or (
             expected_message_id is not None
             and (not query.message or query.message.message_id != expected_message_id)
@@ -845,6 +890,15 @@ async def remind_confirmation_needed(update: Update, context: ContextTypes.DEFAU
 
 
 async def cancel_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    edit_state = context.user_data.get("equipment_edit")
+    if (
+        isinstance(edit_state, dict)
+        and update.effective_chat
+        and edit_state.get("chat_id") is not None
+        and edit_state.get("chat_id") != update.effective_chat.id
+    ):
+        await update.message.reply_text("ویرایش در گفت‌وگوی دیگری باز است؛ این دستور آن را لغو نمی‌کند.")
+        return ConversationHandler.END
     edit_state = context.user_data.pop("equipment_edit", None)
     await _clear_photo_preview_keyboard(context, edit_state)
     await update.message.reply_text("ویرایش لغو شد.")
@@ -859,6 +913,19 @@ async def handle_edit_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE
     """هم‌الگو با admin.handle_search_timeout/handle_broadcast_timeout (بند
     ۰.۴) — TypeHandler چون آخرین updateی که PTB اینجا پاس می‌دهد می‌تواند
     پیام متنی یا callback query باشد."""
+    edit_state = context.user_data.get("equipment_edit")
+    if (
+        isinstance(edit_state, dict)
+        and update.effective_chat
+        and edit_state.get("chat_id") is not None
+        and edit_state.get("chat_id") != update.effective_chat.id
+    ):
+        if update.effective_chat:
+            await context.bot.send_message(
+                chat_id=update.effective_chat.id,
+                text="⏳ این گفت‌وگوی ویرایش منقضی شد؛ پیش‌نویسِ گفت‌وگوی دیگر بدون تغییر باقی ماند.",
+            )
+        return
     edit_state = context.user_data.pop("equipment_edit", None)
     await _clear_photo_preview_keyboard(context, edit_state)
     if update.effective_chat:

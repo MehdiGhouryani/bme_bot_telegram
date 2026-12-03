@@ -82,11 +82,16 @@ class FakeBot:
 
 
 def _callback_update(query, user_id=42):
-    return SimpleNamespace(callback_query=query, effective_user=SimpleNamespace(id=user_id))
+    chat_id = getattr(getattr(query, "message", None), "chat_id", None)
+    return SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=user_id),
+        effective_chat=SimpleNamespace(id=chat_id) if chat_id is not None else None,
+    )
 
 
-def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None):
-    message = SimpleNamespace(text=text, photo=photo, video=video, caption=caption, reply_text=AsyncMock())
+def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None, entities=None, caption_entities=None):
+    message = SimpleNamespace(text=text, photo=photo, video=video, caption=caption, entities=entities or [], caption_entities=caption_entities or [], reply_text=AsyncMock())
     return SimpleNamespace(
         message=message, effective_user=SimpleNamespace(id=user_id), effective_chat=SimpleNamespace(id=chat_id),
     )
@@ -166,6 +171,93 @@ async def test_valid_open_shows_enabled_status_and_item_counts(temp_equipment_db
 
 
 # --- toggle_enabled ---
+
+@pytest.mark.asyncio
+async def test_admin_item_list_is_paginated(temp_equipment_db):
+    for index in range(13):
+        await mr.add_item("xray", "common_failures", "text", f"مورد {index}", None)
+
+    first_query = FakeQuery("maint_admin_item:xray:common_failures")
+    first_result = await mae.show_item_menu(_callback_update(first_query), _context())
+    assert first_result == mae.MENU
+    first_callbacks = _flatten(first_query.edited_reply_markup)
+    assert len([value for value in first_callbacks if value.startswith("maint_admin_select:")]) == 12
+    assert "maint_admin_item_page:xray:common_failures:1" in first_callbacks
+    assert "صفحه 1 از 2" in first_query.edited_text
+
+    second_query = FakeQuery("maint_admin_item_page:xray:common_failures:1")
+    second_result = await mae.show_item_menu_page(_callback_update(second_query), _context())
+    assert second_result == mae.MENU
+    second_callbacks = _flatten(second_query.edited_reply_markup)
+    assert len([value for value in second_callbacks if value.startswith("maint_admin_select:")]) == 1
+    assert "صفحه 2 از 2" in second_query.edited_text
+
+
+@pytest.mark.asyncio
+async def test_existing_maintenance_state_rejects_updates_from_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert "گفت‌وگوی دیگری" in query.answers[-1][0]
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+    assert not query.edited_text
+
+
+@pytest.mark.asyncio
+async def test_delete_confirmation_cannot_be_overwritten_from_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_delete_pending": {
+            "token": "delete-token", "chat_id": 222, "message_id": 555,
+        },
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_delete_pending"]["chat_id"] == 222
+    assert not query.edited_text
+
+
+@pytest.mark.asyncio
+async def test_cancel_in_another_chat_does_not_clear_pending_maintenance_edit(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    update = _message_update(chat_id=111, text="/cancel")
+
+    result = await mae.cancel(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+    update.message.reply_text.assert_awaited_once()
+    assert "گفت‌وگوی دیگری" in update.message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_admin_management_does_not_overwrite_pending_edit_in_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    query = FakeQuery("maint_admin_open:xray", chat_id=111)
+
+    result = await mae.start_admin_menu(_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+
 
 @pytest.mark.asyncio
 async def test_toggle_enabled_turns_on_and_logs(temp_equipment_db, _log_action_mock):
@@ -312,6 +404,26 @@ async def test_edit_item_requires_preview_confirmation_and_logs(temp_equipment_d
     _log_action_mock.assert_awaited_once()
     assert _log_action_mock.await_args.args == (42, "edit_maintenance_item")
     assert "maint_admin_pending" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_maintenance_edit_preserves_telegram_bold_entities(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن قبلی", None)
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "kind": "edit", "device": "xray", "item_key": "common_failures",
+            "item_id": 1, "expected_revision": 1, "chat_id": 111, "message_id": 555,
+        },
+    })
+    update = _message_update(
+        text="متن برجسته",
+        entities=[SimpleNamespace(type="bold", offset=4, length=7)],
+    )
+
+    result = await mae.receive_edit_item_text(update, context)
+
+    assert result == mae.AWAITING_EDIT_CONFIRM
+    assert context.user_data["maint_admin_pending"]["pending_text"] == "متن **برجسته**"
 
 
 @pytest.mark.asyncio

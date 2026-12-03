@@ -23,6 +23,7 @@ from ..db import maintenance_repository
 from ..keyboards import menu_builder
 from ..utils.admin import is_admin
 from ..utils import error_reporting
+from ..utils.rich_message import send_rich_message_result
 from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
 from ..utils.text_chunking import split_into_chunks, utf16_len
 
@@ -105,6 +106,14 @@ async def _send_text_item(
     context: ContextTypes.DEFAULT_TYPE, chat_id: int, text_content: str,
     *, label: str,
 ) -> DeliveryResult:
+    if not text_content or not text_content.strip():
+        return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyText")
+    rich_result = await send_rich_message_result(context.bot, chat_id, text_content)
+    if rich_result.status is DeliveryStatus.SENT:
+        return rich_result
+    if rich_result.status is not DeliveryStatus.REJECTED:
+        # A network timeout may already have delivered the Rich message; never duplicate it.
+        return rich_result
     chunks = split_into_chunks(text_content)
     if not chunks:
         return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyText")
@@ -121,7 +130,7 @@ async def _send_text_item(
 async def _send_item(
     context: ContextTypes.DEFAULT_TYPE, chat_id: int, item: tuple, *, index: int = 0,
 ) -> DeliveryResult:
-    """Send one stored item once; rejected media may degrade to its caption text."""
+    """Send stored media once; deliver its caption as a Rich text message."""
     content_type, text_content, file_id = item
     caption = str(text_content) if text_content is not None else ""
 
@@ -139,40 +148,41 @@ async def _send_item(
             )
         return DeliveryResult(DeliveryStatus.REJECTED, error_type="MissingFileId")
 
-    # Telegram media captions are limited to 1024 UTF-16 code units. For a
-    # longer caption, send the media without a caption and then send its text.
-    caption_too_long = utf16_len(caption) > 1024
-    media_caption = None if caption_too_long else (caption or None)
-
     if content_type == "photo":
-        result = await call_telegram_once(
-            lambda: context.bot.send_photo(
-                chat_id=chat_id, photo=file_id, caption=media_caption,
-            ),
+        media_result = await call_telegram_once(
+            lambda: context.bot.send_photo(chat_id=chat_id, photo=file_id),
             label=f"maintenance_item:{index}:photo",
         )
     else:
-        result = await call_telegram_once(
-            lambda: context.bot.send_video(
-                chat_id=chat_id, video=file_id, caption=media_caption,
-            ),
+        media_result = await call_telegram_once(
+            lambda: context.bot.send_video(chat_id=chat_id, video=file_id),
             label=f"maintenance_item:{index}:video",
         )
 
-    if result.status is DeliveryStatus.REJECTED and caption.strip():
-        # A definite media rejection (e.g. stale file_id) still permits the
-        # useful caption/instructions to reach the user as ordinary text.
-        return await _send_text_item(
-            context, chat_id, caption, label=f"maintenance_item:{index}:caption_fallback",
-        )
-    if result.status is not DeliveryStatus.SENT:
-        return result
+    if media_result.status is DeliveryStatus.REJECTED:
+        if caption.strip():
+            caption_result = await _send_text_item(
+                context, chat_id, caption, label=f"maintenance_item:{index}:caption_fallback",
+            )
+            # The caption remains useful context, but the media itself failed.
+            # Report the item as partial rather than counting it as fully delivered.
+            if caption_result.status is DeliveryStatus.SENT:
+                return DeliveryResult(
+                    DeliveryStatus.REJECTED,
+                    error_type="MediaRejectedCaptionDelivered",
+                )
+            return caption_result
+        return media_result
+    if media_result.status is not DeliveryStatus.SENT:
+        return media_result
 
-    if caption_too_long and caption.strip():
-        return await _send_text_item(
-            context, chat_id, caption, label=f"maintenance_item:{index}:long_caption",
+    if caption.strip():
+        caption_result = await _send_text_item(
+            context, chat_id, caption, label=f"maintenance_item:{index}:caption",
         )
-    return DeliveryResult(DeliveryStatus.SENT)
+        if caption_result.status is not DeliveryStatus.SENT:
+            return caption_result
+    return DeliveryResult(DeliveryStatus.SENT, value=media_result.value)
 
 
 async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str, item_key: str) -> None:

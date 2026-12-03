@@ -58,12 +58,12 @@ def temp_equipment_db(tmp_path, monkeypatch):
 
 
 class FakeQuery:
-    def __init__(self, data, chat_id=111, message_id=555):
+    def __init__(self, data, chat_id=111, message_id=555, photo=None):
         self.data = data
         self.answers = []
         self.edited_texts = []
         self.edited_captions = []
-        self.message = SimpleNamespace(chat_id=chat_id, message_id=message_id)
+        self.message = SimpleNamespace(chat_id=chat_id, message_id=message_id, photo=photo)
 
     async def answer(self, text=None, show_alert=False):
         self.answers.append((text, show_alert))
@@ -132,7 +132,7 @@ class FakeBot:
             raise RuntimeError("simulated: message too old to edit")
         self.edited_texts.append((chat_id, message_id, text, reply_markup))
 
-    async def edit_message_caption(self, chat_id, message_id, caption, reply_markup=None):
+    async def edit_message_caption(self, chat_id, message_id, caption, reply_markup=None, parse_mode=None):
         if self.fail_edit:
             raise RuntimeError("simulated: message too old to edit")
         self.edited_captions.append((chat_id, message_id, caption, reply_markup))
@@ -239,7 +239,7 @@ async def test_valid_edit_request_prompts_and_stores_state(temp_equipment_db, mo
     assert context.user_data["equipment_edit"] == {
         "device": "xray", "action": "structure", "line": "imaging_devices",
         "chat_id": 111, "message_id": 555,
-        "original_text": "ساختار قدیمی", "check_expected_text": True,
+        "original_text": "ساختار قدیمی", "check_expected_text": True, "message_has_photo": False,
     }
     assert bot.sent_messages
     assert "ساختار قدیمی" in bot.sent_messages[0][1]
@@ -499,7 +499,7 @@ async def test_receive_new_text_for_definition_does_not_touch_caption_before_con
     bot = FakeBot()
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555},
+                            "chat_id": 111, "message_id": 555, "message_has_photo": True},
     })
     update = _make_message_update("تعریف تازه")
 
@@ -509,6 +509,46 @@ async def test_receive_new_text_for_definition_does_not_touch_caption_before_con
     assert not bot.edited_texts
     assert not bot.edited_captions
 
+
+
+
+@pytest.mark.asyncio
+async def test_definition_without_photo_uses_rich_message_and_accepts_long_text(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
+    context = _make_context(bot=FakeBot(), user_data={
+        "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
+                           "chat_id": 111, "message_id": 555, "message_has_photo": False},
+    })
+    long_text = "تعریف " * 250
+    update = _make_message_update(long_text)
+
+    result = await equipment_admin_edit.receive_new_text(update, context)
+
+    assert result == equipment_admin_edit.AWAITING_CONFIRMATION
+    assert context.user_data["equipment_edit"]["pending_text"] == long_text
+    assert context.user_data["equipment_edit"]["pending_text"].startswith("تعریف")
+    assert context.bot.rich_calls[0][0] == "sendRichMessage"
+    assert context.bot.rich_calls[0][1]["rich_message"]["markdown"].endswith(long_text)
+    assert update.message.reply_text.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_definition_without_photo_rejects_invalid_rich_markdown(temp_equipment_db, monkeypatch):
+    bot = FakeBot(rich_side_effect=BadRequest("Can't parse Rich Markdown"))
+    context = _make_context(bot=bot, user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "definition", "line": "imaging_devices",
+            "chat_id": 111, "message_id": 555, "message_has_photo": False,
+        },
+    })
+    update = _make_message_update("تعریف با ** ستاره ناقص")
+
+    result = await equipment_admin_edit.receive_new_text(update, context)
+
+    assert result == equipment_admin_edit.AWAITING_NEW_TEXT
+    assert "pending_text" not in context.user_data["equipment_edit"]
+    assert bot.do_api_request.await_count == 1
+    update.message.reply_text.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_receive_new_text_rejects_definition_over_limit_in_utf16_units_even_if_under_in_python_len(
@@ -524,7 +564,7 @@ async def test_receive_new_text_rejects_definition_over_limit_in_utf16_units_eve
     assert len(text_with_emoji) == 1023  # زیر سقف از نظر len() خام پایتون
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555},
+                            "chat_id": 111, "message_id": 555, "message_has_photo": True},
     })
     update = _make_message_update(text_with_emoji)
 
@@ -545,7 +585,7 @@ async def test_receive_new_text_rejects_oversized_definition(temp_equipment_db, 
     oversized_text = "الف" * 1025
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
-                            "chat_id": 111, "message_id": 555},
+                            "chat_id": 111, "message_id": 555, "message_has_photo": True},
     })
     update = _make_message_update(oversized_text)
 
@@ -669,6 +709,42 @@ async def test_confirm_edit_saves_logs_and_refreshes_original_message(temp_equip
 
 
 @pytest.mark.asyncio
+async def test_equipment_confirmation_from_another_chat_cannot_commit(temp_equipment_db):
+    query = FakeQuery("equipment_edit_confirm:current-token", chat_id=111, message_id=555)
+    context = _make_context(user_data={
+        "equipment_edit": {
+            "device": "xray", "action": "structure", "line": "imaging_devices",
+            "chat_id": 222, "message_id": 555,
+            "original_text": "ساختار قدیمی", "check_expected_text": True,
+            "pending_text": "ساختار مخرب", "confirmation_token": "current-token",
+            "confirmation_message_id": 555,
+        },
+    })
+
+    result = await equipment_admin_edit.confirm_edit(_make_callback_update(query), context)
+
+    assert result == equipment_admin_edit.AWAITING_CONFIRMATION
+    assert query.answers[-1][1] is True
+    assert context.user_data["equipment_edit"]["chat_id"] == 222
+    assert await equipment_repository.get_action_text("xray", "structure") == "ساختار قدیمی"
+
+
+@pytest.mark.asyncio
+async def test_cancel_in_another_chat_does_not_clear_equipment_edit():
+    context = _make_context(user_data={
+        "equipment_edit": {"device": "xray", "action": "structure", "chat_id": 222},
+    })
+    update = _make_message_update("/cancel", chat_id=111)
+
+    result = await equipment_admin_edit.cancel_edit(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["equipment_edit"]["chat_id"] == 222
+    update.message.reply_text.assert_awaited_once()
+    assert "گفت‌وگوی دیگری" in update.message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_confirm_edit_for_definition_edits_caption_not_text(temp_equipment_db, monkeypatch):
     """پوشش مسیر عکس الزامی بود: definition باید edit_message_caption صدا
     بزند، نه edit_message_text (که روی پیام‌های عکس‌دار خطا می‌دهد)."""
@@ -678,7 +754,7 @@ async def test_confirm_edit_for_definition_edits_caption_not_text(temp_equipment
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {"device": "xray", "action": "definition", "line": "imaging_devices",
                             "chat_id": 111, "message_id": 555, "pending_text": "تعریف تازه",
-                            "confirmation_token": "latest-token", "confirmation_message_id": 555},
+                            "confirmation_token": "latest-token", "confirmation_message_id": 555, "message_has_photo": True},
     })
     update = _make_callback_update(query)
 

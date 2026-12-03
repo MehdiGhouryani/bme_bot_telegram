@@ -209,8 +209,10 @@ async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
     assert bot.sent_messages[0] == (111, "متن اول", None)
-    assert bot.sent_photos == [(111, "file_abc", "کپشن")]
+    assert bot.sent_messages[1] == (111, "کپشن", None)
+    assert bot.sent_photos == [(111, "file_abc", None)]
     assert bot.sent_videos == [(111, "file_xyz", None)]
+    assert bot.sent_messages[1] == (111, "کپشن", None)
 
 
 @pytest.mark.asyncio
@@ -242,9 +244,28 @@ async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_part
 
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
-    assert bot.sent_videos == [(111, "video-ok", "ویدیوی بعدی")]
+    assert bot.sent_videos == [(111, "video-ok", None)]
+    assert any(text == "ویدیوی بعدی" for _, text, _ in bot.sent_messages)
     assert any("1 مورد از 2 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
     assert any(_flatten(markup) == ["xray"] for _, _, markup in bot.sent_messages if markup)
+
+
+@pytest.mark.asyncio
+async def test_rejected_media_with_caption_is_reported_as_partial_delivery(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "photo", "کپشن مهم", "bad-photo-id")
+
+    class _RejectingPhotoBot(FakeBot):
+        async def send_photo(self, chat_id, photo, caption=None):
+            raise BadRequest("wrong file identifier")
+
+    bot = _RejectingPhotoBot()
+    query = FakeQuery("maint_view_item:xray:common_failures", chat_id=111)
+
+    await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
+
+    assert any(text == "کپشن مهم" for _, text, _ in bot.sent_messages)
+    assert any("0 مورد از 1 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
 
 
 @pytest.mark.asyncio
