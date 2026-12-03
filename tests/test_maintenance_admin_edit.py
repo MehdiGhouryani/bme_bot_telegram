@@ -207,6 +207,40 @@ async def test_existing_maintenance_state_rejects_updates_from_another_chat(temp
 
 
 @pytest.mark.asyncio
+async def test_delete_confirmation_cannot_be_overwritten_from_another_chat(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_delete_pending": {
+            "token": "delete-token", "chat_id": 222, "message_id": 555,
+        },
+    })
+    query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert query.answers[-1][1] is True
+    assert context.user_data["maint_admin_delete_pending"]["chat_id"] == 222
+    assert not query.edited_text
+
+
+@pytest.mark.asyncio
+async def test_cancel_in_another_chat_does_not_clear_pending_maintenance_edit(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
+    })
+    update = _message_update(chat_id=111, text="/cancel")
+
+    result = await mae.cancel(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["maint_admin_pending"]["chat_id"] == 222
+    update.message.reply_text.assert_awaited_once()
+    assert "گفت‌وگوی دیگری" in update.message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_admin_management_does_not_overwrite_pending_edit_in_another_chat(temp_equipment_db):
     context = _context(user_data={
         "maint_admin_pending": {"kind": "edit", "chat_id": 222, "device": "xray"},
