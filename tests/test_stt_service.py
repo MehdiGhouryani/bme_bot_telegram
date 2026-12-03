@@ -567,8 +567,8 @@ async def test_azure_non_success_recognition_status_raises_provider_error(monkey
 
 @pytest.mark.asyncio
 async def test_google_unofficial_runs_blocking_call_in_thread(monkeypatch):
-    """هیچ httpx‌ای درگیر نیست - این تایر از asyncio.to_thread دور یک تابع
-    sync استفاده می‌کند؛ اینجا هم تبدیل ogg->wav و هم خودِ تشخیص mock می‌شوند."""
+    """هیچ httpx‌ای درگیر نیست - تابع sync در executor اختصاصی اجرا می‌شود؛
+    تبدیل ogg->wav و خودِ تشخیص اینجا mock می‌شوند."""
     monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["google_unofficial"])
     monkeypatch.setattr(stt_service, "_ogg_to_wav_bytes", AsyncMock(return_value=b"FAKE-WAV-BYTES"))
     monkeypatch.setattr(

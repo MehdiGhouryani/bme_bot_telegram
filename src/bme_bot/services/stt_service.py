@@ -438,8 +438,9 @@ async def _try_wit(audio_bytes: bytes, filename: str) -> str:
 # تایر ۸ (آخر): Google Web Speech غیررسمی — کاملاً رایگان، بدون کلید.
 # این یک endpoint غیررسمی/reverse-engineered است که فقط از طریق پکیج sync
 # SpeechRecognition در دسترس است (بدون معادل async رسمی) - به همین دلیل
-# تنها تایری است که به‌جای httpx، از asyncio.to_thread دور یک تابع sync
-# استفاده می‌کند؛ این طبق طرح تایید‌شده است، نه یک عقب‌گرد به سبک sync.
+# تنها تایری است که به‌جای httpx از یک تابع sync استفاده می‌کند؛ آن تابع
+# در executor اختصاصی با تعداد worker محدود اجرا می‌شود تا لغو coroutine
+# باعث آزادشدن زودهنگام ظرفیت thread نشود.
 # ----------------------------------------------------------------------
 def _blocking_recognize_google_unofficial(wav_bytes: bytes) -> str:
     import io
