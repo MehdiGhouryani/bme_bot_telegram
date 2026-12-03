@@ -335,3 +335,37 @@ async def test_weekly_equipment_backup_reports_media_and_size_thresholds(tmp_pat
     assert "حجم عکس‌های تجهیزات" in message
     assert "حجم بکاپ فشرده" in message
 
+
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are required")
+def test_backup_snapshot_archive_and_directory_are_private(tmp_path, monkeypatch):
+    import stat
+
+    src = tmp_path / "users.db"
+    _make_db(str(src), rows=2).close()
+    dest = tmp_path / "backups"
+
+    real_sha256 = db_backup._sha256_file
+    real_verify = db_backup.verify_backup_archive
+
+    def assert_private_snapshot(path):
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        return real_sha256(path)
+
+    def assert_private_archive(path):
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        return real_verify(path)
+
+    monkeypatch.setattr(db_backup, "_sha256_file", assert_private_snapshot)
+    monkeypatch.setattr(db_backup, "verify_backup_archive", assert_private_archive)
+
+    previous_umask = os.umask(0)
+    try:
+        archive = Path(db_backup.create_backup(str(src), str(dest), keep=2))
+    finally:
+        os.umask(previous_umask)
+
+    assert stat.S_IMODE(dest.stat().st_mode) == 0o700
+    assert stat.S_IMODE(archive.stat().st_mode) == 0o600
+    assert _restore(str(archive), tmp_path) == 2
