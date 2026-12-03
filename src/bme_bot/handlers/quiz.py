@@ -398,12 +398,24 @@ async def _generate_and_send_quiz(
         )
         return
 
-    if reservation_id:
-        await quiz_usage_repository.complete_quiz_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
-    await quiz_archive.archive_quiz(user_id, questions, model_used)
+    try:
+        if reservation_id:
+            await quiz_usage_repository.complete_quiz_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "quiz", detail=model_used)
+        await quiz_archive.archive_quiz(user_id, questions, model_used)
+        await processing_message.edit_text(f"✅ {len(questions)} سوال از روی متن شما ساخته شد:")
+        processing_message = None
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="quiz",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=quiz_usage_repository.release_quiz_reservation,
+            complete_reservation=quiz_usage_repository.complete_quiz_reservation,
+        )
+        raise
 
-    await processing_message.edit_text(f"✅ {len(questions)} سوال از روی متن شما ساخته شد:")
     for q in questions:
         await context.bot.send_poll(
             chat_id=chat_id,
