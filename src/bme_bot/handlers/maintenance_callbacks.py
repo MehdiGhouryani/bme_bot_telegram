@@ -31,6 +31,13 @@ logger = logging.getLogger(__name__)
 _NOT_FOUND_MESSAGE = "اطلاعاتی یافت نشد."
 
 
+def _view_section_callback(device: str, item_key: str) -> str:
+    callback_data = f"maint_view_v:{device}:{item_key}"
+    if len(callback_data.encode("utf-8")) > 64:
+        raise ValueError("maintenance viewer callback_data exceeds Telegram's 64-byte limit")
+    return callback_data
+
+
 async def with_maintenance_button(
     reply_markup: InlineKeyboardMarkup, device: str, user_id: int,
 ) -> InlineKeyboardMarkup:
@@ -67,7 +74,7 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     rows = [
         [InlineKeyboardButton(
             section["label"],
-            callback_data=f"maint_view_item:{device}:{section['item_key']}",
+            callback_data=_view_section_callback(device, section["item_key"]),
         )]
         for section in populated_sections
     ]
@@ -259,7 +266,7 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     query = update.callback_query
 
-    if data.startswith("maint_view_item:"):
+    if data.startswith(("maint_view_item:", "maint_view_v:")):
         parts = data.split(":", 2)
         if len(parts) != 3:
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
