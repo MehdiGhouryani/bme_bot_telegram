@@ -171,9 +171,20 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    if reservation_id:
-        await stt_usage_repository.complete_stt_reservation(reservation_id)
-    await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
+    try:
+        if reservation_id:
+            await stt_usage_repository.complete_stt_reservation(reservation_id)
+        await feature_usage_repository.log_usage(user_id, "stt", detail=result.provider)
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="stt",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=True,
+            release_reservation=stt_usage_repository.release_stt_reservation,
+            complete_reservation=stt_usage_repository.complete_stt_reservation,
+        )
+        raise
 
     if not result.text:
         await processing_message.edit_text(_NO_TEXT_FOUND_MESSAGE)
