@@ -195,7 +195,9 @@ async def test_existing_maintenance_state_rejects_updates_from_another_chat(temp
     })
     query = FakeQuery("maint_admin_item:xray:common_failures", chat_id=111)
 
-    result = await mae.show_item_menu(_callback_update(query), context)
+    update = _callback_update(query)
+    update.effective_chat = SimpleNamespace(id=111)
+    result = await mae.show_item_menu(update, context)
 
     assert result == ConversationHandler.END
     assert query.answers[-1][1] is True
