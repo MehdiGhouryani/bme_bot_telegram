@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -18,6 +19,7 @@ from ..utils import error_reporting, messages, rich_message, text_chunking
 from ..utils.admin import is_admin
 from ..utils.draft_stream import stream_preview
 from ..utils.typing_indicator import send_typing
+from ..utils.operation_lifecycle import cleanup_cancelled_operation
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,8 @@ async def ask_user_question(
             await context.bot.send_message(chat_id=chat_id, text=f"⚠️ {limit_message}")
             return False
 
+    processing_message = None
+    provider_started = False
     try:
         processing_message = await context.bot.send_message(
             chat_id=chat_id, text="⏳ در حال پردازش سوال شما...",
@@ -174,6 +178,7 @@ async def ask_user_question(
         system_prompt = _public_system_prompt()
 
         try:
+            provider_started = True
             full_text, model_used = await ai_service.ask(
                 user_question, system_prompt, usage_label="ask",
             )
@@ -181,6 +186,7 @@ async def ask_user_question(
             if reservation_id:
                 await ai_usage_repository.release_ai_reservation(reservation_id)
             await _safe_delete(context, chat_id, processing_message.message_id)
+            processing_message = None
             msg = (
                 "متاسفانه به دلیل محدودیت‌های ایمنی، امکان پاسخ به این سوال وجود ندارد."
                 if e.blocked else
@@ -208,6 +214,7 @@ async def ask_user_question(
             await ai_usage_repository.complete_ai_reservation(reservation_id)
         await feature_usage_repository.log_usage(user_id, "ai", detail=model_used)
         await _safe_delete(context, chat_id, processing_message.message_id)
+        processing_message = None
 
         # پیش‌نمایش تدریجی (Bot API 9.5+، فقط چت خصوصی) — کاملاً افزوده،
         # روی هر مانع (چت گروهی، فلگ config، هر خطای واقعی API) بی‌سروصدا
@@ -222,6 +229,16 @@ async def ask_user_question(
         await _send_reply_chunks(send_fn, full_text, bot=context.bot, chat_id=chat_id)
         return True
 
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ai",
+            processing_message=processing_message,
+            reservation_id=reservation_id,
+            provider_started=provider_started,
+            release_reservation=ai_usage_repository.release_ai_reservation,
+            complete_reservation=ai_usage_repository.complete_ai_reservation,
+        )
+        raise
     except Exception as e:
         if reservation_id:
             await ai_usage_repository.release_ai_reservation(reservation_id)
