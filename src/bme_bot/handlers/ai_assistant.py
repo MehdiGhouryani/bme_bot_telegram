@@ -266,6 +266,8 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await _require_ai_key_configured(context, admin_id, context_label="/ai", user_id=admin_id):
         return
 
+    processing_message = None
+    provider_started = False
     try:
         processing_message = await context.bot.send_message(
             chat_id=admin_id, text="⏳ در حال پردازش...",
@@ -273,6 +275,7 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_typing(context.bot, admin_id)
         system_prompt = _admin_system_prompt()
         try:
+            provider_started = True
             full_text, _model_used = await ai_service.ask(
                 user_question, system_prompt, usage_label="admin",
             )
@@ -296,6 +299,7 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         await _safe_delete(context, admin_id, processing_message.message_id)
+        processing_message = None
 
         async def send_fn(chunk, parse_mode):
             await original_message.reply_text(text=chunk, parse_mode=parse_mode)
@@ -305,6 +309,14 @@ async def ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bot=context.bot, chat_id=admin_id, reply_to_message_id=original_message.message_id,
         )
 
+    except asyncio.CancelledError:
+        await cleanup_cancelled_operation(
+            feature="ai_admin",
+            processing_message=processing_message,
+            reservation_id=None,
+            provider_started=provider_started,
+        )
+        raise
     except Exception as e:
         await _report_unexpected_error(
             context, e, command_name="ai", chat_id=admin_id, user_id=admin_id,
