@@ -990,8 +990,10 @@ async def receive_photo_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
     return await _preview_add_item(
         update, context, content_type="photo",
-        text_content=entities_to_markdown(
-            update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+        text_content=(
+            entities_to_markdown(
+                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.message.caption is not None else None
         ), file_id=getattr(photo, "file_id", None),
     )
 
@@ -1000,8 +1002,10 @@ async def receive_video_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     video = getattr(update.message, "video", None)
     return await _preview_add_item(
         update, context, content_type="video",
-        text_content=entities_to_markdown(
-            update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+        text_content=(
+            entities_to_markdown(
+                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.message.caption is not None else None
         ),
         file_id=getattr(video, "file_id", None) if video else None,
     )
