@@ -25,11 +25,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 
 from .. import config
 
 _ALERT_THROTTLE_SECONDS = 600  # هم‌راستا با error_reporting._should_send_alert
 _MAX_MESSAGE_LENGTH = 3500  # حاشیه‌ی امن زیر سقف ۴۰۹۶ کاراکتر تلگرام
+_ALERT_CACHE_MAX_ENTRIES = 512
 _EXCLUDED_LOGGER_NAMES = ("bme_bot.utils.error_reporting", __name__)
 
 _bot = None  # با set_bot() در app.main() بلافاصله بعد از ساخت Application ست می‌شود
@@ -44,14 +46,28 @@ def set_bot(bot) -> None:
 class TelegramAdminErrorHandler(logging.Handler):
     def __init__(self, level: int = logging.ERROR):
         super().__init__(level=level)
-        self._last_sent_at: dict[str, float] = {}
+        self._last_sent_at: OrderedDict[str, float] = OrderedDict()
 
     def _should_send(self, key: str) -> bool:
+        """Throttle repeated alerts with bounded memory for unique error keys."""
         now = time.monotonic()
+        expired = [
+            cached_key
+            for cached_key, sent_at in self._last_sent_at.items()
+            if now - sent_at >= _ALERT_THROTTLE_SECONDS
+        ]
+        for cached_key in expired:
+            self._last_sent_at.pop(cached_key, None)
+
         last = self._last_sent_at.get(key)
         if last is not None and (now - last) < _ALERT_THROTTLE_SECONDS:
+            self._last_sent_at.move_to_end(key)
             return False
+
         self._last_sent_at[key] = now
+        self._last_sent_at.move_to_end(key)
+        while len(self._last_sent_at) > _ALERT_CACHE_MAX_ENTRIES:
+            self._last_sent_at.popitem(last=False)
         return True
 
     def emit(self, record: logging.LogRecord) -> None:
