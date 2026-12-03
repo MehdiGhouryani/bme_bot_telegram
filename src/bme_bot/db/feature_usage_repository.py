@@ -5,9 +5,12 @@
 # AI/OCR پاسخ داد) ذخیره می‌شود — به دلایل حریم خصوصی، هرگز متن کامل
 # سوال/نتیجه‌ی OCR کاربر اینجا ذخیره نمی‌شود.
 
+import logging
 from datetime import datetime, timezone
 
 from . import app_connection
+
+logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -19,9 +22,12 @@ def _now_iso() -> str:
 
 
 async def log_usage(user_id: int, feature: str, detail: str = None):
-    """یک تعامل را ثبت می‌کند. عمداً هیچ استثنایی به بیرون raise نمی‌کند — این
-    فقط آمار است، نباید یک شکست اینجا جریان اصلی هندلر (مثلاً پاسخ AI به
-    کاربر) را بترکاند. فراخواننده باید این را «fire and forget» صدا بزند."""
+    """یک تعامل را به‌صورت best-effort ثبت می‌کند.
+
+    خطای ثبت آمار نباید جریان اصلی هندلر (مثلاً پاسخ AI به کاربر) را متوقف
+    کند؛ بااین‌حال شکست باید بدون ثبت شناسه/محتوای کاربر در لاگ قابل‌مشاهده
+    باشد تا خرابی پایگاه‌داده بی‌صدا از دید ادمین پنهان نماند.
+    """
     try:
         async with app_connection.get_connection() as conn:
             await conn.execute(
@@ -29,12 +35,14 @@ async def log_usage(user_id: int, feature: str, detail: str = None):
                 (user_id, feature, detail, _now_iso()),
             )
             await conn.commit()
-    except Exception:
-        # طبق کامنت بالا: خطای ثبت آمار نباید هیچ‌وقت کاربر واقعی را متاثر کند.
-        # لاگ اینجا لازم نیست چون RotatingFileHandler خودش هر Exception
-        # مدیریت‌نشده‌ی سطح‌بالاتر را می‌گیرد؛ این try/except صرفاً از انتشار
-        # جلوگیری می‌کند.
-        pass
+    except Exception as exc:
+        # این اطلاعات صرفاً telemetry است؛ شکست آن نباید کاربر را متاثر کند.
+        # فقط نام قابلیت و نوع خطا ثبت می‌شود، نه user_id یا detail خصوصی.
+        logger.warning(
+            "feature usage tracking failed feature=%s error_type=%s",
+            feature,
+            type(exc).__name__,
+        )
 
 
 async def get_feature_counts(days: int = None) -> dict:
