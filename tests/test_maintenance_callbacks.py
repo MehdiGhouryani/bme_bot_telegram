@@ -209,8 +209,9 @@ async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
     assert bot.sent_messages[0] == (111, "متن اول", None)
-    assert bot.sent_photos == [(111, "file_abc", "کپشن")]
+    assert bot.sent_photos == [(111, "file_abc", None)]
     assert bot.sent_videos == [(111, "file_xyz", None)]
+    assert bot.sent_messages[1] == (111, "کپشن", None)
 
 
 @pytest.mark.asyncio
@@ -242,7 +243,8 @@ async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_part
 
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
-    assert bot.sent_videos == [(111, "video-ok", "ویدیوی بعدی")]
+    assert bot.sent_videos == [(111, "video-ok", None)]
+    assert any(text == "ویدیوی بعدی" for _, text, _ in bot.sent_messages)
     assert any("1 مورد از 2 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
     assert any(_flatten(markup) == ["xray"] for _, _, markup in bot.sent_messages if markup)
 
