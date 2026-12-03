@@ -55,6 +55,7 @@ from ..db.equipment_operation_ledger import flush_pending_admin_audits, operatio
 from ..keyboards import menu_builder, reply_keyboards
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
+from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from . import maintenance_callbacks
 from ..utils.text_chunking import utf16_len
 
@@ -397,7 +398,9 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
         return ConversationHandler.END
 
-    new_text = update.message.text
+    new_text = entities_to_markdown(
+        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+    )
     if new_text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         await _clear_pending_preview_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
@@ -913,8 +916,11 @@ async def _preview_add_item(
 
 
 async def receive_text_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    text_content = entities_to_markdown(
+        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+    )
     return await _preview_add_item(
-        update, context, content_type="text", text_content=update.message.text, file_id=None,
+        update, context, content_type="text", text_content=text_content, file_id=None,
     )
 
 
@@ -932,7 +938,9 @@ async def receive_photo_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
     return await _preview_add_item(
         update, context, content_type="photo",
-        text_content=update.message.caption, file_id=getattr(photo, "file_id", None),
+        text_content=entities_to_markdown(
+            update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+        ), file_id=getattr(photo, "file_id", None),
     )
 
 
@@ -940,7 +948,9 @@ async def receive_video_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
     video = getattr(update.message, "video", None)
     return await _preview_add_item(
         update, context, content_type="video",
-        text_content=update.message.caption,
+        text_content=entities_to_markdown(
+            update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
+        ),
         file_id=getattr(video, "file_id", None) if video else None,
     )
 
@@ -1166,12 +1176,17 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-clear:{query_id}:{update.effective_user.id}").hex
         if query_id else uuid.uuid4().hex
     )
-    applied = await maintenance_repository.clear_item(
-        device, item_key,
-        operation_id=operation_id,
-        admin_id=update.effective_user.id,
-        expected_revision=expected_revision,
-    )
+    try:
+        applied = await maintenance_repository.clear_item(
+            device, item_key,
+            operation_id=operation_id,
+            admin_id=update.effective_user.id,
+            expected_revision=expected_revision,
+        )
+    except Exception as save_error:
+        logger.exception("maintenance clear failed device=%s item_key=%s", device, item_key)
+        await query.answer("پاک‌سازی انجام نشد؛ هیچ تغییری تأیید نشده است. دوباره تلاش کنید.", show_alert=True)
+        return MENU
     if not applied:
         applied = await operation_exists(operation_id)
     if not applied:
@@ -1183,7 +1198,11 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await query.edit_message_text(text=text, reply_markup=markup)
         return MENU
 
-    audit_result = await flush_pending_admin_audits()
+    try:
+        audit_result = await flush_pending_admin_audits()
+    except Exception as audit_error:
+        logger.warning("maintenance clear audit flush deferred type=%s", type(audit_error).__name__)
+        audit_result = {"pending": True}
 
     if audit_result["pending"]:
         answer = "✅ پاک‌سازی انجام شد؛ ثبت گزارش ادمین در صف بازیابی باقی ماند."
