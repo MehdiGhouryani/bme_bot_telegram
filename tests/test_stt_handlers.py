@@ -456,3 +456,22 @@ async def test_cancelled_transcription_commits_reserved_usage_and_deletes_proces
     stt_usage_repository.release_stt_reservation.assert_not_awaited()
     processing_message.delete.assert_awaited_once()
 
+@pytest.mark.asyncio
+async def test_cancelled_before_transcription_releases_reserved_usage(monkeypatch):
+    update, message = _make_update_with_voice()
+    context = _make_context(user_data={"awaiting_stt_voice": True})
+    processing_message = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+    message.reply_text = AsyncMock(return_value=processing_message)
+    typing_mock = AsyncMock(side_effect=asyncio.CancelledError)
+    monkeypatch.setattr(stt, "send_typing", typing_mock)
+    transcribe_mock = AsyncMock()
+    monkeypatch.setattr(stt_service, "transcribe", transcribe_mock)
+
+    with pytest.raises(asyncio.CancelledError):
+        await stt.handle_voice_message(update, context)
+
+    stt_usage_repository.release_stt_reservation.assert_awaited_once_with("reservation-1")
+    stt_usage_repository.complete_stt_reservation.assert_not_awaited()
+    processing_message.delete.assert_awaited_once()
+    transcribe_mock.assert_not_called()
+
