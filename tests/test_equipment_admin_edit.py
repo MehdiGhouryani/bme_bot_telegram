@@ -132,7 +132,7 @@ class FakeBot:
             raise RuntimeError("simulated: message too old to edit")
         self.edited_texts.append((chat_id, message_id, text, reply_markup))
 
-    async def edit_message_caption(self, chat_id, message_id, caption, reply_markup=None):
+    async def edit_message_caption(self, chat_id, message_id, caption, reply_markup=None, parse_mode=None):
         if self.fail_edit:
             raise RuntimeError("simulated: message too old to edit")
         self.edited_captions.append((chat_id, message_id, caption, reply_markup))
