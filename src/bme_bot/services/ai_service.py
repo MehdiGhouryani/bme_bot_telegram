@@ -56,6 +56,7 @@ def _is_output_truncated(finish_reason) -> bool:
         "max_output_tokens_reached", "max_tokens_exceeded", "max_output_tokens_exceeded",
     }
 
+
 def _provider_for_model(model: str) -> str:
     return model.partition("/")[0].strip().lower()
 
