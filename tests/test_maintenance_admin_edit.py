@@ -85,8 +85,8 @@ def _callback_update(query, user_id=42):
     return SimpleNamespace(callback_query=query, effective_user=SimpleNamespace(id=user_id))
 
 
-def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None):
-    message = SimpleNamespace(text=text, photo=photo, video=video, caption=caption, reply_text=AsyncMock())
+def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None, entities=None, caption_entities=None):
+    message = SimpleNamespace(text=text, photo=photo, video=video, caption=caption, entities=entities or [], caption_entities=caption_entities or [], reply_text=AsyncMock())
     return SimpleNamespace(
         message=message, effective_user=SimpleNamespace(id=user_id), effective_chat=SimpleNamespace(id=chat_id),
     )
@@ -312,6 +312,26 @@ async def test_edit_item_requires_preview_confirmation_and_logs(temp_equipment_d
     _log_action_mock.assert_awaited_once()
     assert _log_action_mock.await_args.args == (42, "edit_maintenance_item")
     assert "maint_admin_pending" not in context.user_data
+
+
+@pytest.mark.asyncio
+async def test_maintenance_edit_preserves_telegram_bold_entities(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن قبلی", None)
+    context = _context(user_data={
+        "maint_admin_pending": {
+            "kind": "edit", "device": "xray", "item_key": "common_failures",
+            "item_id": 1, "expected_revision": 1, "chat_id": 111, "message_id": 555,
+        },
+    })
+    update = _message_update(
+        text="متن برجسته",
+        entities=[SimpleNamespace(type="bold", offset=4, length=7)],
+    )
+
+    result = await mae.receive_edit_item_text(update, context)
+
+    assert result == mae.AWAITING_EDIT_CONFIRM
+    assert context.user_data["maint_admin_pending"]["pending_text"] == "متن **برجسته**"
 
 
 @pytest.mark.asyncio
