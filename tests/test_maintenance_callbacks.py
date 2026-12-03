@@ -170,8 +170,31 @@ async def test_view_open_lists_only_populated_sub_items_in_catalog_order(temp_eq
     await mc.route(_callback_update(query), _context(), query.data)
 
     callback_datas = _flatten(query.edited_reply_markup)
-    assert callback_datas[:2] == ["maint_view_item:xray:common_failures", "maint_view_item:xray:calibration"]
+    assert callback_datas[:2] == ["maint_view_v:xray:common_failures", "maint_view_v:xray:calibration"]
     assert callback_datas[-1] == "xray"  # دکمه‌ی بازگشت، عیناً callback دستگاه
+
+
+@pytest.mark.asyncio
+async def test_custom_section_view_callback_stays_within_telegram_limit_for_long_device(temp_equipment_db):
+    device = "surgical_instruments"
+    section_key = await mr.create_section(
+        device, "تعمیرات تخصصی",
+        operation_id="public-long-device-custom-section", admin_id=42,
+    )
+    await mr.set_enabled(device, True)
+    await mr.add_item(device, section_key, "text", "محتوای قابل مشاهده", None)
+    query = FakeQuery(f"maint_view_open:{device}")
+
+    await mc.route(_callback_update(query), _context(), query.data)
+
+    callbacks = _flatten(query.edited_reply_markup)
+    expected = f"maint_view_v:{device}:{section_key}"
+    assert expected in callbacks
+    assert all(1 <= len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+    detail_query = FakeQuery(expected)
+    await mc.route(_callback_update(detail_query), _context(), expected)
+    assert not detail_query.answers[-1][1]
 
 
 # --- route: maint_view_item ---
