@@ -431,9 +431,8 @@ def main():
 
     app = _build_application()
 
-    # TelegramAdminErrorHandler به یک Bot instance نیاز دارد (نه context)،
-    # پس بلافاصله بعد از ساخته‌شدن Application ست می‌شود.
-    telegram_error_handler.set_bot(app.bot)
+    # The logging handler schedules alerts through PTB so they are drained on stop.
+    telegram_error_handler.set_application(app)
 
     app.add_handler(
         TypeHandler(Update, global_gate.enforce_ban_and_track_activity), group=-1,
