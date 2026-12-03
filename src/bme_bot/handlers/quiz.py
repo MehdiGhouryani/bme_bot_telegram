@@ -343,6 +343,11 @@ async def _generate_and_send_quiz(
             if e.blocked else _EMPTY_RESPONSE_MESSAGE
         )
         return
+    except ai_service.AIResponseIncomplete:
+        if reservation_id:
+            await quiz_usage_repository.complete_quiz_reservation(reservation_id)
+        await processing_message.edit_text("پاسخ مدل به سقف خروجی رسید و ساخت آزمون کامل نشد. تعداد سؤال‌ها یا متن ورودی را کاهش دهید و دوباره تلاش کنید.")
+        return
     except ai_service.AIServiceUnavailable as e:
         if reservation_id:
             await quiz_usage_repository.release_quiz_reservation(reservation_id)
