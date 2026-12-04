@@ -26,7 +26,7 @@ import logging
 import time
 from collections import OrderedDict
 
-from .. import config
+from . import admin as admin_utils
 
 _ALERT_THROTTLE_SECONDS = 600  # هم‌راستا با error_reporting._should_send_alert
 _MAX_MESSAGE_LENGTH = 3500  # حاشیه‌ی امن زیر سقف ۴۰۹۶ کاراکتر تلگرام
@@ -73,7 +73,8 @@ class TelegramAdminErrorHandler(logging.Handler):
         if record.name in _EXCLUDED_LOGGER_NAMES:
             return
         application = _application
-        if application is None or not config.MAIN_ADMIN_CHAT_ID or not application.running:
+        main_admin_ids = admin_utils.get_main_admin_ids()
+        if application is None or not main_admin_ids or not application.running:
             return
 
         key = f"{record.name}|{record.getMessage()[:80]}"
@@ -94,7 +95,7 @@ class TelegramAdminErrorHandler(logging.Handler):
 
         # Unlike a detached asyncio.create_task, PTB tracks this task while the
         # application is running and awaits it during Application.stop().
-        coroutine = self._send(application.bot, text)
+        coroutine = self._send(application.bot, text, main_admin_ids)
         try:
             application.create_task(
                 coroutine,
@@ -103,8 +104,9 @@ class TelegramAdminErrorHandler(logging.Handler):
         except Exception:
             coroutine.close()  # Logging must never fail because alert scheduling failed.
 
-    async def _send(self, bot, text: str) -> None:
-        try:
-            await bot.send_message(chat_id=config.MAIN_ADMIN_CHAT_ID, text=text)
-        except Exception:
-            pass  # عمداً logger.* صدا زده نمی‌شود - همان ریسک حلقه بالا
+    async def _send(self, bot, text: str, admin_ids: list[str]) -> None:
+        for admin_id in admin_ids:
+            try:
+                await bot.send_message(chat_id=admin_id, text=text)
+            except Exception:
+                pass  # عمداً logger.* صدا زده نمی‌شود - همان ریسک حلقه بالا
