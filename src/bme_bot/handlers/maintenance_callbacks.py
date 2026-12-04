@@ -281,17 +281,35 @@ async def _send_item(
     return DeliveryResult(DeliveryStatus.SENT, value=media_result.value)
 
 
-async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str, item_key: str) -> None:
+async def _show_items(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    device: str,
+    item_key: str,
+    *,
+    callback_answered: bool = False,
+) -> None:
     query = update.callback_query
     if not await maintenance_repository.is_enabled(device):
-        await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
+        if callback_answered:
+            await context.bot.send_message(
+                chat_id=query.message.chat_id, text="این بخش تعمیرات غیرفعال است.",
+            )
+        else:
+            await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
         return
     items = await maintenance_repository.get_items(device, item_key)
     if not items:
-        await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
+        if callback_answered:
+            await context.bot.send_message(
+                chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
+            )
+        else:
+            await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
         return
 
-    await query.answer()
+    if not callback_answered:
+        await query.answer()
     chat_id = query.message.chat_id
     min_interval_seconds = chat_send_interval_seconds(
         getattr(getattr(update, "effective_chat", None), "type", "private")
@@ -382,11 +400,19 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
 
+        start_operation = asyncio.Event()
+
+        async def run_maintenance_items():
+            await start_operation.wait()
+            await _show_items(
+                update, context, device, item_key, callback_answered=True,
+            )
+
         accepted = manager.submit(
             context.application,
             user_id=user.id,
             feature="equipment",
-            operation=_show_items(update, context, device, item_key),
+            operation=run_maintenance_items(),
             update=update,
         )
         if not accepted:
@@ -394,6 +420,10 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
                 "در حال حاضر عملیات دیگری برای شما در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.",
                 show_alert=True,
             )
+        else:
+            # Release the Telegram callback spinner before querying or sending items.
+            await query.answer()
+            start_operation.set()
         return
 
     if data.startswith("maint_view_open:"):
