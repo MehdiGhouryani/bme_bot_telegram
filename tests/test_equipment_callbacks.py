@@ -874,12 +874,12 @@ async def test_definition_without_photo_supports_rich_markdown(temp_equipment_db
 
 @pytest.mark.asyncio
 async def test_long_equipment_text_chunks_respect_chat_send_interval(monkeypatch):
-    sleeps = []
+    send_slots = []
 
-    async def fake_sleep(seconds):
-        sleeps.append(seconds)
+    async def fake_wait(chat_id, interval_seconds):
+        send_slots.append((chat_id, interval_seconds))
 
-    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(equipment_callbacks, "wait_for_equipment_chat_send", fake_wait)
 
     class _RecordingBot:
         def __init__(self):
@@ -903,15 +903,11 @@ async def test_long_equipment_text_chunks_respect_chat_send_interval(monkeypatch
 
     assert result.status is equipment_callbacks.DeliveryStatus.SENT
     assert len(bot.messages) == 3
-    assert sleeps == [3.1, 3.1]
+    assert send_slots == [(111, 3.1)] * 3
 
 
 @pytest.mark.asyncio
-async def test_cancelled_equipment_chunk_send_removes_only_confirmed_chunks(monkeypatch):
-    async def no_wait(_seconds):
-        return None
-
-    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", no_wait)
+async def test_cancelled_equipment_chunk_send_removes_only_confirmed_chunks():
     second_send_started = asyncio.Event()
     never_release = asyncio.Event()
 
@@ -959,10 +955,10 @@ async def test_cancelled_equipment_chunk_send_removes_only_confirmed_chunks(monk
 async def test_long_definition_text_failure_does_not_trigger_second_fallback(
     temp_equipment_db, monkeypatch,
 ):
-    async def no_wait(_seconds):
+    async def no_wait(_chat_id, _interval_seconds):
         return None
 
-    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(equipment_callbacks, "wait_for_equipment_chat_send", no_wait)
     long_definition = "معرفی دستگاه " * 120
     conn = sqlite3.connect(temp_equipment_db)
     conn.execute(
