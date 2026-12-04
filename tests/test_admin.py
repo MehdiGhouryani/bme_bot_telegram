@@ -1051,8 +1051,9 @@ async def test_open_admin_panel_passes_is_main_flag_through(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_admin_menu_admins_shows_list_for_main_admin(monkeypatch):
+async def test_admin_menu_admins_shows_list_without_main_admin_marker(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
     monkeypatch.setattr(admins_repository, "list_admins", AsyncMock(
         return_value=[{"user_id": 555, "added_by": 999, "added_at": "2026-08-31 00:00:00"}],
     ))
@@ -1065,8 +1066,10 @@ async def test_admin_menu_admins_shows_list_for_main_admin(monkeypatch):
     assert len(edits) == 1
     text = edits[0][1]
     assert "🛡 ادمین‌های ربات" in text
-    assert "999 (اصلی)" in text
-    assert "555" in text
+    assert "• 999" in text
+    assert "• 111" in text
+    assert "• 555" in text
+    assert "اصلی" not in text
 
 
 @pytest.mark.asyncio
