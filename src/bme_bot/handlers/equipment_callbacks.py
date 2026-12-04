@@ -27,6 +27,7 @@ from ..utils.operation_manager import get_operation_manager
 from ..utils.equipment_delivery import (
     chat_send_interval_seconds,
     defer_equipment_chat_sends,
+    equipment_chat_delivery_session,
     wait_for_equipment_chat_send,
 )
 from . import maintenance_callbacks
@@ -691,7 +692,8 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
         return True
     if menu_builder.decode_device_action(data) is not None:
         if manager is None:
-            await handle_device_action(update, context, data)
+            async with equipment_chat_delivery_session(update.effective_chat.id):
+                await handle_device_action(update, context, data)
             return True
 
         if user is None:
@@ -702,9 +704,10 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
 
         async def run_device_action():
             await start_operation.wait()
-            await handle_device_action(
-                update, context, data, callback_answered=True,
-            )
+            async with equipment_chat_delivery_session(update.effective_chat.id):
+                await handle_device_action(
+                    update, context, data, callback_answered=True,
+                )
 
         accepted = manager.submit(
             context.application,
