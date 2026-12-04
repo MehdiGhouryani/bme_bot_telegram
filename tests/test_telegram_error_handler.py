@@ -52,6 +52,7 @@ class _FakeApplication:
 @pytest.fixture(autouse=True)
 def _reset_handler_state(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(telegram_error_handler.admin_utils, "_dynamic_main_admin_ids", set())
     fake_bot = AsyncMock()
     fake_application = _FakeApplication(fake_bot)
     fake_bot.application = fake_application
@@ -105,6 +106,23 @@ async def test_error_from_normal_module_is_forwarded(_reset_handler_state):
     assert kwargs["chat_id"] == "999"
     assert "یه خطای واقعی" in kwargs["text"]
     assert "bme_bot.services.some_service" in kwargs["text"]
+
+
+@pytest.mark.asyncio
+async def test_error_alert_is_sent_to_all_main_admins_only(_reset_handler_state, monkeypatch):
+    fake_bot = _reset_handler_state
+    monkeypatch.setattr(
+        telegram_error_handler.admin_utils, "_dynamic_main_admin_ids", {"222", "333"},
+    )
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+
+    handler.emit(_make_record(msg="critical issue"))
+    await _drain_pending_tasks()
+
+    recipients = [call.kwargs["chat_id"] for call in fake_bot.send_message.call_args_list]
+    assert recipients == ["999", "222", "333"]
+    assert fake_bot.send_message.await_count == 3
 
 
 @pytest.mark.asyncio
