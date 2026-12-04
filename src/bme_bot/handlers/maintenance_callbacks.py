@@ -91,34 +91,37 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     await query.answer()
     menu_text = f"🛠 تعمیرات و نگهداری — {device}\n\nیه زیربخش رو انتخاب کنید:"
     markup = InlineKeyboardMarkup(rows)
-    edit_result = await call_telegram_once(
-        lambda: query.edit_message_text(text=menu_text, reply_markup=markup),
-        label=f"maintenance_menu_edit:{device}",
-    )
-    if edit_result.status is DeliveryStatus.REJECTED:
-        # Only a definite edit rejection permits replacing the old message.
-        # A network timeout may mean the edit already happened, so sending a
-        # second menu would create a duplicate screen.
-        await wait_for_equipment_chat_send(
-            query.message.chat_id,
-            chat_send_interval_seconds(getattr(getattr(update, "effective_chat", None), "type", "private")),
+    # A rejected edit may fall back to a new chat message. Keep both the
+    # edit and fallback inside the same per-chat session as longer deliveries.
+    async with equipment_chat_delivery_session(query.message.chat_id):
+        edit_result = await call_telegram_once(
+            lambda: query.edit_message_text(text=menu_text, reply_markup=markup),
+            label=f"maintenance_menu_edit:{device}",
         )
-        send_result = await call_telegram_once(
-            lambda: context.bot.send_message(
-                chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
-            ),
-            label=f"maintenance_menu_fallback:{device}",
-        )
-        if send_result.status is not DeliveryStatus.SENT:
-            logger.warning(
-                "maintenance menu fallback failed device=%s status=%s",
-                device, send_result.status.value,
+        if edit_result.status is DeliveryStatus.REJECTED:
+            # Only a definite edit rejection permits replacing the old message.
+            # A network timeout may mean the edit already happened, so sending a
+            # second menu would create a duplicate screen.
+            await wait_for_equipment_chat_send(
+                query.message.chat_id,
+                chat_send_interval_seconds(getattr(getattr(update, "effective_chat", None), "type", "private")),
             )
-    elif edit_result.status is not DeliveryStatus.SENT:
-        logger.warning(
-            "maintenance menu edit outcome not confirmed device=%s status=%s",
-            device, edit_result.status.value,
-        )
+            send_result = await call_telegram_once(
+                lambda: context.bot.send_message(
+                    chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
+                ),
+                label=f"maintenance_menu_fallback:{device}",
+            )
+            if send_result.status is not DeliveryStatus.SENT:
+                logger.warning(
+                    "maintenance menu fallback failed device=%s status=%s",
+                    device, send_result.status.value,
+                )
+        elif edit_result.status is not DeliveryStatus.SENT:
+            logger.warning(
+                "maintenance menu edit outcome not confirmed device=%s status=%s",
+                device, edit_result.status.value,
+            )
 
 
 async def _cleanup_known_messages(
