@@ -149,14 +149,14 @@ async def setup_users_database():
                            target TEXT,
                            timestamp TEXT NOT NULL)''')
 
-        # admins — ادمین‌های اضافه‌شده از داخل خودِ بات توسط ادمین اصلی
-        # (config.MAIN_ADMIN_CHAT_ID)، مکمل فهرست استاتیک config.ADMIN_CHAT_ID
-        # (که فقط با ویرایش .env + ریستارت عوض می‌شه). جزئیات کامل طراحی و
-        # چرایی cache حافظه‌ای مجزا در utils/admin.py مستند شده.
+        # Dynamic admins include a persisted role so more than one main admin
+        # can manage this panel. Existing rows are migrated as regular admins.
         await conn.execute('''CREATE TABLE IF NOT EXISTS admins
                           (user_id INTEGER PRIMARY KEY,
                            added_by INTEGER NOT NULL,
-                           added_at TEXT NOT NULL)''')
+                           added_at TEXT NOT NULL,
+                           role TEXT NOT NULL DEFAULT 'regular'
+                               CHECK (role IN ('regular', 'main')))''')
 
         # bot_settings — منبع واحد و عمومی (key→value) برای تنظیمات ساده‌ی
         # قابل‌تغییر از پنل ادمین بدون نیاز به دیپلوی مجدد (اولین مصرف‌کننده:
@@ -201,6 +201,8 @@ async def setup_users_database():
             "ALTER TABLE users ADD COLUMN joined_at TEXT",
             "ALTER TABLE users ADD COLUMN last_seen_at TEXT",
             "ALTER TABLE admin_actions ADD COLUMN operation_id TEXT",
+            "ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'regular' "
+            "CHECK (role IN ('regular', 'main'))",
         ):
             await _apply_column_migration(conn, alter_statement)
 
