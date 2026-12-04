@@ -530,3 +530,45 @@ async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
     await asyncio.sleep(0)
     assert len(bot.sent_messages) == 2  # item + final summary
     assert manager.active_count == 0
+
+
+@pytest.mark.asyncio
+async def test_view_open_serializes_menu_edit_with_other_chat_delivery(
+    temp_equipment_db, monkeypatch,
+):
+    from bme_bot.utils.equipment_delivery import ChatMessageRateLimiter
+
+    limiter = ChatMessageRateLimiter()
+    monkeypatch.setattr(mc, "equipment_chat_delivery_session", limiter.session)
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "text", "متن", None)
+
+    edit_started = asyncio.Event()
+    release_edit = asyncio.Event()
+    competing_session_started = asyncio.Event()
+
+    class _BlockingEditQuery(FakeQuery):
+        async def edit_message_text(self, text, reply_markup=None):
+            edit_started.set()
+            await release_edit.wait()
+            await super().edit_message_text(text, reply_markup=reply_markup)
+
+    query = _BlockingEditQuery("maint_view_open:xray", chat_id=111)
+    update = _callback_update(query)
+    first = asyncio.create_task(mc.route(update, _context(), query.data))
+
+    await asyncio.wait_for(edit_started.wait(), timeout=1)
+    # Callback acknowledgement must not wait behind the content-session lock.
+    assert query.answers == [(None, False)]
+
+    async def competing_delivery():
+        async with limiter.session(111):
+            competing_session_started.set()
+
+    second = asyncio.create_task(competing_delivery())
+    await asyncio.sleep(0)
+    assert not competing_session_started.is_set()
+
+    release_edit.set()
+    await asyncio.wait_for(asyncio.gather(first, second), timeout=1)
+    assert competing_session_started.is_set()
