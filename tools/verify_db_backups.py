@@ -35,7 +35,7 @@ USERS_REQUIRED_SCHEMA: dict[str, set[str]] = {
     "feature_limits": {"feature_name", "daily_limit", "cooldown_seconds", "unit"},
     "feature_usage": {"id", "user_id", "feature", "detail", "timestamp"},
     "admin_actions": {"id", "admin_id", "action", "target", "timestamp", "operation_id"},
-    "admins": {"user_id", "added_by", "added_at"},
+    "admins": {"user_id", "added_by", "added_at", "role"},
     "bot_settings": {"key", "value"},
     "error_log": {
         "fingerprint", "exception_type", "location", "count",
