@@ -517,6 +517,14 @@ async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
     assert duplicate_query.answers and duplicate_query.answers[-1][1] is True
     assert manager.active_count == 1
 
+    # A maintenance navigation callback must not race the active delivery
+    # and reuse/delete the same Telegram message.
+    navigation_query = FakeQuery("maint_view_open:xray")
+    navigation_update = _callback_update(navigation_query, user_id=1, bot=bot)
+    await mc.route(navigation_update, context, navigation_query.data)
+    assert navigation_query.answers and navigation_query.answers[-1][1] is True
+    assert navigation_query.edited_text is None
+
     bot.release_send.set()
     await task
     await real_sleep(0)
