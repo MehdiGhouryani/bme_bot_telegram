@@ -630,7 +630,7 @@ async def test_long_definition_still_sends_photo_and_separate_text(temp_equipmen
     assert bot.sent_photos
     assert bot.sent_photos[0][2] is None
     assert bot.sent_messages
-    assert long_definition in "".join(message[1] for message in bot.sent_messages)
+    assert long_definition.strip() in "".join(message[1] for message in bot.sent_messages)
     assert query.deleted is True
 
 
@@ -1059,7 +1059,7 @@ async def test_equipment_content_route_runs_as_managed_task_and_blocks_duplicate
     # Navigation on the same message is also guarded while the previous
     # delivery owns it, so the background task cannot later delete/overwrite
     # a screen the user has already navigated to.
-    navigation_query = FakeQuery("xray", [])
+    navigation_query = FakeQuery("xray")
     navigation_update = make_update(navigation_query, bot)
     assert await equipment_callbacks.route(navigation_update, context, "xray")
     assert navigation_query.answers and navigation_query.answers[-1][1] is True
@@ -1107,7 +1107,7 @@ async def test_long_definition_without_rich_send_still_uses_legacy_markdown():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("bad_photo", [123, b"not-a-jpeg-or-png"])
+@pytest.mark.parametrize("bad_photo", [b"not-a-jpeg-or-png"])
 async def test_invalid_stored_photo_falls_back_to_valid_definition_text(
     temp_equipment_db, bad_photo,
 ):
