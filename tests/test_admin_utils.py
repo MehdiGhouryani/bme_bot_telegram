@@ -254,7 +254,12 @@ async def test_remove_dynamic_admin_returns_false_when_not_an_admin(temp_users_d
     assert removed is False
 
 @pytest.mark.asyncio
-async def test_update_dynamic_admin_role_persists_and_updates_authorization_cache(temp_users_db):
+async def test_update_dynamic_admin_role_persists_and_updates_authorization_cache(
+    temp_users_db, monkeypatch,
+):
+    # A configured Environment main admin remains available while this dynamic
+    # main admin is changed back to regular.
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "111")
     await admin_utils.add_dynamic_admin(777, added_by=111)
     assert admin_utils.is_main_admin(777) is False
 
