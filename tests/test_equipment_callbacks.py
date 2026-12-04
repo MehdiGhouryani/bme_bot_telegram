@@ -959,7 +959,7 @@ async def test_long_definition_text_failure_does_not_trigger_second_fallback(
     conn = sqlite3.connect(temp_equipment_db)
     conn.execute(
         "UPDATE information SET definition = ?, photo = ? WHERE name = 'xray'",
-        (long_definition, b"\\xff\\xd8\\xfftest-photo"),
+        (long_definition, b"\xff\xd8\xfftest-photo"),
     )
     conn.commit()
     conn.close()
