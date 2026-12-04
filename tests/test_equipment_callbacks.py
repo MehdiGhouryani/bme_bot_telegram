@@ -1069,3 +1069,36 @@ async def test_equipment_content_route_runs_as_managed_task_and_blocks_duplicate
     await asyncio.sleep(0)
     assert len(bot.sent_messages) == 1
     assert manager.active_count == 0
+
+
+
+@pytest.mark.asyncio
+async def test_long_definition_without_rich_send_still_uses_legacy_markdown():
+    class _CapturingBot:
+        def __init__(self):
+            self.messages = []
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.messages.append((text, parse_mode))
+            return SimpleNamespace(message_id=100 + len(self.messages))
+
+    bot = _CapturingBot()
+    source = "## معرفی دستگاه\n\n**ویژگی‌ها**\n\n" + ("توضیح دستگاه " * 120)
+    result = await equipment_callbacks._send_new_text_message(
+        SimpleNamespace(bot=bot),
+        111,
+        source,
+        None,
+        "xray",
+        "definition",
+        use_rich=False,
+        min_interval_seconds=0,
+    )
+
+    assert result.status is equipment_callbacks.DeliveryStatus.SENT
+    assert bot.messages
+    sent_text = "".join(text for text, _parse_mode in bot.messages)
+    assert "##" not in sent_text
+    assert "**" not in sent_text
+    assert "*معرفی دستگاه*" in sent_text
+    assert "*ویژگی‌ها*" in sent_text
