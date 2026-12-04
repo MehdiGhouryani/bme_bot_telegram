@@ -1055,6 +1055,15 @@ async def test_equipment_content_route_runs_as_managed_task_and_blocks_duplicate
     assert duplicate_query.answers and duplicate_query.answers[-1][1] is True
     assert manager.active_count == 1
 
+    # Navigation on the same message is also guarded while the previous
+    # delivery owns it, so the background task cannot later delete/overwrite
+    # a screen the user has already navigated to.
+    navigation_query = FakeQuery("xray", [])
+    navigation_update = make_update(navigation_query, bot)
+    assert await equipment_callbacks.route(navigation_update, context, "xray")
+    assert navigation_query.answers and navigation_query.answers[-1][1] is True
+    assert navigation_query.edited_reply_markup is None
+
     bot.release_send.set()
     await task
     await asyncio.sleep(0)
