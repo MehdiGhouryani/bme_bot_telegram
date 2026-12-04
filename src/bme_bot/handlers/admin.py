@@ -1108,6 +1108,7 @@ async def receive_new_admin_id(update: Update, context: ContextTypes.DEFAULT_TYP
     admin_user = update.effective_user
 
     if is_admin(new_admin_id):
+        context.user_data.pop("admin_add_role", None)
         await update.message.reply_text("این کاربر همین الان هم ادمینه — کاری انجام نشد.")
         return ConversationHandler.END
 
