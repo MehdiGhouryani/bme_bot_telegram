@@ -121,9 +121,8 @@ def _main_menu_markup(is_main: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("👥 مدیریت کاربران", callback_data="admin_menu:users")],
         [InlineKeyboardButton("📊 آمار", callback_data="admin_menu:stats")],
-        [InlineKeyboardButton("🩺 سلامت سیستم", callback_data="admin_menu:health")],
+        [InlineKeyboardButton("🛠 مدیریت سرویس‌ها", callback_data="admin_menu:services")],
         [InlineKeyboardButton("📢 ارسال همگانی", callback_data="admin_menu:broadcast")],
-        [InlineKeyboardButton("🎚 محدودیت‌ها", callback_data="admin_menu:limits")],
         [InlineKeyboardButton("⚙️ تنظیمات بات", callback_data="admin_menu:settings")],
     ]
     # تنها دکمه‌ای که فقط برای ادمین اصلی (MAIN_ADMIN_CHAT_ID) رندر می‌شه —
@@ -158,7 +157,22 @@ def _limits_submenu_markup(limits: list) -> InlineKeyboardMarkup:
         )]
         for item in limits
     ]
-    rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")])
+    rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:services")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _service_management_markup(is_main: bool = False) -> InlineKeyboardMarkup:
+    """Central entry point for service operations; API management is main-admin-only."""
+    rows = []
+    if is_main:
+        rows.append([
+            InlineKeyboardButton("🔌 مدیریت API و مدل‌ها", callback_data="admin_menu:api"),
+        ])
+    rows.extend([
+        [InlineKeyboardButton("🩺 سلامت سیستم", callback_data="admin_menu:health")],
+        [InlineKeyboardButton("🎚 محدودیت‌ها", callback_data="admin_menu:limits")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")],
+    ])
     return InlineKeyboardMarkup(rows)
 
 
@@ -339,7 +353,7 @@ def _health_markup() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("📈 جزئیات کامل (۳۰ روز + شکست‌ها)", callback_data="admin_menu:health_details")],
         [InlineKeyboardButton("🩺 تست سرویس‌ها الان", callback_data="admin_menu:health_test")],
         [InlineKeyboardButton("🪲 خطاهای اخیر (فشرده)", callback_data="admin_menu:recent_errors")],
-        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:services")],
     ])
 
 
@@ -476,7 +490,22 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
     await query.answer()
     data = query.data
 
-    if data == "admin_menu:stats":
+    if data == "admin_menu:services":
+        await query.edit_message_text(
+            "مدیریت سرویس‌ها:",
+            reply_markup=_service_management_markup(is_main_admin(user.id)),
+        )
+    elif data == "admin_menu:api":
+        # The API-management backend is introduced in a later, separate phase.
+        # Do not expose a non-functional management flow before that is ready.
+        if not is_main_admin(user.id):
+            await query.message.reply_text(_NOT_ADMIN_MESSAGE)
+            return
+        await query.edit_message_text(
+            "🔌 مدیریت API و مدل‌ها\n\nاین بخش در مرحله‌ی بعدی توسعه راه‌اندازی می‌شود.",
+            reply_markup=_service_management_markup(is_main=True),
+        )
+    elif data == "admin_menu:stats":
         await query.edit_message_text(await _format_stats_message(), reply_markup=_stats_markup())
     elif data == "admin_menu:actions_log":
         text, entities = await _format_actions_log_message()
