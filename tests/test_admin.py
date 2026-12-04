@@ -227,6 +227,7 @@ async def test_handle_admin_menu_callback_health_shows_all_five_features_compact
     markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
     labels = [btn.text for row in markup.inline_keyboard for btn in row]
     assert "📈 جزئیات کامل (۳۰ روز + شکست‌ها)" in labels
+    assert markup.inline_keyboard[-1][0].callback_data == "admin_menu:services"
 
 
 @pytest.mark.asyncio
@@ -846,6 +847,8 @@ async def test_admin_menu_limits_shows_current_values(monkeypatch):
     shown_text = edits[0][1]
     assert "5 بار در روز" in shown_text
     assert "5 دقیقه در روز" in shown_text  # ۳۰۰ ثانیه = ۵ دقیقه
+    markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+    assert markup.inline_keyboard[-1][0].callback_data == "admin_menu:services"
 
 
 @pytest.mark.asyncio
@@ -1022,8 +1025,67 @@ def test_main_menu_markup_shows_admin_management_button_only_for_main_admin():
 
     assert "🛡 مدیریت ادمین‌ها" in main_labels
     assert "🛡 مدیریت ادمین‌ها" not in regular_labels
-    # بقیه‌ی دکمه‌ها باید برای هر دو یکسان باشن — فقط همین یکی اختصاصیه.
+    assert "🛠 مدیریت سرویس‌ها" in main_labels
+    assert "🛠 مدیریت سرویس‌ها" in regular_labels
+    assert "🩺 سلامت سیستم" not in main_labels
+    assert "🎚 محدودیت‌ها" not in main_labels
     assert set(regular_labels) == set(main_labels) - {"🛡 مدیریت ادمین‌ها"}
+
+
+def test_service_management_menu_exposes_api_management_only_to_main_admin():
+    main_labels = [
+        btn.text for row in admin._service_management_markup(is_main=True).inline_keyboard for btn in row
+    ]
+    regular_labels = [
+        btn.text for row in admin._service_management_markup(is_main=False).inline_keyboard for btn in row
+    ]
+
+    assert "🔌 مدیریت API و مدل‌ها" in main_labels
+    assert "🔌 مدیریت API و مدل‌ها" not in regular_labels
+    for label in ("🩺 سلامت سیستم", "🎚 محدودیت‌ها", "🔙 بازگشت"):
+        assert label in main_labels
+        assert label in regular_labels
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_services_opens_role_aware_submenu(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
+
+    for user_id, api_visible in ((999, True), (111, False)):
+        update, _, edits = _admin_update(callback_data="admin_menu:services", user_id=user_id)
+        await admin.handle_admin_menu_callback(update, _context())
+
+        assert len(edits) == 1
+        assert edits[0][1] == "مدیریت سرویس‌ها:"
+        markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+        labels = [btn.text for row in markup.inline_keyboard for btn in row]
+        assert ("🔌 مدیریت API و مدل‌ها" in labels) is api_visible
+        assert "🩺 سلامت سیستم" in labels
+        assert "🎚 محدودیت‌ها" in labels
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_api_placeholder_denies_regular_admin(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
+
+    update, replies, edits = _admin_update(callback_data="admin_menu:api", user_id=111)
+    await admin.handle_admin_menu_callback(update, _context())
+
+    assert not edits
+    assert replies == [admin._NOT_ADMIN_MESSAGE]
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_api_placeholder_is_explicit_for_main_admin(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+
+    update, _, edits = _admin_update(callback_data="admin_menu:api", user_id=999)
+    await admin.handle_admin_menu_callback(update, _context())
+
+    assert len(edits) == 1
+    assert "در مرحله‌ی بعدی توسعه راه‌اندازی می‌شود" in edits[0][1]
 
 
 @pytest.mark.asyncio
