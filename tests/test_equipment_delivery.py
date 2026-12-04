@@ -48,11 +48,11 @@ async def test_different_chats_do_not_share_wait_schedule():
     limiter = ChatMessageRateLimiter()
     loop = asyncio.get_running_loop()
 
-    await limiter.acquire(chat_id=111, interval_seconds=0.04)
+    await limiter.acquire(chat_id=111, interval_seconds=0.2)
     started_at = loop.time()
-    await limiter.acquire(chat_id=222, interval_seconds=0.04)
+    await limiter.acquire(chat_id=222, interval_seconds=0.2)
 
-    assert loop.time() - started_at < 0.025
+    assert loop.time() - started_at < 0.1
 
 
 @pytest.mark.asyncio
