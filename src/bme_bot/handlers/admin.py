@@ -191,15 +191,6 @@ async def _format_admins_message() -> str:
 
 def _admins_submenu_markup(dynamic_admins: list) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton("➕ افزودن ادمین", callback_data="admin_menu:admins_add")]]
-
-
-def _admin_add_role_markup() -> InlineKeyboardMarkup:
-    """Role choice appears only in the add flow, never in the admin list."""
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("👤 ادمین عادی", callback_data="admin_menu:admins_add:regular")],
-        [InlineKeyboardButton("🛡 ادمین اصلی", callback_data="admin_menu:admins_add:main")],
-        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:admins")],
-    ])
     # فقط ادمین‌های دینامیک (اضافه‌شده از پنل) قابل حذف از اینجان — ردیف‌های
     # ADMIN_CHAT_ID استاتیک همچنان فقط با ویرایش .env قابل تغییرن، دقیقاً
     # مثل قبل، تا این پنل تناقضی با اون منبع ایجاد نکنه.
@@ -209,6 +200,15 @@ def _admin_add_role_markup() -> InlineKeyboardMarkup:
         )])
     rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")])
     return InlineKeyboardMarkup(rows)
+
+
+def _admin_add_role_markup() -> InlineKeyboardMarkup:
+    """Role choice appears only in the add flow, never in the admin list."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("👤 ادمین عادی", callback_data="admin_menu:admins_add:regular")],
+        [InlineKeyboardButton("🛡 ادمین اصلی", callback_data="admin_menu:admins_add:main")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:admins")],
+    ])
 
 
 def _back_to_main_markup() -> InlineKeyboardMarkup:
