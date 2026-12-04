@@ -448,8 +448,17 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             )
         else:
             # Acknowledge before the section lookup and any content DB reads.
-            await query.answer()
-            start_operation.set()
+            # Even if Telegram's callback acknowledgement fails, never leave
+            # the accepted managed operation parked behind this gate forever.
+            try:
+                await query.answer()
+            except Exception as answer_error:
+                logger.warning(
+                    "maintenance callback acknowledgement failed error_type=%s",
+                    type(answer_error).__name__,
+                )
+            finally:
+                start_operation.set()
         return
 
     if data.startswith("maint_view_open:"):
