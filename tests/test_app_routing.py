@@ -28,6 +28,7 @@ def _keep_startup_tests_off_the_real_equipment_outbox(monkeypatch):
         app, "flush_pending_admin_audits",
         AsyncMock(return_value={"logged": 0, "pending": 0}),
     )
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
 
 
 def _all_rendered_button_texts():
@@ -83,11 +84,14 @@ async def test_post_init_schedules_daily_summary_job(monkeypatch):
     سادگی فراموش/جابه‌جا نشده، نه این‌که خودِ زمان‌بندی واقعی JobQueue را
     دوباره تست کند (آن رفتار مال خودِ PTB است)."""
     monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    registry_setup = AsyncMock()
+    monkeypatch.setattr(app, "setup_ai_registry_tables", registry_setup)
 
     run_daily_mock = Mock()
     fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
 
     await app._post_init(fake_application)
+    registry_setup.assert_awaited_once()
 
     calls = {c.args[0]: c for c in run_daily_mock.call_args_list}
     kwargs = calls[admin.send_daily_summary].kwargs

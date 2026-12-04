@@ -19,6 +19,7 @@ from telegram.ext import (
 
 from . import config, logging_setup
 from .db.app_connection import setup_users_database
+from .db.ai_registry_schema import setup_ai_registry_tables
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
@@ -344,6 +345,7 @@ async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> N
 
 async def _post_init(application: Application):
     await setup_users_database()
+    await setup_ai_registry_tables()
 
     # Equipment maintenance is an optional capability sharing the reference
     # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
