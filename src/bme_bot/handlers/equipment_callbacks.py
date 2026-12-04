@@ -330,7 +330,9 @@ async def _send_new_text_message(
                 )
             return rich_result
 
-    legacy_text = prepared.legacy if use_rich else prepared.source
+    # Even when Rich API is skipped (e.g. definition sent after a separate photo),
+    # the fallback must still convert Rich Markdown into Telegram legacy Markdown.
+    legacy_text = prepared.legacy
     parts = tuple(split_legacy(legacy_text))
     sent_message_ids: list[int] = []
 
