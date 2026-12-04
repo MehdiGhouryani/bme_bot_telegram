@@ -3,6 +3,7 @@
 # فاز M2. آبجکت‌های جعلی سبک‌وزن، هم‌الگو با
 # test_equipment_callbacks.py.
 
+import asyncio
 import sqlite3
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.db import maintenance_repository as mr  # noqa: E402
 from bme_bot.handlers import maintenance_callbacks as mc  # noqa: E402
+from bme_bot.utils.operation_manager import ManagedOperationManager, OPERATION_MANAGER_KEY  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -352,3 +354,171 @@ async def test_old_view_open_callback_is_rejected_after_disable(temp_equipment_d
 
     assert query.answers and query.answers[-1][1] is True
     assert query.edited_text is None
+
+
+
+@pytest.mark.asyncio
+async def test_long_maintenance_text_chunks_respect_chat_interval(monkeypatch):
+    sleeps = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(mc.asyncio, "sleep", fake_sleep)
+
+    class _RecordingBot(FakeBot):
+        async def send_message(self, chat_id, text, reply_markup=None):
+            self.sent_messages.append((chat_id, text, reply_markup))
+            return SimpleNamespace(message_id=300 + len(self.sent_messages))
+
+    bot = _RecordingBot()
+    result = await mc._send_text_item(
+        _context(bot),
+        111,
+        "متن " * 3000,
+        label="maintenance-rate-test",
+        min_interval_seconds=3.1,
+    )
+
+    assert result.status is mc.DeliveryStatus.SENT
+    assert len(bot.sent_messages) > 1
+    assert sleeps == [3.1] * (len(bot.sent_messages) - 1)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_maintenance_text_removes_only_confirmed_chunks(monkeypatch):
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    second_send_started = asyncio.Event()
+    never_release = asyncio.Event()
+
+    class _BlockingChunkBot(FakeBot):
+        def __init__(self):
+            super().__init__()
+            self.send_count = 0
+            self.deleted_message_ids = []
+
+        async def send_message(self, chat_id, text, reply_markup=None):
+            self.send_count += 1
+            if self.send_count == 1:
+                return SimpleNamespace(message_id=801)
+            second_send_started.set()
+            await never_release.wait()
+            return SimpleNamespace(message_id=802)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    bot = _BlockingChunkBot()
+    task = asyncio.create_task(
+        mc._send_text_item(
+            _context(bot), 111, "x" * 8193,
+            label="maintenance-cancel-test", min_interval_seconds=0,
+        )
+    )
+    await second_send_started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert bot.deleted_message_ids == [801]
+
+
+@pytest.mark.asyncio
+async def test_cancelled_maintenance_caption_removes_confirmed_media(monkeypatch):
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    caption_send_started = asyncio.Event()
+    never_release = asyncio.Event()
+
+    class _BlockingCaptionBot(FakeBot):
+        def __init__(self):
+            super().__init__()
+            self.deleted_message_ids = []
+
+        async def send_photo(self, chat_id, photo, caption=None):
+            self.sent_photos.append((chat_id, photo, caption))
+            return SimpleNamespace(message_id=901)
+
+        async def send_message(self, chat_id, text, reply_markup=None):
+            caption_send_started.set()
+            await never_release.wait()
+            self.sent_messages.append((chat_id, text, reply_markup))
+            return SimpleNamespace(message_id=902)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    bot = _BlockingCaptionBot()
+    task = asyncio.create_task(
+        mc._send_item(
+            _context(bot), 111, ("photo", "شرح عکس", "photo-file"),
+            index=1, min_interval_seconds=0,
+        )
+    )
+    await caption_send_started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert bot.deleted_message_ids == [901]
+
+
+@pytest.mark.asyncio
+async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
+    temp_equipment_db, monkeypatch,
+):
+    async def no_wait(_seconds):
+        return None
+
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "text", "محتوای طولانی تعمیرات", None)
+    manager = ManagedOperationManager(max_active=2)
+
+    class _ManagedApplication:
+        def __init__(self):
+            self.bot_data = {OPERATION_MANAGER_KEY: manager}
+
+        def create_task(self, coroutine, *, update=None, name=None):
+            return asyncio.create_task(coroutine, name=name)
+
+    class _BlockingBot(FakeBot):
+        def __init__(self):
+            super().__init__()
+            self.send_started = asyncio.Event()
+            self.release_send = asyncio.Event()
+
+        async def send_message(self, chat_id, text, reply_markup=None):
+            self.send_started.set()
+            await self.release_send.wait()
+            self.sent_messages.append((chat_id, text, reply_markup))
+
+    bot = _BlockingBot()
+    context = _context(bot)
+    context.application = _ManagedApplication()
+    query = FakeQuery("maint_view_v:xray:common_failures")
+    update = _callback_update(query, user_id=1, bot=bot)
+
+    await mc.route(update, context, query.data)
+    task = manager._tasks[1]
+    await bot.send_started.wait()
+    assert query.answers == [(None, False)]
+    assert manager.active_count == 1
+
+    duplicate_query = FakeQuery("maint_view_v:xray:common_failures")
+    duplicate_update = _callback_update(duplicate_query, user_id=1, bot=bot)
+    await mc.route(duplicate_update, context, duplicate_query.data)
+    assert duplicate_query.answers and duplicate_query.answers[-1][1] is True
+    assert manager.active_count == 1
+
+    bot.release_send.set()
+    await task
+    await real_sleep(0)
+    assert len(bot.sent_messages) == 2  # item + final summary
+    assert manager.active_count == 0
