@@ -477,7 +477,13 @@ async def _show_text_action(
         logger.debug("delete_message skipped device=%s: %s", device, e)
 
 
-async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str):
+async def handle_device_action(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    data: str,
+    *,
+    callback_answered: bool = False,
+):
     decoded = menu_builder.decode_device_action(data)
     query = update.callback_query
 
@@ -509,7 +515,8 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                     menu_builder.get_device_detail_markup(device, line, hide_definition_row=True),
                     device, action, update.effective_user.id,
                 )
-                await _safe_answer(query)
+                if not callback_answered:
+                    await _safe_answer(query)
                 await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
                 await context.bot.send_message(
                     chat_id=chat_id,
@@ -517,7 +524,13 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                     reply_markup=reply_markup,
                 )
             else:
-                await _safe_answer(query, "اطلاعاتی یافت نشد.", alert=True)
+                if callback_answered:
+                    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+                    await context.bot.send_message(
+                        chat_id=chat_id, text="اطلاعاتی یافت نشد.",
+                    )
+                else:
+                    await _safe_answer(query, "اطلاعاتی یافت نشد.", alert=True)
             return
 
         device_info, device_photo = result
@@ -528,7 +541,8 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup, device, action, update.effective_user.id,
         )
 
-        await _safe_answer(query)
+        if not callback_answered:
+            await _safe_answer(query)
 
         if device_photo is None:
             # C-05: ردیف معرفی متن دارد ولی عکس ندارد. قبلاً با photo=None
@@ -586,7 +600,8 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                 menu_builder.get_device_detail_markup(device, line),
                 device, action, update.effective_user.id,
             )
-            await _safe_answer(query)
+            if not callback_answered:
+                await _safe_answer(query)
             await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
             await context.bot.send_message(
                 chat_id=chat_id,
@@ -594,7 +609,13 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                 reply_markup=reply_markup,
             )
         else:
-            await _safe_answer(query, "اطلاعاتی برای این بخش یافت نشد.", alert=True)
+            if callback_answered:
+                await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+                await context.bot.send_message(
+                    chat_id=chat_id, text="اطلاعاتی برای این بخش یافت نشد.",
+                )
+            else:
+                await _safe_answer(query, "اطلاعاتی برای این بخش یافت نشد.", alert=True)
         return
 
     reply_markup = menu_builder.get_device_detail_markup(device, line)
@@ -602,7 +623,8 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup, device, action, update.effective_user.id,
     )
 
-    await _safe_answer(query)
+    if not callback_answered:
+        await _safe_answer(query)
     await _show_text_action(
         query, context, chat_id, device_info, reply_markup, device, action,
         use_rich=True, user_id=update.effective_user.id,
@@ -626,11 +648,19 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             await _safe_answer(update.callback_query, "درخواست نامعتبر است.", alert=True)
             return True
 
+        start_operation = asyncio.Event()
+
+        async def run_device_action():
+            await start_operation.wait()
+            await handle_device_action(
+                update, context, data, callback_answered=True,
+            )
+
         accepted = manager.submit(
             context.application,
             user_id=user.id,
             feature="equipment",
-            operation=handle_device_action(update, context, data),
+            operation=run_device_action(),
             update=update,
         )
         if not accepted:
@@ -639,6 +669,10 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
                 "در حال حاضر عملیات دیگری برای شما در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.",
                 alert=True,
             )
+        else:
+            # Acknowledge the callback before any DB read or Telegram content send.
+            await _safe_answer(update.callback_query)
+            start_operation.set()
         return True
     if menu_builder.is_menu(data):
         await handle_menu_click(update, context, data)
