@@ -191,6 +191,15 @@ async def _format_admins_message() -> str:
 
 def _admins_submenu_markup(dynamic_admins: list) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton("➕ افزودن ادمین", callback_data="admin_menu:admins_add")]]
+
+
+def _admin_add_role_markup() -> InlineKeyboardMarkup:
+    """Role choice appears only in the add flow, never in the admin list."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("👤 ادمین عادی", callback_data="admin_menu:admins_add:regular")],
+        [InlineKeyboardButton("🛡 ادمین اصلی", callback_data="admin_menu:admins_add:main")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:admins")],
+    ])
     # فقط ادمین‌های دینامیک (اضافه‌شده از پنل) قابل حذف از اینجان — ردیف‌های
     # ADMIN_CHAT_ID استاتیک همچنان فقط با ویرایش .env قابل تغییرن، دقیقاً
     # مثل قبل، تا این پنل تناقضی با اون منبع ایجاد نکنه.
@@ -505,15 +514,21 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
         text, markup = welcome.render_settings_menu(await welcome.is_welcome_enabled())
         await query.edit_message_text(text, reply_markup=markup)
     elif data == "admin_menu:admins":
-        # دکمه فقط برای ادمین اصلی رندر می‌شه، ولی callback_data خودش
-        # مخفی نیست — دفاع در عمق: سمت سرور هم صریح چک می‌کنیم، نه فقط
-        # رندرنکردن دکمه.
+        # Access is enforced server-side; the list intentionally does not expose roles.
         if not is_main_admin(user.id):
             await query.message.reply_text(_NOT_ADMIN_MESSAGE)
             return
         dynamic_admins = await admins_repository.list_admins()
         await query.edit_message_text(
             await _format_admins_message(), reply_markup=_admins_submenu_markup(dynamic_admins),
+        )
+    elif data == "admin_menu:admins_add":
+        if not is_main_admin(user.id):
+            await query.message.reply_text(_NOT_ADMIN_MESSAGE)
+            return
+        await query.edit_message_text(
+            "نوع دسترسی ادمین جدید را انتخاب کنید:",
+            reply_markup=_admin_add_role_markup(),
         )
     elif data.startswith("admin_menu:admins_remove:"):
         if not is_main_admin(user.id):
@@ -1062,9 +1077,17 @@ async def start_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await query.answer(_NOT_ADMIN_MESSAGE, show_alert=True)
         return ConversationHandler.END
 
+    role = query.data.rsplit(":", 1)[-1]
+    if role not in {"regular", "main"}:
+        await query.answer("نوع دسترسی معتبر نیست.", show_alert=True)
+        return ConversationHandler.END
+
+    context.user_data["admin_add_role"] = role
+    role_label = "ادمین اصلی" if role == "main" else "ادمین عادی"
     await query.answer()
     await query.edit_message_text(
-        "شناسه‌ی عددی (user_id) کاربری که می‌خواید ادمین بشه رو بفرستید.\n"
+        f"نوع دسترسی انتخاب‌شده: {role_label}\n\n"
+        "شناسه‌ی عددی (user_id) کاربری که می‌خواید اضافه کنید رو بفرستید.\n"
         "برای گرفتن شناسه‌ی عددی یه نفر، کافیه بگید یه پیام از @userinfobot "
         "براش بفرسته یا پیامش رو به یه ربات شناسه‌گیر فوروارد کنه.\n"
         "برای لغو، /cancel را بفرستید."
@@ -1088,7 +1111,8 @@ async def receive_new_admin_id(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.message.reply_text("این کاربر همین الان هم ادمینه — کاری انجام نشد.")
         return ConversationHandler.END
 
-    await admin_utils.add_dynamic_admin(new_admin_id, added_by=admin_user.id)
+    role = context.user_data.pop("admin_add_role", "regular")
+    await admin_utils.add_dynamic_admin(new_admin_id, added_by=admin_user.id, role=role)
     await admin_actions_repository.log_action(admin_user.id, "admin_added", target=str(new_admin_id))
 
     try:
@@ -1102,7 +1126,10 @@ async def receive_new_admin_id(update: Update, context: ContextTypes.DEFAULT_TYP
         # موفقیت انجام و ذخیره شده، فقط این اطلاع‌رسانی جانبیه.
         logger.debug("notify new admin failed: %s", e)
 
-    await update.message.reply_text(f"✅ کاربر {new_admin_id} به‌عنوان ادمین اضافه شد.")
+    role_label = "ادمین اصلی" if role == "main" else "ادمین عادی"
+    await update.message.reply_text(
+        f"✅ کاربر {new_admin_id} به‌عنوان {role_label} اضافه شد."
+    )
     return ConversationHandler.END
 
 
@@ -1113,6 +1140,7 @@ async def remind_admin_id_needed(update: Update, context: ContextTypes.DEFAULT_T
 
 async def cancel_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await cancel_managed_user_operation(update, context)
+    context.user_data.pop("admin_add_role", None)
 
     if update.callback_query:
         await update.callback_query.answer()
@@ -1121,6 +1149,7 @@ async def cancel_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def handle_add_admin_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.pop("admin_add_role", None)
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -1129,7 +1158,12 @@ async def handle_add_admin_timeout(update: Update, context: ContextTypes.DEFAULT
 
 
 admin_add_conversation = ConversationHandler(
-    entry_points=[CallbackQueryHandler(start_add_admin, pattern="^admin_menu:admins_add$")],
+    entry_points=[
+        CallbackQueryHandler(
+            start_add_admin,
+            pattern="^admin_menu:admins_add:(?:regular|main)$",
+        ),
+    ],
     states={
         ADMIN_ADD_AWAITING_ID: [
             MessageHandler(filters.TEXT & ~filters.COMMAND, receive_new_admin_id),
