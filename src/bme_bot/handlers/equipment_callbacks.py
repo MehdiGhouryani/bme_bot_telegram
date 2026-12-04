@@ -326,12 +326,12 @@ async def _send_new_text_message(
 
             markup = reply_markup if i == len(parts) - 1 else None
             result = await call_telegram_once(
-            lambda part=part, markup=markup: context.bot.send_message(
-                chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
-                reply_markup=markup,
-            ),
-            label=f"send_text_markdown:{device}:{action}:{i}",
-        )
+                lambda part=part, markup=markup: context.bot.send_message(
+                    chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
+                    reply_markup=markup,
+                ),
+                label=f"send_text_markdown:{device}:{action}:{i}",
+            )
 
             if result.status is DeliveryStatus.REJECTED:
                 plain_part = legacy_to_plain(part)
