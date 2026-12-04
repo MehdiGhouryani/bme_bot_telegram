@@ -93,7 +93,7 @@ async def get_definition_with_photo(device: str):
         return None
     definition = _normalize_text(row[0], device=device, action="definition")
     photo = row[1]
-    if not definition and not photo:
+    if not (definition and definition.strip()) and not photo:
         return None
     return definition, photo
 

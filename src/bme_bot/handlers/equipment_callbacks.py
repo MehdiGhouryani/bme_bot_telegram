@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from telegram import InlineKeyboardMarkup, Update
@@ -16,11 +17,18 @@ from ..utils import error_reporting, messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
 from ..utils.equipment_content import prepare_equipment_text
+from ..utils.equipment_media import equipment_photo_filename
 from ..utils.legacy_markdown import LEGACY_LIMIT, legacy_to_plain, split_legacy
 from ..utils.text_chunking import utf16_len
 from ..utils.retry import async_retry
 from ..utils.rich_message import edit_rich_message_result, send_rich_message_result
 from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
+from ..utils.operation_manager import get_operation_manager
+from ..utils.equipment_delivery import (
+    chat_send_interval_seconds,
+    defer_equipment_chat_sends,
+    wait_for_equipment_chat_send,
+)
 from . import maintenance_callbacks
 
 logger = logging.getLogger(__name__)
@@ -135,6 +143,7 @@ async def _notify_delivery_problem(
     device: str,
     operation: str,
     user_id: int | None = None,
+    min_interval_seconds: float = 1.1,
 ) -> None:
     """Tell the user what is known; never trigger a second content send."""
     if result.status is DeliveryStatus.RATE_LIMITED:
@@ -163,10 +172,13 @@ async def _notify_delivery_problem(
             device, type(report_error).__name__,
         )
 
+    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
     notice = await call_telegram_once(
         lambda: context.bot.send_message(chat_id=chat_id, text=text),
         label=f"equipment_delivery_notice:{device}:{operation}",
     )
+    if notice.status is DeliveryStatus.RATE_LIMITED:
+        await defer_equipment_chat_sends(chat_id, notice.retry_after, min_interval_seconds)
     if notice.status is not DeliveryStatus.SENT:
         logger.warning(
             "equipment delivery notice failed device=%s operation=%s status=%s",
@@ -174,16 +186,38 @@ async def _notify_delivery_problem(
         )
 
 
+def _normalize_equipment_photo(photo, *, device: str):
+    """Keep known Telegram file IDs or valid JPEG/PNG BLOBs; ignore malformed values."""
+    if photo is None:
+        return None
+    if isinstance(photo, str):
+        return photo if photo.strip() else None
+    if isinstance(photo, (bytes, bytearray, memoryview)):
+        raw = bytes(photo)
+        if not raw:
+            return None
+        try:
+            equipment_photo_filename(raw)
+        except ValueError:
+            logger.warning("ignoring unsupported equipment photo blob device=%s", device)
+            return None
+        return raw
+
+    logger.warning(
+        "ignoring malformed equipment photo device=%s type=%s",
+        device, type(photo).__name__,
+    )
+    return None
+
+
 def _equipment_photo_upload_filename(photo) -> str | None:
     """Provide a filename so PTB can infer the MIME type of stored image bytes."""
     if not isinstance(photo, (bytes, bytearray, memoryview)):
         return None
-    image = bytes(photo[:12])
-    if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "equipment-photo.png"
-    if image.startswith(b"\xff\xd8\xff"):
-        return "equipment-photo.jpg"
-    return None
+    try:
+        return equipment_photo_filename(photo)
+    except ValueError:
+        return None
 
 async def _send_definition_photo(
     context: ContextTypes.DEFAULT_TYPE,
@@ -192,12 +226,15 @@ async def _send_definition_photo(
     device_photo,
     reply_markup: InlineKeyboardMarkup,
     device: str,
+    *,
+    min_interval_seconds: float = 1.1,
 ) -> DeliveryResult:
     """Send the definition photo once; ambiguous outcomes must not trigger text resend."""
     prepared = prepare_equipment_text(device_info)
     if utf16_len(prepared.legacy) > 1024:
         # Keep the image visible even when the legacy caption limit is exceeded:
         # send the photo first, then deliver the introduction as normal text.
+        await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
         photo_result = await call_telegram_once(
             lambda: context.bot.send_photo(
                 chat_id=chat_id,
@@ -207,16 +244,41 @@ async def _send_definition_photo(
             ),
             label=f"send_photo_without_caption:{device}",
         )
+        if photo_result.status is DeliveryStatus.RATE_LIMITED:
+            await defer_equipment_chat_sends(chat_id, photo_result.retry_after, min_interval_seconds)
         if photo_result.status is not DeliveryStatus.SENT:
             return photo_result
-        text_result = await _send_new_text_message(
-            context, chat_id, device_info, None, device, "definition", use_rich=False,
-        )
+        # The shared per-chat limiter also reserves the following text slot.
+        try:
+            text_result = await _send_new_text_message(
+                context, chat_id, device_info, None, device, "definition",
+                use_rich=False, min_interval_seconds=min_interval_seconds,
+            )
+        except asyncio.CancelledError:
+            photo_message_id = getattr(photo_result.value, "message_id", None)
+            if photo_message_id is not None:
+                await _cleanup_sent_messages(
+                    context, chat_id, [photo_message_id],
+                    label=f"cleanup_cancelled_definition_photo:{device}",
+                )
+            raise
+
         if text_result.status is not DeliveryStatus.SENT:
-            return text_result
+            photo_message_id = getattr(photo_result.value, "message_id", None)
+            if photo_message_id is not None:
+                await _cleanup_sent_messages(
+                    context, chat_id, [photo_message_id],
+                    label=f"cleanup_partial_definition_photo:{device}",
+                )
+            return DeliveryResult(
+                text_result.status,
+                retry_after=text_result.retry_after,
+                error_type="DefinitionTextDeliveryFailedAfterPhoto",
+            )
         return DeliveryResult(DeliveryStatus.SENT, value=photo_result.value)
 
-    return await call_telegram_once(
+    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+    photo_result = await call_telegram_once(
         lambda: context.bot.send_photo(
             chat_id=chat_id,
             caption=prepared.legacy,
@@ -227,6 +289,33 @@ async def _send_definition_photo(
         ),
         label=f"send_photo:{device}",
     )
+    if photo_result.status is DeliveryStatus.RATE_LIMITED:
+        await defer_equipment_chat_sends(chat_id, photo_result.retry_after, min_interval_seconds)
+    return photo_result
+
+
+async def _cleanup_sent_messages(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    message_ids: list[int],
+    *,
+    label: str,
+) -> None:
+    """Best-effort removal of messages known to have been delivered."""
+    for message_id in reversed(message_ids):
+        try:
+            await async_retry(
+                lambda message_id=message_id: context.bot.delete_message(
+                    chat_id=chat_id, message_id=message_id,
+                ),
+                retries=1,
+                label=label,
+            )
+        except Exception as cleanup_error:
+            logger.warning(
+                "%s failed message_id=%s error_type=%s",
+                label, message_id, type(cleanup_error).__name__,
+            )
 
 
 async def _send_new_text_message(
@@ -238,6 +327,7 @@ async def _send_new_text_message(
     action: str,
     *,
     use_rich: bool = True,
+    min_interval_seconds: float = 1.1,
 ) -> DeliveryResult:
     """Send equipment content using Rich -> legacy Markdown -> plain text.
 
@@ -250,63 +340,74 @@ async def _send_new_text_message(
         return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyContent")
 
     if use_rich:
+        await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
         rich_result = await send_rich_message_result(
             context.bot, chat_id, prepared.rich, reply_markup=reply_markup,
         )
         if rich_result.status is DeliveryStatus.SENT:
             return rich_result
         if rich_result.status is not DeliveryStatus.REJECTED:
+            if rich_result.status is DeliveryStatus.RATE_LIMITED:
+                await defer_equipment_chat_sends(
+                    chat_id, rich_result.retry_after, min_interval_seconds,
+                )
             return rich_result
 
-    legacy_text = prepared.legacy if use_rich else prepared.source
+    # Even when Rich API is skipped (e.g. definition sent after a separate photo),
+    # the fallback must still convert Rich Markdown into Telegram legacy Markdown.
+    legacy_text = prepared.legacy
     parts = tuple(split_legacy(legacy_text))
     sent_message_ids: list[int] = []
 
-    for i, part in enumerate(parts):
-        markup = reply_markup if i == len(parts) - 1 else None
-        result = await call_telegram_once(
-            lambda part=part, markup=markup: context.bot.send_message(
-                chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
-                reply_markup=markup,
-            ),
-            label=f"send_text_markdown:{device}:{action}:{i}",
-        )
-
-        if result.status is DeliveryStatus.REJECTED:
-            plain_part = legacy_to_plain(part)
+    try:
+        for i, part in enumerate(parts):
+            await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+            markup = reply_markup if i == len(parts) - 1 else None
             result = await call_telegram_once(
-                lambda plain_part=plain_part, markup=markup: context.bot.send_message(
-                    chat_id=chat_id, text=plain_part, reply_markup=markup,
+                lambda part=part, markup=markup: context.bot.send_message(
+                    chat_id=chat_id, text=part, parse_mode=ParseMode.MARKDOWN,
+                    reply_markup=markup,
                 ),
-                label=f"send_text_plain:{device}:{action}:{i}",
+                label=f"send_text_markdown:{device}:{action}:{i}",
             )
 
-        if result.status is not DeliveryStatus.SENT:
-            # Remove known successful chunks. The chunk whose outcome is
-            # unknown cannot be safely deleted because we never received its ID.
-            for message_id in reversed(sent_message_ids):
-                try:
-                    await async_retry(
-                        lambda message_id=message_id: context.bot.delete_message(
-                            chat_id=chat_id, message_id=message_id,
-                        ),
-                        retries=1,
-                        label=f"cleanup_partial_text:{device}:{action}",
-                    )
-                except Exception as cleanup_error:
-                    logger.warning(
-                        "partial_text_cleanup_failed device=%s action=%s error_type=%s",
-                        device, action, type(cleanup_error).__name__,
-                    )
-            logger.warning(
-                "equipment text delivery stopped device=%s action=%s chunk=%d status=%s",
-                device, action, i, result.status.value,
-            )
-            return result
+            if result.status is DeliveryStatus.REJECTED:
+                plain_part = legacy_to_plain(part)
+                await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+                result = await call_telegram_once(
+                    lambda plain_part=plain_part, markup=markup: context.bot.send_message(
+                        chat_id=chat_id, text=plain_part, reply_markup=markup,
+                    ),
+                    label=f"send_text_plain:{device}:{action}:{i}",
+                )
 
-        message_id = getattr(result.value, "message_id", None)
-        if message_id is not None:
-            sent_message_ids.append(message_id)
+            if result.status is DeliveryStatus.RATE_LIMITED:
+                await defer_equipment_chat_sends(chat_id, result.retry_after, min_interval_seconds)
+            if result.status is not DeliveryStatus.SENT:
+                # The current chunk may have an unknown outcome; only remove
+                # earlier chunks whose message IDs were confirmed by Telegram.
+                await _cleanup_sent_messages(
+                    context, chat_id, sent_message_ids,
+                    label=f"cleanup_partial_text:{device}:{action}",
+                )
+                logger.warning(
+                    "equipment text delivery stopped device=%s action=%s chunk=%d status=%s",
+                    device, action, i, result.status.value,
+                )
+                return result
+
+            message_id = getattr(result.value, "message_id", None)
+            if message_id is not None:
+                sent_message_ids.append(message_id)
+    except asyncio.CancelledError:
+        # A cancelled request may already have reached Telegram, so its ID is
+        # unknown and must not be guessed. Remove only previously confirmed
+        # chunks, then propagate cancellation to the managed operation owner.
+        await _cleanup_sent_messages(
+            context, chat_id, sent_message_ids,
+            label=f"cleanup_cancelled_text:{device}:{action}",
+        )
+        raise
 
     return DeliveryResult(DeliveryStatus.SENT)
 
@@ -322,6 +423,7 @@ async def _show_text_action(
     *,
     use_rich: bool = True,
     user_id: int | None = None,
+    min_interval_seconds: float = 1.1,
 ) -> None:
     """Use one normalized content contract for every equipment text action."""
     prepared = prepare_equipment_text(device_info)
@@ -330,6 +432,7 @@ async def _show_text_action(
             context, chat_id,
             DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyContent"),
             device=device, operation=action, user_id=user_id,
+            min_interval_seconds=min_interval_seconds,
         )
         return
 
@@ -343,6 +446,7 @@ async def _show_text_action(
         if rich_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
                 context, chat_id, rich_result, device=device, operation=action, user_id=user_id,
+                min_interval_seconds=min_interval_seconds,
             )
             return
 
@@ -359,6 +463,7 @@ async def _show_text_action(
         if markdown_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
                 context, chat_id, markdown_result, device=device, operation=action, user_id=user_id,
+                min_interval_seconds=min_interval_seconds,
             )
             return
 
@@ -374,17 +479,20 @@ async def _show_text_action(
         if plain_result.status is not DeliveryStatus.REJECTED:
             await _notify_delivery_problem(
                 context, chat_id, plain_result, device=device, operation=action, user_id=user_id,
+                min_interval_seconds=min_interval_seconds,
             )
             return
 
     # Existing message is a photo, too long, or cannot be edited. Send first;
     # remove the old one only after the new content is definitely delivered.
     result = await _send_new_text_message(
-        context, chat_id, device_info, reply_markup, device, action, use_rich=use_rich,
+        context, chat_id, device_info, reply_markup, device, action,
+        use_rich=use_rich, min_interval_seconds=min_interval_seconds,
     )
     if result.status is not DeliveryStatus.SENT:
         await _notify_delivery_problem(
             context, chat_id, result, device=device, operation=action, user_id=user_id,
+            min_interval_seconds=min_interval_seconds,
         )
         return
 
@@ -394,7 +502,13 @@ async def _show_text_action(
         logger.debug("delete_message skipped device=%s: %s", device, e)
 
 
-async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str):
+async def handle_device_action(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    data: str,
+    *,
+    callback_answered: bool = False,
+):
     decoded = menu_builder.decode_device_action(data)
     query = update.callback_query
 
@@ -404,6 +518,9 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
 
     device, action, line = decoded
     chat_id = update.effective_chat.id
+    min_interval_seconds = chat_send_interval_seconds(
+        getattr(update.effective_chat, "type", "private")
+    )
 
     if not menu_builder.is_device(device) or not menu_builder.is_menu(line):
         await _safe_answer(query, "اطلاعاتی یافت نشد.", alert=True)
@@ -412,6 +529,13 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
     # --- معرفی دستگاه (عکس) ---
     if action == "definition":
         result = await equipment_repository.get_definition_with_photo(device)
+        if result:
+            device_info, raw_device_photo = result
+            device_photo = _normalize_equipment_photo(raw_device_photo, device=device)
+            if not (device_info and device_info.strip()) and device_photo is None:
+                result = None
+            else:
+                result = (device_info, device_photo)
         if not result:
             # برای کاربر عادی همون پیام قبلی؛ برای ادمین دکمه‌ی ✏️ رو هم
             # نشون بده تا بتونه این فیلد خالی رو برای بار اول پر کنه —
@@ -423,14 +547,22 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
                     menu_builder.get_device_detail_markup(device, line, hide_definition_row=True),
                     device, action, update.effective_user.id,
                 )
-                await _safe_answer(query)
+                if not callback_answered:
+                    await _safe_answer(query)
+                await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text="این بخش هنوز محتوایی نداره. با دکمه‌ی زیر می‌تونید اضافه‌ش کنید.",
                     reply_markup=reply_markup,
                 )
             else:
-                await _safe_answer(query, "اطلاعاتی یافت نشد.", alert=True)
+                if callback_answered:
+                    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+                    await context.bot.send_message(
+                        chat_id=chat_id, text="اطلاعاتی یافت نشد.",
+                    )
+                else:
+                    await _safe_answer(query, "اطلاعاتی یافت نشد.", alert=True)
             return
 
         device_info, device_photo = result
@@ -441,7 +573,8 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup, device, action, update.effective_user.id,
         )
 
-        await _safe_answer(query)
+        if not callback_answered:
+            await _safe_answer(query)
 
         if device_photo is None:
             # C-05: ردیف معرفی متن دارد ولی عکس ندارد. قبلاً با photo=None
@@ -449,24 +582,34 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
             await _show_text_action(
                 query, context, chat_id, device_info, reply_markup, device, action,
                 use_rich=True, user_id=update.effective_user.id,
+                min_interval_seconds=min_interval_seconds,
             )
             return
 
         photo_result = await _send_definition_photo(
             context, chat_id, device_info, device_photo, reply_markup, device,
+            min_interval_seconds=min_interval_seconds,
         )
         if photo_result.status is not DeliveryStatus.SENT:
-            if photo_result.status is DeliveryStatus.REJECTED:
+            if photo_result.error_type == "DefinitionTextDeliveryFailedAfterPhoto":
+                await _notify_delivery_problem(
+                    context, chat_id, photo_result,
+                    device=device, operation="definition_text", user_id=update.effective_user.id,
+                    min_interval_seconds=min_interval_seconds,
+                )
+            elif photo_result.status is DeliveryStatus.REJECTED:
                 # A definite rejection (invalid file_id/legacy caption) permits
                 # text fallback. Unknown network outcomes do not.
                 logger.info("definition photo rejected; falling back to text device=%s", device)
                 await _show_text_action(
                     query, context, chat_id, device_info or "", reply_markup, device, action,
                     use_rich=True, user_id=update.effective_user.id,
+                    min_interval_seconds=min_interval_seconds,
                 )
             else:
                 await _notify_delivery_problem(
-                    context, chat_id, photo_result, device=device, operation="definition_photo", user_id=update.effective_user.id,
+                    context, chat_id, photo_result, device=device, operation="definition_photo",
+                    user_id=update.effective_user.id, min_interval_seconds=min_interval_seconds,
                 )
             return
 
@@ -482,21 +625,29 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # --- سایر اکشن‌های متنی ---
     device_info = await equipment_repository.get_action_text(device, action)
-    if not device_info:
+    if not device_info or not device_info.strip():
         # همون منطق بالا: ادمین باید بتونه فیلد خالی رو از همین‌جا پر کنه.
         if is_admin(update.effective_user.id):
             reply_markup = with_admin_edit_button(
                 menu_builder.get_device_detail_markup(device, line),
                 device, action, update.effective_user.id,
             )
-            await _safe_answer(query)
+            if not callback_answered:
+                await _safe_answer(query)
+            await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
             await context.bot.send_message(
                 chat_id=chat_id,
                 text="این بخش هنوز محتوایی نداره. با دکمه‌ی زیر می‌تونید اضافه‌ش کنید.",
                 reply_markup=reply_markup,
             )
         else:
-            await _safe_answer(query, "اطلاعاتی برای این بخش یافت نشد.", alert=True)
+            if callback_answered:
+                await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+                await context.bot.send_message(
+                    chat_id=chat_id, text="اطلاعاتی برای این بخش یافت نشد.",
+                )
+            else:
+                await _safe_answer(query, "اطلاعاتی برای این بخش یافت نشد.", alert=True)
         return
 
     reply_markup = menu_builder.get_device_detail_markup(device, line)
@@ -504,20 +655,74 @@ async def handle_device_action(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup, device, action, update.effective_user.id,
     )
 
-    await _safe_answer(query)
+    if not callback_answered:
+        await _safe_answer(query)
     await _show_text_action(
         query, context, chat_id, device_info, reply_markup, device, action,
         use_rich=True, user_id=update.effective_user.id,
+        min_interval_seconds=min_interval_seconds,
     )
 
 
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> bool:
     """اگر data مربوط به درخت تجهیزات بود True."""
+    manager = get_operation_manager(context)
+    user = update.effective_user
+    is_equipment_callback = (
+        menu_builder.is_device(data)
+        or menu_builder.decode_device_action(data) is not None
+        or menu_builder.is_menu(data)
+    )
+    if (
+        is_equipment_callback
+        and manager is not None
+        and user is not None
+        and manager.active_feature(user.id) == "equipment"
+    ):
+        await _safe_answer(
+            update.callback_query,
+            "نمایش اطلاعات قبلی هنوز در حال انجام است؛ پس از پایان آن دوباره از منو استفاده کنید.",
+            alert=True,
+        )
+        return True
+
     if menu_builder.is_device(data):
         await handle_device_click(update, context, data)
         return True
     if menu_builder.decode_device_action(data) is not None:
-        await handle_device_action(update, context, data)
+        if manager is None:
+            await handle_device_action(update, context, data)
+            return True
+
+        if user is None:
+            await _safe_answer(update.callback_query, "درخواست نامعتبر است.", alert=True)
+            return True
+
+        start_operation = asyncio.Event()
+
+        async def run_device_action():
+            await start_operation.wait()
+            await handle_device_action(
+                update, context, data, callback_answered=True,
+            )
+
+        accepted = manager.submit(
+            context.application,
+            user_id=user.id,
+            feature="equipment",
+            operation=run_device_action(),
+            update=update,
+        )
+        if not accepted:
+            await _safe_answer(
+                update.callback_query,
+                "در حال حاضر عملیات دیگری برای شما در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.",
+                alert=True,
+            )
+        else:
+            # Acknowledge the callback before any DB read or Telegram content send.
+            await _safe_answer(update.callback_query)
+            start_operation.set()
         return True
     if menu_builder.is_menu(data):
         await handle_menu_click(update, context, data)

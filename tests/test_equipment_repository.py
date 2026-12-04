@@ -436,3 +436,17 @@ async def test_update_definition_photo_is_idempotent_with_audit_operation_id(tem
 async def test_update_definition_photo_rejects_invalid_image_payload(temp_equipment_db, invalid):
     with pytest.raises(ValueError):
         await equipment_repository.update_definition_photo("xray", invalid)
+
+
+
+@pytest.mark.asyncio
+async def test_whitespace_only_definition_without_photo_is_treated_as_empty(temp_equipment_db):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute(
+        "UPDATE information SET definition = ?, photo = NULL WHERE name = 'xray'",
+        ("  \n\t  ",),
+    )
+    conn.commit()
+    conn.close()
+
+    assert await equipment_repository.get_definition_with_photo("xray") is None

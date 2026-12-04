@@ -50,6 +50,16 @@ class ManagedOperationManager:
     def accepting(self) -> bool:
         return self._accepting
 
+    def active_feature(self, user_id: int) -> str | None:
+        """Return the feature currently owned by this user, if it is still running."""
+        task = self._tasks.get(user_id)
+        if task is None:
+            return None
+        if task.done():
+            self._discard_finished(user_id, task)
+            return None
+        return self._features.get(user_id)
+
     @staticmethod
     def _close_unstarted(operation: Coroutine[Any, Any, Any]) -> None:
         close = getattr(operation, "close", None)
