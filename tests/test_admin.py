@@ -1164,14 +1164,14 @@ async def test_admin_can_change_dynamic_admin_role_and_audit_it(monkeypatch):
     monkeypatch.setattr(admins_repository, "list_admins", AsyncMock(return_value=[]))
     monkeypatch.setattr(admin, "_format_admins_message", AsyncMock(return_value="لیست ادمین‌ها"))
 
-    update, _, edits = _admin_update(
+    update, replies, edits = _admin_update(
         callback_data="admin_menu:admins_role_set:777:main", user_id=999,
     )
     await admin.handle_admin_menu_callback(update, _context())
 
     change_mock.assert_awaited_once_with(777, "main")
     audit_mock.assert_awaited_once_with(999, "admin_role_changed", target="777:main")
-    assert "ادمین اصلی" in [call.args[0] for call in update.callback_query.message.reply_text.call_args_list] or update.callback_query.message.reply_text.await_count == 0
+    assert any("ادمین اصلی" in message for message in replies)
     assert len(edits) == 1
 
 
