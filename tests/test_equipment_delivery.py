@@ -71,6 +71,9 @@ async def test_stale_state_pruning_preserves_future_rate_limit_cooldown():
     await limiter.defer(chat_id, retry_after=0.08, margin_seconds=0)
     await asyncio.sleep(0.02)
 
+    # Touching a different chat triggers stale-state pruning. The pending
+    # cooldown for the first chat must survive that pruning pass.
+    await limiter.acquire(chat_id=45679, interval_seconds=0)
     started_at = asyncio.get_running_loop().time()
     await limiter.acquire(chat_id, interval_seconds=0.01)
     elapsed = asyncio.get_running_loop().time() - started_at
