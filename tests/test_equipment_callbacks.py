@@ -1103,3 +1103,28 @@ async def test_long_definition_without_rich_send_still_uses_legacy_markdown():
     assert "**" not in sent_text
     assert "*معرفی دستگاه*" in sent_text
     assert "*ویژگی‌ها*" in sent_text
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_photo", [123, b"not-a-jpeg-or-png"])
+async def test_invalid_stored_photo_falls_back_to_valid_definition_text(
+    temp_equipment_db, bad_photo,
+):
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute(
+        "UPDATE information SET photo = ? WHERE name = 'xray'",
+        (bad_photo,),
+    )
+    conn.commit()
+    conn.close()
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = FakeBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    assert bot.sent_photos == []
+    assert query.edited_text == "تعریف اشعه ایکس"
