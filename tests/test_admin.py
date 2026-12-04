@@ -1073,6 +1073,24 @@ async def test_admin_menu_admins_shows_list_without_main_admin_marker(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_admin_menu_admins_add_shows_role_choice_for_main_admin(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    update, _, edits = _admin_update(callback_data="admin_menu:admins_add", user_id=999)
+
+    await admin.handle_admin_menu_callback(update, _context())
+
+    assert len(edits) == 1
+    assert "نوع دسترسی" in edits[0][1]
+    labels = [
+        button.text
+        for row in update.callback_query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
+        for button in row
+    ]
+    assert "👤 ادمین عادی" in labels
+    assert "🛡 ادمین اصلی" in labels
+
+
+@pytest.mark.asyncio
 async def test_admin_menu_admins_denied_for_admin_who_is_not_main(monkeypatch):
     """۱۱۱ ادمینه (تو ADMIN_CHAT_ID) ولی اصلی نیست — نباید به لیست ادمین‌ها
     دسترسی داشته باشه، حتی با ارسال مستقیم callback_data."""
@@ -1130,22 +1148,24 @@ async def test_admin_menu_admins_remove_denied_for_admin_who_is_not_main(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_start_add_admin_allowed_for_main_admin(monkeypatch):
+async def test_start_add_admin_allowed_for_main_admin_and_stores_selected_role(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
-    update, _, edits = _admin_update(callback_data="admin_menu:admins_add", user_id=999)
+    update, _, edits = _admin_update(callback_data="admin_menu:admins_add:main", user_id=999)
     context = _context()
 
     result = await admin.start_add_admin(update, context)
 
     assert result == admin.ADMIN_ADD_AWAITING_ID
-    assert edits and "شناسه‌ی عددی" in edits[0][1]
+    assert context.user_data["admin_add_role"] == "main"
+    assert edits and "ادمین اصلی" in edits[0][1]
+    assert "شناسه‌ی عددی" in edits[0][1]
 
 
 @pytest.mark.asyncio
 async def test_start_add_admin_denied_for_admin_who_is_not_main(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
-    update, _, edits = _admin_update(callback_data="admin_menu:admins_add", user_id=111)
+    update, _, edits = _admin_update(callback_data="admin_menu:admins_add:regular", user_id=111)
     context = _context()
 
     result = await admin.start_add_admin(update, context)
@@ -1169,12 +1189,30 @@ async def test_receive_new_admin_id_adds_and_confirms(monkeypatch):
     result = await admin.receive_new_admin_id(update, context)
 
     assert result == ConversationHandler.END
-    add_mock.assert_awaited_once_with(555, added_by=999)
+    add_mock.assert_awaited_once_with(555, added_by=999, role="regular")
     log_mock.assert_awaited_once_with(999, "admin_added", target="555")
     assert replies and "555" in replies[0] and "اضافه شد" in replies[0]
     # به ادمین جدید هم اطلاع داده می‌شه
     context.bot.send_message.assert_awaited_once()
     assert context.bot.send_message.await_args.kwargs["chat_id"] == 555
+
+
+@pytest.mark.asyncio
+async def test_receive_new_admin_id_adds_selected_main_role(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    add_mock = AsyncMock()
+    monkeypatch.setattr(admin_utils, "add_dynamic_admin", add_mock)
+    monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
+
+    update, replies, _ = _admin_update(text="556", user_id=999)
+    context = _context(user_data={"admin_add_role": "main"})
+
+    result = await admin.receive_new_admin_id(update, context)
+
+    assert result == ConversationHandler.END
+    add_mock.assert_awaited_once_with(556, added_by=999, role="main")
+    assert "ادمین اصلی" in replies[0]
+    assert "admin_add_role" not in context.user_data
 
 
 @pytest.mark.asyncio
@@ -1255,11 +1293,13 @@ def test_admin_add_conversation_uses_shared_timeout():
     assert admin.admin_add_conversation.conversation_timeout == admin._CONVERSATION_TIMEOUT_SECONDS
 
 
-def test_admin_add_conversation_pattern_matches_only_exact_callback():
+def test_admin_add_conversation_pattern_matches_only_role_callbacks():
     import re
 
     entry_point = admin.admin_add_conversation.entry_points[0]
-    assert re.match(entry_point.pattern, "admin_menu:admins_add")
+    assert re.match(entry_point.pattern, "admin_menu:admins_add:regular")
+    assert re.match(entry_point.pattern, "admin_menu:admins_add:main")
+    assert not re.match(entry_point.pattern, "admin_menu:admins_add")
     assert not re.match(entry_point.pattern, "admin_menu:admins_add_extra")
     assert not re.match(entry_point.pattern, "admin_menu:admins")
 
