@@ -359,12 +359,12 @@ async def test_old_view_open_callback_is_rejected_after_disable(temp_equipment_d
 
 @pytest.mark.asyncio
 async def test_long_maintenance_text_chunks_respect_chat_interval(monkeypatch):
-    sleeps = []
+    send_slots = []
 
-    async def fake_sleep(seconds):
-        sleeps.append(seconds)
+    async def fake_wait(chat_id, interval_seconds):
+        send_slots.append((chat_id, interval_seconds))
 
-    monkeypatch.setattr(mc.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(mc, "wait_for_equipment_chat_send", fake_wait)
 
     class _RecordingBot(FakeBot):
         async def send_message(self, chat_id, text, reply_markup=None):
@@ -382,15 +382,16 @@ async def test_long_maintenance_text_chunks_respect_chat_interval(monkeypatch):
 
     assert result.status is mc.DeliveryStatus.SENT
     assert len(bot.sent_messages) > 1
-    assert sleeps == [3.1] * (len(bot.sent_messages) - 1)
+    # One attempted Rich send plus each legacy fallback chunk.
+    assert send_slots == [(111, 3.1)] * (len(bot.sent_messages) + 1)
 
 
 @pytest.mark.asyncio
 async def test_cancelled_maintenance_text_removes_only_confirmed_chunks(monkeypatch):
-    async def no_wait(_seconds):
+    async def no_wait(_chat_id, _interval_seconds):
         return None
 
-    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(mc, "wait_for_equipment_chat_send", no_wait)
     second_send_started = asyncio.Event()
     never_release = asyncio.Event()
 
@@ -428,10 +429,10 @@ async def test_cancelled_maintenance_text_removes_only_confirmed_chunks(monkeypa
 
 @pytest.mark.asyncio
 async def test_cancelled_maintenance_caption_removes_confirmed_media(monkeypatch):
-    async def no_wait(_seconds):
+    async def no_wait(_chat_id, _interval_seconds):
         return None
 
-    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(mc, "wait_for_equipment_chat_send", no_wait)
     caption_send_started = asyncio.Event()
     never_release = asyncio.Event()
 
@@ -472,11 +473,10 @@ async def test_cancelled_maintenance_caption_removes_confirmed_media(monkeypatch
 async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
     temp_equipment_db, monkeypatch,
 ):
-    async def no_wait(_seconds):
+    async def no_wait(_chat_id, _interval_seconds):
         return None
 
-    real_sleep = asyncio.sleep
-    monkeypatch.setattr(mc.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(mc, "wait_for_equipment_chat_send", no_wait)
     await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "text", "محتوای طولانی تعمیرات", None)
     manager = ManagedOperationManager(max_active=2)
@@ -527,6 +527,6 @@ async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
 
     bot.release_send.set()
     await task
-    await real_sleep(0)
+    await asyncio.sleep(0)
     assert len(bot.sent_messages) == 2  # item + final summary
     assert manager.active_count == 0
