@@ -42,6 +42,8 @@ class ChatMessageRateLimiter:
             if (
                 old_chat_id != chat_id
                 and not old_state.lock.locked()
+                and old_state.blocked_until <= now
+                and old_state.next_send_at <= now
                 and now - old_state.last_used_at > self._stale_after_seconds
             ):
                 states.pop(old_chat_id, None)
