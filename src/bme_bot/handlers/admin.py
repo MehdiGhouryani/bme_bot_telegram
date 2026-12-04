@@ -176,8 +176,7 @@ async def _format_admins_message() -> str:
     lines = ["🛡 ادمین‌های ربات", ""]
     lines.append("از فایل .env (ثابت — فقط با ویرایش .env و ریستارت بات قابل تغییره):")
     for uid in static_ids:
-        tag = " (اصلی)" if is_main_admin(uid) else ""
-        lines.append(f"• {uid}{tag}")
+        lines.append(f"• {uid}")
 
     lines.append("")
     if dynamic_admins:
