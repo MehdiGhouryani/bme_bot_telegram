@@ -565,12 +565,17 @@ async def test_admin_empty_field_message_includes_edit_button(temp_equipment_db,
 
 
 @pytest.mark.asyncio
-async def test_non_admin_still_sees_not_found_for_empty_text_field(temp_equipment_db, monkeypatch):
-    """کاربر عادی نباید دکمه‌ی ویرایش رو ببینه — رفتار قبلی («یافت نشد»)
-    براش دست‌نخورده می‌مونه."""
+@pytest.mark.parametrize("empty_value", [None, "  \n\t "])
+async def test_non_admin_still_sees_not_found_for_empty_text_field(
+    temp_equipment_db, monkeypatch, empty_value,
+):
+    """NULL و متن فقط-فاصله باید هر دو برای کاربر عادی «یافت نشد» باشند."""
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])  # 42 (effective_user.id) ادمین نیست
     conn = sqlite3.connect(temp_equipment_db)
-    conn.execute("UPDATE information SET structure = NULL WHERE name = 'xray'")
+    conn.execute(
+        "UPDATE information SET structure = ? WHERE name = 'xray'",
+        (empty_value,),
+    )
     conn.commit()
     conn.close()
 
