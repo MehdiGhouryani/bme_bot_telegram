@@ -5,6 +5,7 @@
 # - اعتبارسنجی device/line در برابر درخت واقعی (نه فقط اعتماد به callback_data کاربر)
 # - ترتیب امن ارسال عکس/حذف پیام قبلی در مسیر «معرفی دستگاه»
 
+import asyncio
 import sqlite3
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.handlers import equipment_callbacks  # noqa: E402
 from bme_bot.utils import messages  # noqa: E402
+from bme_bot.utils.operation_manager import ManagedOperationManager, OPERATION_MANAGER_KEY  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -859,3 +861,199 @@ async def test_definition_without_photo_supports_rich_markdown(temp_equipment_db
     assert method == "editMessageText"
     assert payload["rich_message"]["markdown"].startswith("## معرفی دستگاه")
     assert query.edited_text is None
+
+
+
+@pytest.mark.asyncio
+async def test_long_equipment_text_chunks_respect_chat_send_interval(monkeypatch):
+    sleeps = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", fake_sleep)
+
+    class _RecordingBot:
+        def __init__(self):
+            self.messages = []
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.messages.append(text)
+            return SimpleNamespace(message_id=100 + len(self.messages))
+
+    bot = _RecordingBot()
+    result = await equipment_callbacks._send_new_text_message(
+        SimpleNamespace(bot=bot),
+        111,
+        "ا" * 8193,
+        None,
+        "xray",
+        "structure",
+        use_rich=False,
+        min_interval_seconds=3.1,  # group/supergroup safe pacing
+    )
+
+    assert result.status is equipment_callbacks.DeliveryStatus.SENT
+    assert len(bot.messages) == 3
+    assert sleeps == [3.1, 3.1]
+
+
+@pytest.mark.asyncio
+async def test_cancelled_equipment_chunk_send_removes_only_confirmed_chunks(monkeypatch):
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", no_wait)
+    second_send_started = asyncio.Event()
+    never_release = asyncio.Event()
+
+    class _BlockingChunkBot:
+        def __init__(self):
+            self.send_count = 0
+            self.deleted_message_ids = []
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.send_count += 1
+            if self.send_count == 1:
+                return SimpleNamespace(message_id=501)
+            second_send_started.set()
+            await never_release.wait()
+            return SimpleNamespace(message_id=502)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    bot = _BlockingChunkBot()
+    task = asyncio.create_task(
+        equipment_callbacks._send_new_text_message(
+            SimpleNamespace(bot=bot),
+            111,
+            "ا" * 8193,
+            None,
+            "xray",
+            "structure",
+            use_rich=False,
+            min_interval_seconds=0,
+        )
+    )
+    await second_send_started.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    # The second request was interrupted and has no confirmed message ID;
+    # only the first, definitely delivered chunk is safe to remove.
+    assert bot.deleted_message_ids == [501]
+
+
+@pytest.mark.asyncio
+async def test_long_definition_text_failure_does_not_trigger_second_fallback(
+    temp_equipment_db, monkeypatch,
+):
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(equipment_callbacks.asyncio, "sleep", no_wait)
+    long_definition = "معرفی دستگاه " * 120
+    conn = sqlite3.connect(temp_equipment_db)
+    conn.execute(
+        "UPDATE information SET definition = ?, photo = ? WHERE name = 'xray'",
+        (long_definition, b"\\xff\\xd8\\xfftest-photo"),
+    )
+    conn.commit()
+    conn.close()
+
+    class _FailingDefinitionTextBot(FakeBot):
+        def __init__(self):
+            super().__init__()
+            self.content_send_attempts = []
+            self.deleted_message_ids = []
+
+        async def send_photo(
+            self, chat_id, photo, caption=None, parse_mode=None,
+            reply_markup=None, filename=None,
+        ):
+            self.sent_photos.append((chat_id, photo, caption, reply_markup))
+            return SimpleNamespace(message_id=701)
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            if text.startswith("معرفی دستگاه"):
+                self.content_send_attempts.append((text, parse_mode))
+                raise BadRequest("simulated explicit text rejection")
+            self.sent_messages.append((chat_id, text))
+            return SimpleNamespace(message_id=702)
+
+        async def delete_message(self, chat_id, message_id):
+            self.deleted_message_ids.append(message_id)
+
+    query = FakeQuery("xray:definition:imaging_devices")
+    bot = _FailingDefinitionTextBot()
+    update = make_update(query, bot)
+    context = make_context(bot)
+
+    await equipment_callbacks.handle_device_action(update, context, query.data)
+
+    # The photo was confirmed, but the introduction text was rejected.
+    # Delete the photo, preserve the original menu, and do not enter a second
+    # fallback path that may duplicate chunks whose cleanup was uncertain.
+    assert bot.deleted_message_ids == [701]
+    assert len(bot.content_send_attempts) == 2  # Markdown attempt + safe plain fallback
+    assert query.edited_text is None
+    assert query.deleted is False
+    assert bot.sent_messages  # a non-content delivery notice was sent
+
+
+@pytest.mark.asyncio
+async def test_equipment_content_route_runs_as_managed_task_and_blocks_duplicate(
+    temp_equipment_db,
+):
+    manager = ManagedOperationManager(max_active=2)
+
+    class _ManagedApplication:
+        def __init__(self):
+            self.bot_data = {OPERATION_MANAGER_KEY: manager}
+
+        def create_task(self, coroutine, *, update=None, name=None):
+            return asyncio.create_task(coroutine, name=name)
+
+    class _BlockingBot(FakeBot):
+        def __init__(self):
+            super().__init__()
+            self.send_started = asyncio.Event()
+            self.release_send = asyncio.Event()
+
+        async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
+            self.send_started.set()
+            await self.release_send.wait()
+            await super().send_message(chat_id, text, parse_mode, reply_markup)
+
+    bot = _BlockingBot()
+    query = _PhotoQuery("xray:structure:imaging_devices", [])
+    update = make_update(query, bot)
+    context = make_context(bot)
+    context.application = _ManagedApplication()
+
+    # route returns while the content send is still blocked; the update
+    # dispatcher is therefore free to receive /cancel and other users' updates.
+    assert await equipment_callbacks.route(update, context, query.data)
+    task = manager._tasks[42]
+    await bot.send_started.wait()
+    assert query.answers == [(None, False)]
+    assert manager.active_count == 1
+
+    # A second tap from the same user is rejected while the original display
+    # operation is active, preventing a duplicate copy of the same content.
+    duplicate_query = _PhotoQuery("xray:structure:imaging_devices", [])
+    duplicate_update = make_update(duplicate_query, bot)
+    assert await equipment_callbacks.route(
+        duplicate_update, context, duplicate_query.data,
+    )
+    assert duplicate_query.answers and duplicate_query.answers[-1][1] is True
+    assert manager.active_count == 1
+
+    bot.release_send.set()
+    await task
+    await asyncio.sleep(0)
+    assert len(bot.sent_messages) == 1
+    assert manager.active_count == 0
