@@ -30,6 +30,11 @@ def _required_text(value: str, field: str, maximum: int) -> str:
     return value
 
 
+def _validate_capability_flags(*values: bool) -> None:
+    if any(not isinstance(value, bool) for value in values):
+        raise ValueError("model capability flags must be booleans")
+
+
 def _validate_max_output_tokens(value: int | None) -> None:
     if value is not None and (
         isinstance(value, bool) or not isinstance(value, int) or value < 1
@@ -63,6 +68,7 @@ async def create_model(
 ) -> dict:
     external_model_id = _required_text(external_model_id, "external_model_id", 200)
     display_name = _required_text(display_name, "display_name", 100)
+    _validate_capability_flags(supports_chat, supports_vision, supports_audio_input)
     _validate_max_output_tokens(max_output_tokens)
 
     model_id = uuid.uuid4().hex
@@ -131,6 +137,7 @@ async def update_model_details(
     max_output_tokens: int | None,
 ) -> bool:
     display_name = _required_text(display_name, "display_name", 100)
+    _validate_capability_flags(supports_chat, supports_vision, supports_audio_input)
     _validate_max_output_tokens(max_output_tokens)
     async with app_connection.get_connection() as conn:
         cursor = await conn.execute(

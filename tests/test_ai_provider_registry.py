@@ -103,6 +103,16 @@ async def test_provider_and_model_constraints_are_enforced(temp_users_db):
 
 
 @pytest.mark.asyncio
+async def test_model_capability_flags_must_be_boolean(temp_users_db):
+    provider = await _provider()
+    with pytest.raises(ValueError, match="booleans"):
+        await ai_model_repository.create_model(
+            provider["id"], external_model_id="model-bad-flags",
+            display_name="Bad Flags", supports_chat="false",
+        )
+
+
+@pytest.mark.asyncio
 async def test_route_model_replacement_is_ordered_and_atomic(temp_users_db):
     provider = await _provider()
     first = await ai_model_repository.create_model(
