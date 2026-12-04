@@ -156,25 +156,38 @@ async def update_model_details(
 
 
 async def set_model_enabled(model_id: str, enabled: bool) -> bool:
+    """Enable a model only when its provider and credential are currently usable."""
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be a boolean")
     async with app_connection.get_connection() as conn:
-        if enabled:
-            async with conn.execute(
-                """SELECT p.enabled, p.secret_ciphertext
-                   FROM ai_models m
-                   JOIN ai_providers p ON p.id = m.provider_id
-                   WHERE m.id = ?""",
-                (model_id,),
-            ) as cursor:
-                provider = await cursor.fetchone()
-            if provider is None:
-                return False
-            if not provider[0] or provider[1] is None:
-                raise ModelProviderNotReady("provider is disabled or has no stored credential")
-        cursor = await conn.execute(
-            "UPDATE ai_models SET enabled = ?, updated_at = ? WHERE id = ?",
-            (int(enabled), _now_utc(), model_id),
-        )
-        await conn.commit()
-        return cursor.rowcount > 0
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            if enabled:
+                async with conn.execute(
+                    """SELECT m.provider_id, p.enabled, p.secret_ciphertext,
+                              p.secret_nonce, p.secret_key_version, p.secret_fingerprint
+                       FROM ai_models m
+                       JOIN ai_providers p ON p.id = m.provider_id
+                       WHERE m.id = ?""",
+                    (model_id,),
+                ) as cursor:
+                    provider = await cursor.fetchone()
+                if provider is None:
+                    await conn.rollback()
+                    return False
+                if not provider[1] or provider[2] is None:
+                    raise ModelProviderNotReady(
+                        "provider is disabled or has no stored credential"
+                    )
+                from ..services.ai_secret_store import _decrypt_provider_credential_record
+
+                _decrypt_provider_credential_record(provider[0], tuple(provider[2:]))
+            cursor = await conn.execute(
+                "UPDATE ai_models SET enabled = ?, updated_at = ? WHERE id = ?",
+                (int(enabled), _now_utc(), model_id),
+            )
+            await conn.commit()
+            return cursor.rowcount > 0
+        except BaseException:
+            await conn.rollback()
+            raise

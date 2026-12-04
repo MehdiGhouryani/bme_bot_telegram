@@ -130,22 +130,35 @@ async def update_provider_details(
 
 
 async def set_provider_enabled(provider_id: str, enabled: bool, *, updated_by: int) -> bool:
-    """Only enable an API-key connection after encrypted credentials exist."""
+    """Enable only when the encrypted credential authenticates with its master key."""
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be a boolean")
     async with app_connection.get_connection() as conn:
-        async with conn.execute(
-            "SELECT secret_ciphertext FROM ai_providers WHERE id = ?",
-            (provider_id,),
-        ) as cursor:
-            row = await cursor.fetchone()
-        if row is None:
-            return False
-        if enabled and row[0] is None:
-            raise ProviderCredentialMissing("provider has no stored credential")
-        cursor = await conn.execute(
-            "UPDATE ai_providers SET enabled = ?, updated_by = ?, updated_at = ? WHERE id = ?",
-            (int(enabled), int(updated_by), _now_utc(), provider_id),
-        )
-        await conn.commit()
-        return cursor.rowcount > 0
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            async with conn.execute(
+                """SELECT secret_ciphertext, secret_nonce, secret_key_version, secret_fingerprint
+                   FROM ai_providers WHERE id = ?""",
+                (provider_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            if row is None:
+                await conn.rollback()
+                return False
+            if enabled:
+                if row[0] is None:
+                    raise ProviderCredentialMissing("provider has no stored credential")
+                from ..services.ai_secret_store import _decrypt_provider_credential_record
+
+                _decrypt_provider_credential_record(provider_id, row)
+            cursor = await conn.execute(
+                """UPDATE ai_providers
+                   SET enabled = ?, updated_by = ?, updated_at = ?
+                   WHERE id = ?""",
+                (int(enabled), int(updated_by), _now_utc(), provider_id),
+            )
+            await conn.commit()
+            return cursor.rowcount > 0
+        except BaseException:
+            await conn.rollback()
+            raise
