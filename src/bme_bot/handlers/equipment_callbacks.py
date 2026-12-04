@@ -634,12 +634,30 @@ async def handle_device_action(
 
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> bool:
     """اگر data مربوط به درخت تجهیزات بود True."""
+    manager = get_operation_manager(context)
+    user = update.effective_user
+    is_equipment_callback = (
+        menu_builder.is_device(data)
+        or menu_builder.decode_device_action(data) is not None
+        or menu_builder.is_menu(data)
+    )
+    if (
+        is_equipment_callback
+        and manager is not None
+        and user is not None
+        and manager.active_feature(user.id) == "equipment"
+    ):
+        await _safe_answer(
+            update.callback_query,
+            "نمایش اطلاعات قبلی هنوز در حال انجام است؛ پس از پایان آن دوباره از منو استفاده کنید.",
+            alert=True,
+        )
+        return True
+
     if menu_builder.is_device(data):
         await handle_device_click(update, context, data)
         return True
     if menu_builder.decode_device_action(data) is not None:
-        manager = get_operation_manager(context)
-        user = update.effective_user
         if manager is None:
             await handle_device_action(update, context, data)
             return True
