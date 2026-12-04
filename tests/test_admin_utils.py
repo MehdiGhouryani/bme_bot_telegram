@@ -104,6 +104,37 @@ async def temp_users_db(tmp_path, monkeypatch):
     await app_connection.setup_users_database()
     return db_path
 
+@pytest.mark.asyncio
+async def test_legacy_admin_rows_migrate_to_regular_without_data_loss(tmp_path, monkeypatch):
+    import sqlite3
+
+    db_path = tmp_path / "legacy_users.db"
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(db_path))
+    monkeypatch.setattr(admin_utils, "_dynamic_admin_ids", set())
+    monkeypatch.setattr(admin_utils, "_dynamic_main_admin_ids", set())
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "CREATE TABLE admins (user_id INTEGER PRIMARY KEY, added_by INTEGER NOT NULL, added_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO admins (user_id, added_by, added_at) VALUES (777, 111, '2026-01-02 03:04:05')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    await app_connection.setup_users_database()
+
+    rows = await admins_repository.list_admins()
+    assert rows == [{
+        "user_id": 777, "added_by": 111, "added_at": "2026-01-02 03:04:05", "role": "regular",
+    }]
+
+
+
+
 
 def test_is_admin_true_for_static_env_list(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["111"])
