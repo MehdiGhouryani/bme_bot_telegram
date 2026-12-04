@@ -381,6 +381,19 @@ async def _show_items(
 
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     query = update.callback_query
+    manager = get_operation_manager(context)
+    user = update.effective_user
+    if (
+        data.startswith(("maint_view_item:", "maint_view_v:", "maint_view_open:"))
+        and manager is not None
+        and user is not None
+        and manager.active_feature(user.id) == "equipment"
+    ):
+        await query.answer(
+            "نمایش اطلاعات قبلی هنوز در حال انجام است؛ پس از پایان آن دوباره از منو استفاده کنید.",
+            show_alert=True,
+        )
+        return
 
     if data.startswith(("maint_view_item:", "maint_view_v:")):
         parts = data.split(":", 2)
@@ -391,8 +404,6 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
         if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
-        manager = get_operation_manager(context)
-        user = update.effective_user
         if manager is None:
             await _show_items(update, context, device, item_key)
             return
