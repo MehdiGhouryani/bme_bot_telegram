@@ -1,0 +1,57 @@
+import asyncio
+
+import pytest
+
+from bme_bot.utils.equipment_delivery import ChatMessageRateLimiter
+
+
+@pytest.mark.asyncio
+async def test_concurrent_reservations_for_same_chat_are_spaced():
+    limiter = ChatMessageRateLimiter()
+    loop = asyncio.get_running_loop()
+    send_starts = []
+
+    async def reserve_slot():
+        await limiter.acquire(chat_id=12345, interval_seconds=0.025)
+        send_starts.append(loop.time())
+
+    await asyncio.gather(*(reserve_slot() for _ in range(5)))
+
+    assert len(send_starts) == 5
+    ordered = sorted(send_starts)
+    assert all(
+        later - earlier >= 0.020
+        for earlier, later in zip(ordered, ordered[1:])
+    )
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_deferral_blocks_all_operations_in_same_chat():
+    limiter = ChatMessageRateLimiter()
+    chat_id = 67890
+
+    await limiter.defer(chat_id, retry_after=0.06, margin_seconds=0)
+    started_at = asyncio.get_running_loop().time()
+    await limiter.acquire(chat_id, interval_seconds=0.01)
+    elapsed = asyncio.get_running_loop().time() - started_at
+
+    assert elapsed >= 0.05
+
+
+@pytest.mark.asyncio
+async def test_different_chats_do_not_share_wait_schedule():
+    limiter = ChatMessageRateLimiter()
+    loop = asyncio.get_running_loop()
+
+    await limiter.acquire(chat_id=111, interval_seconds=0.04)
+    started_at = loop.time()
+    await limiter.acquire(chat_id=222, interval_seconds=0.04)
+
+    assert loop.time() - started_at < 0.025
+
+
+@pytest.mark.asyncio
+async def test_zero_interval_is_no_wait_and_does_not_create_chat_state():
+    limiter = ChatMessageRateLimiter()
+    await limiter.acquire(chat_id=123, interval_seconds=0)
+    assert not limiter._states_by_loop
