@@ -15,14 +15,21 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
-async def add_admin(user_id: int, added_by: int) -> None:
-    """ادمین جدید اضافه می‌کند (idempotent — اگر از قبل بود، فقط added_by/
-    added_at رو به‌روز می‌کنه، خطا نمی‌ده)."""
+async def add_admin(user_id: int, added_by: int, role: str = "regular") -> None:
+    """Add or update a dynamic admin and persist its authorization role.
+
+    Existing rows default to regular during the additive schema migration.
+    """
+    if role not in {"regular", "main"}:
+        raise ValueError("role must be 'regular' or 'main'")
+
+    now = _now_iso()
     async with app_connection.get_connection() as conn:
         await conn.execute(
-            "INSERT INTO admins (user_id, added_by, added_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(user_id) DO UPDATE SET added_by = ?, added_at = ?",
-            (user_id, added_by, _now_iso(), added_by, _now_iso()),
+            "INSERT INTO admins (user_id, added_by, added_at, role) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET "
+            "added_by = excluded.added_by, added_at = excluded.added_at, role = excluded.role",
+            (user_id, added_by, now, role),
         )
         await conn.commit()
 
@@ -40,9 +47,9 @@ async def list_admins() -> list[dict]:
     """همه‌ی ادمین‌های دینامیک، قدیمی‌ترین اول (ترتیب افزوده‌شدن)."""
     async with app_connection.get_connection() as conn:
         async with conn.execute(
-            "SELECT user_id, added_by, added_at FROM admins ORDER BY added_at ASC"
+            "SELECT user_id, added_by, added_at, role FROM admins ORDER BY added_at ASC"
         ) as cursor:
             rows = await cursor.fetchall()
 
-    columns = ("user_id", "added_by", "added_at")
+    columns = ("user_id", "added_by", "added_at", "role")
     return [dict(zip(columns, row)) for row in rows]
