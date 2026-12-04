@@ -81,6 +81,12 @@ def get_all_admin_ids() -> list:
     return list(dict.fromkeys([*static_ids, *_dynamic_admin_ids]))
 
 
+def get_main_admin_ids() -> list[str]:
+    """Return all main-admin recipients, with the configured legacy ID first."""
+    configured = [str(config.MAIN_ADMIN_CHAT_ID)] if config.MAIN_ADMIN_CHAT_ID else []
+    return list(dict.fromkeys([*configured, *sorted(_dynamic_main_admin_ids)]))
+
+
 async def notify_admins(context: ContextTypes.DEFAULT_TYPE, text: str, parse_mode=None) -> None:
     """پیامی را به همه‌ی ادمین‌ها می‌فرستد — هم فهرست استاتیک ADMIN_CHAT_ID
     (از .env)، هم ادمین‌های دینامیک (اضافه‌شده از پنل). یک user_id که به هر
