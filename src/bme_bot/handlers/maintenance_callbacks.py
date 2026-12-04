@@ -29,6 +29,7 @@ from ..utils.operation_manager import get_operation_manager
 from ..utils.equipment_delivery import (
     chat_send_interval_seconds,
     defer_equipment_chat_sends,
+    equipment_chat_delivery_session,
     wait_for_equipment_chat_send,
 )
 from ..utils.text_chunking import split_into_chunks, utf16_len
@@ -407,10 +408,11 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         if manager is None:
-            if not await maintenance_repository.get_section(device, item_key):
-                await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
-                return
-            await _show_items(update, context, device, item_key)
+            async with equipment_chat_delivery_session(query.message.chat_id):
+                if not await maintenance_repository.get_section(device, item_key):
+                    await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
+                    return
+                await _show_items(update, context, device, item_key)
             return
         if user is None:
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
@@ -420,19 +422,20 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
 
         async def run_maintenance_items():
             await start_operation.wait()
-            # Keep even section validation off the sequential update dispatcher.
-            if not await maintenance_repository.get_section(device, item_key):
-                interval = chat_send_interval_seconds(
-                    getattr(getattr(update, "effective_chat", None), "type", "private")
+            async with equipment_chat_delivery_session(query.message.chat_id):
+                # Keep even section validation off the sequential update dispatcher.
+                if not await maintenance_repository.get_section(device, item_key):
+                    interval = chat_send_interval_seconds(
+                        getattr(getattr(update, "effective_chat", None), "type", "private")
+                    )
+                    await wait_for_equipment_chat_send(query.message.chat_id, interval)
+                    await context.bot.send_message(
+                        chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
+                    )
+                    return
+                await _show_items(
+                    update, context, device, item_key, callback_answered=True,
                 )
-                await wait_for_equipment_chat_send(query.message.chat_id, interval)
-                await context.bot.send_message(
-                    chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
-                )
-                return
-            await _show_items(
-                update, context, device, item_key, callback_answered=True,
-            )
 
         accepted = manager.submit(
             context.application,
