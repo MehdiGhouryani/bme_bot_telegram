@@ -165,3 +165,26 @@ async def test_cancel_helper_ignores_non_command_updates():
     assert manager.active_count == 1
     await manager.cancel_user(99)
 
+
+
+
+@pytest.mark.asyncio
+async def test_active_feature_tracks_only_the_running_user_operation():
+    manager = ManagedOperationManager(max_active=2)
+    app = FakeApplication()
+    started = asyncio.Event()
+    blocker = asyncio.Event()
+
+    async def operation():
+        started.set()
+        await blocker.wait()
+
+    assert manager.active_feature(42) is None
+    assert manager.submit(app, user_id=42, feature="equipment", operation=operation())
+    await started.wait()
+
+    assert manager.active_feature(42) == "equipment"
+    assert manager.active_feature(99) is None
+
+    await manager.cancel_user(42)
+    assert manager.active_feature(42) is None
