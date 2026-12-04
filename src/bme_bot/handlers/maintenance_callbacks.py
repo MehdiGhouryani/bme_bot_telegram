@@ -26,6 +26,11 @@ from ..utils import error_reporting
 from ..utils.rich_message import send_rich_message_result
 from ..utils.telegram_delivery import DeliveryResult, DeliveryStatus, call_telegram_once
 from ..utils.operation_manager import get_operation_manager
+from ..utils.equipment_delivery import (
+    chat_send_interval_seconds,
+    defer_equipment_chat_sends,
+    wait_for_equipment_chat_send,
+)
 from ..utils.text_chunking import split_into_chunks, utf16_len
 
 logger = logging.getLogger(__name__)
@@ -93,6 +98,10 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
         # Only a definite edit rejection permits replacing the old message.
         # A network timeout may mean the edit already happened, so sending a
         # second menu would create a duplicate screen.
+        await wait_for_equipment_chat_send(
+            query.message.chat_id,
+            chat_send_interval_seconds(getattr(getattr(update, "effective_chat", None), "type", "private")),
+        )
         send_result = await call_telegram_once(
             lambda: context.bot.send_message(
                 chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
@@ -139,11 +148,16 @@ async def _send_text_item(
 ) -> DeliveryResult:
     if not text_content or not text_content.strip():
         return DeliveryResult(DeliveryStatus.REJECTED, error_type="EmptyText")
+    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
     rich_result = await send_rich_message_result(context.bot, chat_id, text_content)
     if rich_result.status is DeliveryStatus.SENT:
         return rich_result
     if rich_result.status is not DeliveryStatus.REJECTED:
         # A network timeout may already have delivered the Rich message; never duplicate it.
+        if rich_result.status is DeliveryStatus.RATE_LIMITED:
+            await defer_equipment_chat_sends(
+                chat_id, rich_result.retry_after, min_interval_seconds,
+            )
         return rich_result
     chunks = split_into_chunks(text_content)
     if not chunks:
@@ -151,12 +165,15 @@ async def _send_text_item(
     sent_message_ids: list[int] = []
     try:
         for index, chunk in enumerate(chunks):
-            if index and min_interval_seconds > 0:
-                await asyncio.sleep(min_interval_seconds)
+            await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
             result = await call_telegram_once(
                 lambda chunk=chunk: context.bot.send_message(chat_id=chat_id, text=chunk),
                 label=f"{label}:text:{index}",
             )
+            if result.status is DeliveryStatus.RATE_LIMITED:
+                await defer_equipment_chat_sends(
+                    chat_id, result.retry_after, min_interval_seconds,
+                )
             if result.status is not DeliveryStatus.SENT:
                 await _cleanup_known_messages(
                     context, chat_id, sent_message_ids,
@@ -201,6 +218,7 @@ async def _send_item(
             )
         return DeliveryResult(DeliveryStatus.REJECTED, error_type="MissingFileId")
 
+    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
     if content_type == "photo":
         media_result = await call_telegram_once(
             lambda: context.bot.send_photo(chat_id=chat_id, photo=file_id),
@@ -212,6 +230,10 @@ async def _send_item(
             label=f"maintenance_item:{index}:video",
         )
 
+    if media_result.status is DeliveryStatus.RATE_LIMITED:
+        await defer_equipment_chat_sends(
+            chat_id, media_result.retry_after, min_interval_seconds,
+        )
     if media_result.status is DeliveryStatus.REJECTED:
         if caption.strip():
             caption_result = await _send_text_item(
@@ -233,8 +255,6 @@ async def _send_item(
     if caption.strip():
         media_message_id = getattr(media_result.value, "message_id", None)
         try:
-            if min_interval_seconds > 0:
-                await asyncio.sleep(min_interval_seconds)
             caption_result = await _send_text_item(
                 context, chat_id, caption, label=f"maintenance_item:{index}:caption",
                 min_interval_seconds=min_interval_seconds,
@@ -273,16 +293,14 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
 
     await query.answer()
     chat_id = query.message.chat_id
-    chat_type = getattr(getattr(update, "effective_chat", None), "type", "private")
-    # Keep a safety margin under Telegram's documented per-chat send limits.
-    min_interval_seconds = 1.1 if chat_type == "private" else 3.1
+    min_interval_seconds = chat_send_interval_seconds(
+        getattr(getattr(update, "effective_chat", None), "type", "private")
+    )
     delivered = 0
     failed = 0
 
     for index, item in enumerate(items, start=1):
         try:
-            if index > 1 and min_interval_seconds > 0:
-                await asyncio.sleep(min_interval_seconds)
             result = await _send_item(
                 context, chat_id, item, index=index,
                 min_interval_seconds=min_interval_seconds,
@@ -326,8 +344,7 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
     back_markup = InlineKeyboardMarkup([[
         InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)
     ]])
-    if items and min_interval_seconds > 0:
-        await asyncio.sleep(min_interval_seconds)
+    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
     notice = await call_telegram_once(
         lambda: context.bot.send_message(
             chat_id=chat_id, text=summary + "\n\n⬅️ برای بازگشت بزنید:",
@@ -335,6 +352,8 @@ async def _show_items(update: Update, context: ContextTypes.DEFAULT_TYPE, device
         ),
         label=f"maintenance_summary:{device}:{item_key}",
     )
+    if notice.status is DeliveryStatus.RATE_LIMITED:
+        await defer_equipment_chat_sends(chat_id, notice.retry_after, min_interval_seconds)
     if notice.status is not DeliveryStatus.SENT:
         logger.warning(
             "maintenance summary delivery failed device=%s item_key=%s status=%s",
