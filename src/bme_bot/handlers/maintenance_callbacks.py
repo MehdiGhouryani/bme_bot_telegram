@@ -290,10 +290,15 @@ async def _show_items(
     callback_answered: bool = False,
 ) -> None:
     query = update.callback_query
+    chat_id = query.message.chat_id
+    min_interval_seconds = chat_send_interval_seconds(
+        getattr(getattr(update, "effective_chat", None), "type", "private")
+    )
     if not await maintenance_repository.is_enabled(device):
         if callback_answered:
+            await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
             await context.bot.send_message(
-                chat_id=query.message.chat_id, text="این بخش تعمیرات غیرفعال است.",
+                chat_id=chat_id, text="این بخش تعمیرات غیرفعال است.",
             )
         else:
             await query.answer("این بخش تعمیرات غیرفعال است.", show_alert=True)
@@ -301,8 +306,9 @@ async def _show_items(
     items = await maintenance_repository.get_items(device, item_key)
     if not items:
         if callback_answered:
+            await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
             await context.bot.send_message(
-                chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
+                chat_id=chat_id, text=_NOT_FOUND_MESSAGE,
             )
         else:
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
@@ -310,10 +316,6 @@ async def _show_items(
 
     if not callback_answered:
         await query.answer()
-    chat_id = query.message.chat_id
-    min_interval_seconds = chat_send_interval_seconds(
-        getattr(getattr(update, "effective_chat", None), "type", "private")
-    )
     delivered = 0
     failed = 0
 
@@ -401,10 +403,13 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         _, device, item_key = parts
-        if not menu_builder.is_device(device) or not await maintenance_repository.get_section(device, item_key):
+        if not menu_builder.is_device(device):
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         if manager is None:
+            if not await maintenance_repository.get_section(device, item_key):
+                await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
+                return
             await _show_items(update, context, device, item_key)
             return
         if user is None:
@@ -415,6 +420,16 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
 
         async def run_maintenance_items():
             await start_operation.wait()
+            # Keep even section validation off the sequential update dispatcher.
+            if not await maintenance_repository.get_section(device, item_key):
+                interval = chat_send_interval_seconds(
+                    getattr(getattr(update, "effective_chat", None), "type", "private")
+                )
+                await wait_for_equipment_chat_send(query.message.chat_id, interval)
+                await context.bot.send_message(
+                    chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
+                )
+                return
             await _show_items(
                 update, context, device, item_key, callback_answered=True,
             )
@@ -432,7 +447,7 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
                 show_alert=True,
             )
         else:
-            # Release the Telegram callback spinner before querying or sending items.
+            # Acknowledge before the section lookup and any content DB reads.
             await query.answer()
             start_operation.set()
         return
