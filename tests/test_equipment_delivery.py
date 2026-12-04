@@ -1,8 +1,12 @@
-import asyncio
+import sys
+from pathlib import Path
 
 import pytest
 
-from bme_bot.utils.equipment_delivery import ChatMessageRateLimiter
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from bme_bot.utils.equipment_delivery import ChatMessageRateLimiter  # noqa: E402
 
 
 @pytest.mark.asyncio
