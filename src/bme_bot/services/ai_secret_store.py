@@ -21,11 +21,11 @@ from ..db import app_connection
 from ..db import ai_provider_secret_repository as secret_repository
 
 
-_KEY_VERSION_RE = re.compile(r"v[1-9][0-9]{0,2}\\Z")
+_KEY_VERSION_RE = re.compile(r"v[1-9][0-9]{0,2}$")
 _NONCE_BYTES = 12
 _MASTER_KEY_BYTES = 32
 _MAX_SECRET_BYTES = 8192
-_AAD_PREFIX = b"bme_bot.ai_provider_credential.v1\\x00"
+_AAD_PREFIX = b"bme_bot.ai_provider_credential.v1" + bytes((0,))
 _FINGERPRINT_KEY_LABEL = b"bme_bot.ai_provider_fingerprint_key.v1"
 
 
@@ -90,7 +90,7 @@ def _aad(provider_id: str, version: str) -> bytes:
     return (
         _AAD_PREFIX
         + provider_id.encode("utf-8")
-        + b"\\x00"
+        + bytes((0,))
         + version.encode("ascii")
     )
 
@@ -100,7 +100,7 @@ def _fingerprint(master_key: bytes, provider_id: str, secret: bytes) -> str:
     fingerprint_key = hmac.new(
         master_key, _FINGERPRINT_KEY_LABEL, hashlib.sha256,
     ).digest()
-    payload = provider_id.encode("utf-8") + b"\\x00" + secret
+    payload = provider_id.encode("utf-8") + bytes((0,)) + secret
     return hmac.new(fingerprint_key, payload, hashlib.sha256).hexdigest()[:20]
 
 
@@ -110,7 +110,7 @@ def _normalise_secret(value: str) -> bytes:
     value = value.strip()
     if not value:
         raise ValueError("credential must not be empty")
-    if "\\x00" in value:
+    if chr(0) in value:
         raise ValueError("credential contains an unsupported character")
     try:
         secret = value.encode("utf-8")

@@ -116,6 +116,10 @@ async def test_secret_input_validation_and_unknown_provider_are_safe(
         await ai_secret_store.store_provider_credential(
             provider["id"], "x" * 8193, updated_by=321,
         )
+    with pytest.raises(ValueError, match="unsupported character"):
+        await ai_secret_store.store_provider_credential(
+            provider["id"], "prefix\x00suffix", updated_by=321,
+        )
     with pytest.raises(ValueError, match="text"):
         await ai_secret_store.store_provider_credential(
             provider["id"], None, updated_by=321,
@@ -146,6 +150,14 @@ async def test_missing_or_malformed_master_key_fails_closed(
         await ai_secret_store.store_provider_credential(
             provider["id"], "replacement-secret", updated_by=999,
         )
+
+    monkeypatch.setenv("AI_CREDENTIALS_MASTER_KEY_V1", base64.b64encode(bytes(range(32))).decode("ascii"))
+    monkeypatch.setenv("AI_CREDENTIALS_ACTIVE_KEY_VERSION", "v0")
+    with pytest.raises(ai_secret_store.SecretStoreConfigurationError):
+        await ai_secret_store.store_provider_credential(
+            provider["id"], "replacement-secret", updated_by=999,
+        )
+    monkeypatch.setenv("AI_CREDENTIALS_ACTIVE_KEY_VERSION", "v1")
 
     assert await ai_secret_store.load_provider_credential(provider["id"]) == "preserved-secret"
 
