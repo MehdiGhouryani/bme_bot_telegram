@@ -117,7 +117,7 @@ async def replace_route_models(route_key: str, models: list[dict]) -> None:
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be a boolean")
         if model_id in seen_models or priority in seen_priorities:
-            raise ValueError("model IDs and priorities must be unique within a route")
+            raise ValueError("model IDs and priority values must be unique within a route")
         seen_models.add(model_id)
         seen_priorities.add(priority)
         normalized.append((route_key, model_id, priority, int(enabled)))
