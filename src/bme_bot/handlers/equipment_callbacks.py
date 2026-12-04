@@ -595,7 +595,7 @@ async def handle_device_action(
 
     # --- سایر اکشن‌های متنی ---
     device_info = await equipment_repository.get_action_text(device, action)
-    if not device_info:
+    if not device_info or not device_info.strip():
         # همون منطق بالا: ادمین باید بتونه فیلد خالی رو از همین‌جا پر کنه.
         if is_admin(update.effective_user.id):
             reply_markup = with_admin_edit_button(
