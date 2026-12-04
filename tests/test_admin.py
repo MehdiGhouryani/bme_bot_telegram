@@ -1051,11 +1051,34 @@ async def test_open_admin_panel_passes_is_main_flag_through(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_dynamic_main_admin_sees_admin_management_button(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    monkeypatch.setattr(admin_utils, "_dynamic_admin_ids", {"888"})
+    monkeypatch.setattr(admin_utils, "_dynamic_main_admin_ids", {"888"})
+
+    captured = {}
+
+    class _Msg:
+        async def reply_text(self, text_, **kwargs):
+            captured["reply_markup"] = kwargs.get("reply_markup")
+
+    update = SimpleNamespace(message=_Msg(), effective_user=SimpleNamespace(id=888))
+    await admin.open_admin_panel(update, _context())
+
+    labels = [btn.text for row in captured["reply_markup"].inline_keyboard for btn in row]
+    assert "🛡 مدیریت ادمین‌ها" in labels
+
+
+@pytest.mark.asyncio
 async def test_admin_menu_admins_shows_list_without_main_admin_marker(monkeypatch):
     monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
     monkeypatch.setattr(admins_repository, "list_admins", AsyncMock(
-        return_value=[{"user_id": 555, "added_by": 999, "added_at": "2026-08-31 00:00:00"}],
+        return_value=[
+            {"user_id": 555, "added_by": 999, "added_at": "2026-08-31 00:00:00", "role": "regular"},
+            {"user_id": 666, "added_by": 999, "added_at": "2026-08-31 00:01:00", "role": "main"},
+        ],
     ))
 
     update, _, edits = _admin_update(callback_data="admin_menu:admins", user_id=999)
@@ -1069,7 +1092,9 @@ async def test_admin_menu_admins_shows_list_without_main_admin_marker(monkeypatc
     assert "• 999" in text
     assert "• 111" in text
     assert "• 555" in text
+    assert "• 666" in text
     assert "اصلی" not in text
+    assert "عادی" not in text
 
 
 @pytest.mark.asyncio
