@@ -52,6 +52,7 @@ def _get_wal_setup_lock() -> asyncio.Lock:
 
 def make_connection_getter(
     db_path_provider: Callable[[], str], *, wal: bool = False, must_exist: bool = False,
+    foreign_keys: bool = False,
 ):
     """یک context manager async می‌سازد که هر بار فراخوانی، یک اتصال aiosqlite
     تازه به مسیر برگردانده‌شده از db_path_provider() باز و در پایان می‌بندد.
@@ -88,6 +89,9 @@ def make_connection_getter(
         else:
             conn = await aiosqlite.connect(path, timeout=_BUSY_TIMEOUT_SECONDS)
         try:
+            # SQLite foreign-key enforcement is per connection, not per database file.
+            if foreign_keys:
+                await conn.execute("PRAGMA foreign_keys=ON")
             if wal and path not in _wal_enabled_paths:
                 async with _get_wal_setup_lock():
                     # Re-check after acquiring the lock: another connection
