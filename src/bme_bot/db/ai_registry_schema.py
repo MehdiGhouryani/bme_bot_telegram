@@ -70,7 +70,7 @@ async def setup_ai_registry_tables() -> None:
                            include_legacy_fallback INTEGER NOT NULL DEFAULT 1
                                CHECK (include_legacy_fallback IN (0, 1)),
                            updated_at TEXT NOT NULL
-                           ))''')
+                           )''')
 
         await conn.execute('''CREATE TABLE IF NOT EXISTS ai_route_models
                           (route_key TEXT NOT NULL,
