@@ -1116,6 +1116,89 @@ async def test_admin_menu_admins_add_shows_role_choice_for_main_admin(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_dynamic_admin_submenu_offers_role_change_only_for_env_independent_rows(
+    monkeypatch,
+):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
+    markup = admin._admins_submenu_markup([
+        {"user_id": 111, "role": "regular"},
+        {"user_id": 777, "role": "regular"},
+    ])
+    callbacks = [
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+    ]
+    assert "admin_menu:admins_role:777" in callbacks
+    assert "admin_menu:admins_role_set:777:regular" not in callbacks
+    assert "admin_menu:admins_role:111" not in callbacks
+    assert "admin_menu:admins_remove:111" not in callbacks
+
+
+@pytest.mark.asyncio
+async def test_admin_can_open_dynamic_role_change_menu(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    update, _, edits = _admin_update(
+        callback_data="admin_menu:admins_role:777", user_id=999,
+    )
+    await admin.handle_admin_menu_callback(update, _context())
+    assert len(edits) == 1
+    assert "777" in edits[0][1]
+    callbacks = [
+        button.callback_data
+        for row in update.callback_query.edit_message_text.call_args.kwargs["reply_markup"].inline_keyboard
+        for button in row
+    ]
+    assert "admin_menu:admins_role_set:777:regular" in callbacks
+    assert "admin_menu:admins_role_set:777:main" in callbacks
+
+
+@pytest.mark.asyncio
+async def test_admin_can_change_dynamic_admin_role_and_audit_it(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    change_mock = AsyncMock(return_value=True)
+    audit_mock = AsyncMock()
+    monkeypatch.setattr(admin_utils, "update_dynamic_admin_role", change_mock)
+    monkeypatch.setattr(admin_actions_repository, "log_action", audit_mock)
+    monkeypatch.setattr(admins_repository, "list_admins", AsyncMock(return_value=[]))
+    monkeypatch.setattr(admin, "_format_admins_message", AsyncMock(return_value="لیست ادمین‌ها"))
+
+    update, _, edits = _admin_update(
+        callback_data="admin_menu:admins_role_set:777:main", user_id=999,
+    )
+    await admin.handle_admin_menu_callback(update, _context())
+
+    change_mock.assert_awaited_once_with(777, "main")
+    audit_mock.assert_awaited_once_with(999, "admin_role_changed", target="777:main")
+    assert "ادمین اصلی" in [call.args[0] for call in update.callback_query.message.reply_text.call_args_list] or update.callback_query.message.reply_text.await_count == 0
+    assert len(edits) == 1
+
+
+@pytest.mark.asyncio
+async def test_regular_admin_cannot_change_dynamic_admin_role(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
+    update, replies, edits = _admin_update(
+        callback_data="admin_menu:admins_role_set:777:main", user_id=111,
+    )
+    await admin.handle_admin_menu_callback(update, _context())
+    assert not edits
+    assert replies == [admin._NOT_ADMIN_MESSAGE]
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_edit_environment_main_admin_role(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    update, replies, edits = _admin_update(
+        callback_data="admin_menu:admins_role_set:999:regular", user_id=999,
+    )
+    await admin.handle_admin_menu_callback(update, _context())
+    assert not edits
+    assert any("Environment" in message for message in replies)
+
+
+@pytest.mark.asyncio
 async def test_admin_menu_admins_denied_for_admin_who_is_not_main(monkeypatch):
     """۱۱۱ ادمینه (تو ADMIN_CHAT_ID) ولی اصلی نیست — نباید به لیست ادمین‌ها
     دسترسی داشته باشه، حتی با ارسال مستقیم callback_data."""

@@ -34,13 +34,79 @@ async def add_admin(user_id: int, added_by: int, role: str = "regular") -> None:
         await conn.commit()
 
 
-async def remove_admin(user_id: int) -> bool:
-    """حذف می‌کند؛ True اگر واقعاً ردیفی حذف شد (یعنی از قبل ادمین دینامیک
-    بود)، False اگر اصلاً نبود."""
+class LastMainAdminRequired(ValueError):
+    """Raised when an operation would remove the last dynamic main admin."""
+
+
+async def remove_admin(user_id: int, *, allow_no_main: bool = False) -> bool:
+    """Delete one dynamic admin without orphaning main-admin authorization."""
     async with app_connection.get_connection() as conn:
-        cursor = await conn.execute("DELETE FROM admins WHERE user_id = ?", (user_id,))
-        await conn.commit()
-        return cursor.rowcount > 0
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            async with conn.execute(
+                "SELECT role FROM admins WHERE user_id = ?", (user_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            if row is None:
+                await conn.rollback()
+                return False
+            if row[0] == "main" and not allow_no_main:
+                async with conn.execute(
+                    "SELECT COUNT(*) FROM admins WHERE role = 'main'",
+                ) as cursor:
+                    count = (await cursor.fetchone())[0]
+                if count <= 1:
+                    raise LastMainAdminRequired(
+                        "at least one main admin must remain configured"
+                    )
+            cursor = await conn.execute(
+                "DELETE FROM admins WHERE user_id = ?", (user_id,),
+            )
+            await conn.commit()
+            return cursor.rowcount > 0
+        except BaseException:
+            await conn.rollback()
+            raise
+
+
+async def update_admin_role(
+    user_id: int,
+    role: str,
+    *,
+    allow_no_main: bool = False,
+) -> bool:
+    """Change one dynamic admin role and preserve at least one main admin."""
+    if role not in {"regular", "main"}:
+        raise ValueError("role must be 'regular' or 'main'")
+
+    async with app_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            async with conn.execute(
+                "SELECT role FROM admins WHERE user_id = ?", (user_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            if row is None:
+                await conn.rollback()
+                return False
+            if row[0] == "main" and role != "main" and not allow_no_main:
+                async with conn.execute(
+                    "SELECT COUNT(*) FROM admins WHERE role = 'main'",
+                ) as cursor:
+                    count = (await cursor.fetchone())[0]
+                if count <= 1:
+                    raise LastMainAdminRequired(
+                        "at least one main admin must remain configured"
+                    )
+            cursor = await conn.execute(
+                "UPDATE admins SET role = ? WHERE user_id = ?",
+                (role, user_id),
+            )
+            await conn.commit()
+            return cursor.rowcount > 0
+        except BaseException:
+            await conn.rollback()
+            raise
 
 
 async def list_admins() -> list[dict]:

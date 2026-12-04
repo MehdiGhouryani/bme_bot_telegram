@@ -234,6 +234,50 @@ async def test_remove_dynamic_admin_returns_false_when_not_an_admin(temp_users_d
     removed = await admin_utils.remove_dynamic_admin(999)
     assert removed is False
 
+@pytest.mark.asyncio
+async def test_update_dynamic_admin_role_persists_and_updates_authorization_cache(temp_users_db):
+    await admin_utils.add_dynamic_admin(777, added_by=111)
+    assert admin_utils.is_main_admin(777) is False
+
+    updated = await admin_utils.update_dynamic_admin_role(777, "main")
+
+    assert updated is True
+    assert admin_utils.is_main_admin(777) is True
+    stored = await admins_repository.list_admins()
+    assert stored[0]["role"] == "main"
+
+    await admin_utils.update_dynamic_admin_role(777, "regular")
+    assert admin_utils.is_main_admin(777) is False
+
+
+@pytest.mark.asyncio
+async def test_last_dynamic_main_admin_cannot_be_demoted_or_removed(temp_users_db, monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", None)
+    await admin_utils.add_dynamic_admin(777, added_by=111, role="main")
+
+    from bme_bot.db.admins_repository import LastMainAdminRequired
+
+    with pytest.raises(LastMainAdminRequired):
+        await admin_utils.update_dynamic_admin_role(777, "regular")
+    with pytest.raises(LastMainAdminRequired):
+        await admin_utils.remove_dynamic_admin(777)
+
+    assert admin_utils.is_main_admin(777) is True
+    assert (await admins_repository.list_admins())[0]["role"] == "main"
+
+
+@pytest.mark.asyncio
+async def test_last_dynamic_main_admin_can_be_demoted_when_environment_main_exists(
+    temp_users_db, monkeypatch,
+):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "111")
+    await admin_utils.add_dynamic_admin(777, added_by=111, role="main")
+
+    assert await admin_utils.update_dynamic_admin_role(777, "regular")
+    assert admin_utils.is_main_admin(777) is False
+    assert admin_utils.is_main_admin(111) is True
+
+
 
 @pytest.mark.asyncio
 async def test_notify_admins_includes_dynamic_admins_alongside_static_list(monkeypatch):

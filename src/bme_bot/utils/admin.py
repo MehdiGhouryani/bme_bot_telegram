@@ -67,11 +67,35 @@ async def add_dynamic_admin(user_id: int, added_by: int, role: str = "regular") 
         _dynamic_main_admin_ids.discard(admin_id)
 
 
-async def remove_dynamic_admin(user_id: int) -> bool:
-    removed = await admins_repository.remove_admin(user_id)
+async def update_dynamic_admin_role(user_id: int, role: str) -> bool:
+    """Persist a dynamic role change and update authorization caches immediately."""
+    if role not in {"regular", "main"}:
+        raise ValueError("role must be 'regular' or 'main'")
+    updated = await admins_repository.update_admin_role(
+        user_id,
+        role,
+        allow_no_main=bool(config.MAIN_ADMIN_CHAT_ID),
+    )
+    if not updated:
+        return False
     admin_id = str(user_id)
-    _dynamic_admin_ids.discard(admin_id)
-    _dynamic_main_admin_ids.discard(admin_id)
+    _dynamic_admin_ids.add(admin_id)
+    if role == "main":
+        _dynamic_main_admin_ids.add(admin_id)
+    else:
+        _dynamic_main_admin_ids.discard(admin_id)
+    return True
+
+
+async def remove_dynamic_admin(user_id: int) -> bool:
+    removed = await admins_repository.remove_admin(
+        user_id,
+        allow_no_main=bool(config.MAIN_ADMIN_CHAT_ID),
+    )
+    if removed:
+        admin_id = str(user_id)
+        _dynamic_admin_ids.discard(admin_id)
+        _dynamic_main_admin_ids.discard(admin_id)
     return removed
 
 
