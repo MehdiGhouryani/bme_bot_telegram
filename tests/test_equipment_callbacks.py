@@ -21,7 +21,10 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.handlers import equipment_callbacks  # noqa: E402
 from bme_bot.utils import messages  # noqa: E402
-from bme_bot.utils.operation_manager import ManagedOperationManager, OPERATION_MANAGER_KEY  # noqa: E402
+from bme_bot.utils.operation_manager import (  # noqa: E402
+    ManagedOperationManager,
+    OPERATION_MANAGER_KEY,
+)
 
 
 @pytest.fixture(autouse=True)
