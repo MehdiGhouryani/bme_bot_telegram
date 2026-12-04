@@ -60,3 +60,21 @@ async def test_zero_interval_is_no_wait_and_does_not_create_chat_state():
     limiter = ChatMessageRateLimiter()
     await limiter.acquire(chat_id=123, interval_seconds=0)
     assert not limiter._states_by_loop
+
+
+
+@pytest.mark.asyncio
+async def test_stale_state_pruning_preserves_future_rate_limit_cooldown():
+    limiter = ChatMessageRateLimiter(stale_after_seconds=0.01)
+    chat_id = 45678
+
+    await limiter.defer(chat_id, retry_after=0.08, margin_seconds=0)
+    await asyncio.sleep(0.02)
+
+    started_at = asyncio.get_running_loop().time()
+    await limiter.acquire(chat_id, interval_seconds=0.01)
+    elapsed = asyncio.get_running_loop().time() - started_at
+
+    # An idle state may be pruned only after its blocked/next-send deadlines
+    # have passed; otherwise a long RetryAfter could be forgotten.
+    assert elapsed >= 0.05
