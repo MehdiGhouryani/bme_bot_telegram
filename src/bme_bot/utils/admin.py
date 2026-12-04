@@ -27,39 +27,51 @@ from ..db import admins_repository
 logger = logging.getLogger(__name__)
 
 _dynamic_admin_ids: set[str] = set()
+_dynamic_main_admin_ids: set[str] = set()
 
 
 async def load_dynamic_admins() -> None:
-    """کش حافظه‌ای ادمین‌های دینامیک را از دیتابیس پر می‌کند — یک‌بار موقع
-    استارت بات (app._post_init)، بعد از setup_users_database. تا قبل از این
-    فراخوانی، is_admin() فقط config.ADMIN_CHAT_ID استاتیک را می‌بیند."""
-    global _dynamic_admin_ids
+    """Load dynamic admin IDs and main-admin roles from the database at startup."""
+    global _dynamic_admin_ids, _dynamic_main_admin_ids
     try:
         rows = await admins_repository.list_admins()
         _dynamic_admin_ids = {str(row["user_id"]) for row in rows}
+        _dynamic_main_admin_ids = {
+            str(row["user_id"]) for row in rows if row.get("role") == "main"
+        }
     except Exception as e:
         logger.error("failed to load dynamic admins from db: %s", e)
 
 
 def is_admin(user_id) -> bool:
-    return str(user_id) in config.ADMIN_CHAT_ID or str(user_id) in _dynamic_admin_ids
+    static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
+    return str(user_id) in {str(item) for item in static_ids} or str(user_id) in _dynamic_admin_ids
 
 
 def is_main_admin(user_id) -> bool:
-    """فقط ادمین اصلی (config.MAIN_ADMIN_CHAT_ID) — تنها کسی که مجاز است
-    ادمین اضافه/حذف کند. یک ادمین دینامیک یا حتی یک ردیف دیگر از فهرست
-    استاتیک ADMIN_CHAT_ID، is_main_admin نیست."""
-    return config.MAIN_ADMIN_CHAT_ID is not None and str(user_id) == str(config.MAIN_ADMIN_CHAT_ID)
+    """True for the configured legacy main admin or any panel-created main admin."""
+    configured_main = (
+        config.MAIN_ADMIN_CHAT_ID is not None
+        and str(user_id) == str(config.MAIN_ADMIN_CHAT_ID)
+    )
+    return configured_main or str(user_id) in _dynamic_main_admin_ids
 
 
-async def add_dynamic_admin(user_id: int, added_by: int) -> None:
-    await admins_repository.add_admin(user_id, added_by)
-    _dynamic_admin_ids.add(str(user_id))
+async def add_dynamic_admin(user_id: int, added_by: int, role: str = "regular") -> None:
+    await admins_repository.add_admin(user_id, added_by, role=role)
+    admin_id = str(user_id)
+    _dynamic_admin_ids.add(admin_id)
+    if role == "main":
+        _dynamic_main_admin_ids.add(admin_id)
+    else:
+        _dynamic_main_admin_ids.discard(admin_id)
 
 
 async def remove_dynamic_admin(user_id: int) -> bool:
     removed = await admins_repository.remove_admin(user_id)
-    _dynamic_admin_ids.discard(str(user_id))
+    admin_id = str(user_id)
+    _dynamic_admin_ids.discard(admin_id)
+    _dynamic_main_admin_ids.discard(admin_id)
     return removed
 
 
