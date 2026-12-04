@@ -17,6 +17,7 @@ from ..utils import error_reporting, messages
 from ..utils.admin import is_admin
 from ..utils.button_style import PRIMARY, styled_button
 from ..utils.equipment_content import prepare_equipment_text
+from ..utils.equipment_media import equipment_photo_filename
 from ..utils.legacy_markdown import LEGACY_LIMIT, legacy_to_plain, split_legacy
 from ..utils.text_chunking import utf16_len
 from ..utils.retry import async_retry
@@ -185,16 +186,38 @@ async def _notify_delivery_problem(
         )
 
 
+def _normalize_equipment_photo(photo, *, device: str):
+    """Keep known Telegram file IDs or valid JPEG/PNG BLOBs; ignore malformed values."""
+    if photo is None:
+        return None
+    if isinstance(photo, str):
+        return photo if photo.strip() else None
+    if isinstance(photo, (bytes, bytearray, memoryview)):
+        raw = bytes(photo)
+        if not raw:
+            return None
+        try:
+            equipment_photo_filename(raw)
+        except ValueError:
+            logger.warning("ignoring unsupported equipment photo blob device=%s", device)
+            return None
+        return raw
+
+    logger.warning(
+        "ignoring malformed equipment photo device=%s type=%s",
+        device, type(photo).__name__,
+    )
+    return None
+
+
 def _equipment_photo_upload_filename(photo) -> str | None:
     """Provide a filename so PTB can infer the MIME type of stored image bytes."""
     if not isinstance(photo, (bytes, bytearray, memoryview)):
         return None
-    image = bytes(photo[:12])
-    if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "equipment-photo.png"
-    if image.startswith(b"\xff\xd8\xff"):
-        return "equipment-photo.jpg"
-    return None
+    try:
+        return equipment_photo_filename(photo)
+    except ValueError:
+        return None
 
 async def _send_definition_photo(
     context: ContextTypes.DEFAULT_TYPE,
@@ -506,6 +529,13 @@ async def handle_device_action(
     # --- معرفی دستگاه (عکس) ---
     if action == "definition":
         result = await equipment_repository.get_definition_with_photo(device)
+        if result:
+            device_info, raw_device_photo = result
+            device_photo = _normalize_equipment_photo(raw_device_photo, device=device)
+            if not (device_info and device_info.strip()) and device_photo is None:
+                result = None
+            else:
+                result = (device_info, device_photo)
         if not result:
             # برای کاربر عادی همون پیام قبلی؛ برای ادمین دکمه‌ی ✏️ رو هم
             # نشون بده تا بتونه این فیلد خالی رو برای بار اول پر کنه —
