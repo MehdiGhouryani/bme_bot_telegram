@@ -170,7 +170,10 @@ def _users_submenu_markup() -> InlineKeyboardMarkup:
 
 
 async def _format_admins_message() -> str:
-    static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
+    static_ids = list(dict.fromkeys([
+        *(config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []),
+        *([str(config.MAIN_ADMIN_CHAT_ID)] if config.MAIN_ADMIN_CHAT_ID else []),
+    ]))
     dynamic_admins = await admins_repository.list_admins()
 
     lines = ["🛡 ادمین‌های ربات", ""]
@@ -189,14 +192,21 @@ async def _format_admins_message() -> str:
     return "\n".join(lines)
 
 
+def _environment_admin_ids() -> set[str]:
+    """IDs configured in Environment are managed there, not in the dynamic panel."""
+    static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
+    result = {str(item) for item in static_ids}
+    if config.MAIN_ADMIN_CHAT_ID:
+        result.add(str(config.MAIN_ADMIN_CHAT_ID))
+    return result
+
+
 def _admins_submenu_markup(dynamic_admins: list) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton("➕ افزودن ادمین", callback_data="admin_menu:admins_add")]]
     # فقط ادمین‌های دینامیک (اضافه‌شده از پنل) قابل حذف از اینجان — ردیف‌های
     # ADMIN_CHAT_ID استاتیک همچنان فقط با ویرایش .env قابل تغییرن، دقیقاً
     # مثل قبل، تا این پنل تناقضی با اون منبع ایجاد نکنه.
-    static_ids = {
-        str(item) for item in config.ADMIN_CHAT_ID
-    } if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else set()
+    static_ids = _environment_admin_ids()
     for row in dynamic_admins:
         user_id = str(row["user_id"])
         # .env-managed IDs remain controlled by Environment, not this dynamic list.
@@ -564,9 +574,9 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
             await query.answer("شناسه‌ی ادمین معتبر نیست.", show_alert=True)
             return
         target_id = int(raw_target)
-        if str(target_id) == str(config.MAIN_ADMIN_CHAT_ID):
+        if str(target_id) in _environment_admin_ids():
             await query.message.reply_text(
-                "نقش ادمین اصلیِ تعریف‌شده در Environment از این پنل قابل تغییر نیست."
+                "ادمین‌های تعریف‌شده در Environment از این پنل قابل تغییر نیستند."
             )
             return
         await query.edit_message_text(
@@ -616,6 +626,11 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
             await query.answer("شناسه‌ی ادمین معتبر نیست.", show_alert=True)
             return
         target_id = int(raw_target)
+        if str(target_id) in _environment_admin_ids():
+            await query.message.reply_text(
+                "ادمین‌های تعریف‌شده در Environment از این پنل قابل حذف نیستند."
+            )
+            return
         try:
             removed = await admin_utils.remove_dynamic_admin(target_id)
         except admins_repository.LastMainAdminRequired:

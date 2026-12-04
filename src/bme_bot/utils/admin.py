@@ -45,7 +45,15 @@ async def load_dynamic_admins() -> None:
 
 def is_admin(user_id) -> bool:
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    return str(user_id) in {str(item) for item in static_ids} or str(user_id) in _dynamic_admin_ids
+    configured_main = (
+        config.MAIN_ADMIN_CHAT_ID is not None
+        and str(user_id) == str(config.MAIN_ADMIN_CHAT_ID)
+    )
+    return (
+        configured_main
+        or str(user_id) in {str(item) for item in static_ids}
+        or str(user_id) in _dynamic_admin_ids
+    )
 
 
 def is_main_admin(user_id) -> bool:
@@ -92,17 +100,17 @@ async def remove_dynamic_admin(user_id: int) -> bool:
         user_id,
         allow_no_main=bool(config.MAIN_ADMIN_CHAT_ID),
     )
-    if removed:
-        admin_id = str(user_id)
-        _dynamic_admin_ids.discard(admin_id)
-        _dynamic_main_admin_ids.discard(admin_id)
+    admin_id = str(user_id)
+    _dynamic_admin_ids.discard(admin_id)
+    _dynamic_main_admin_ids.discard(admin_id)
     return removed
 
 
 def get_all_admin_ids() -> list:
-    """همه‌ی ادمین‌ها (استاتیک .env + دینامیک)، بدون تکرار و با حفظ ترتیب."""
+    """Return all configured and dynamic admin IDs without duplicates."""
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    return list(dict.fromkeys([*static_ids, *_dynamic_admin_ids]))
+    configured_main = [str(config.MAIN_ADMIN_CHAT_ID)] if config.MAIN_ADMIN_CHAT_ID else []
+    return list(dict.fromkeys([*static_ids, *configured_main, *_dynamic_admin_ids]))
 
 
 def get_main_admin_ids() -> list[str]:
@@ -121,7 +129,8 @@ async def notify_admins(context: ContextTypes.DEFAULT_TYPE, text: str, parse_mod
     به‌خاطر این شکست متوقف نمی‌شود.
     """
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    all_ids = dict.fromkeys([*static_ids, *_dynamic_admin_ids])  # ترتیب حفظ می‌شود، تکراری حذف
+    configured_main = [str(config.MAIN_ADMIN_CHAT_ID)] if config.MAIN_ADMIN_CHAT_ID else []
+    all_ids = dict.fromkeys([*static_ids, *configured_main, *_dynamic_admin_ids])
 
     if not all_ids:
         logger.warning("هیچ ادمینی (نه در ADMIN_CHAT_ID، نه دینامیک) پیدا نشد — پیام ارسال نشد.")

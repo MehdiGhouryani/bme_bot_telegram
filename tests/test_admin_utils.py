@@ -43,6 +43,16 @@ async def test_notify_admins_sends_to_all(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_notify_admins_includes_configured_main_admin_outside_static_list(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["111"])
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "222")
+    bot = FakeBot()
+    await notify_admins(SimpleNamespace(bot=bot), "پیام تست")
+
+    assert bot.sent == [("111", "پیام تست"), ("222", "پیام تست")]
+
+
+@pytest.mark.asyncio
 async def test_notify_admins_one_failure_does_not_block_others(monkeypatch):
     """یافته‌ی ۷: اگر ارسال به یک ادمین شکست بخورد، بقیه‌ی ادمین‌ها همچنان
     پیام را دریافت می‌کنند."""
@@ -140,6 +150,15 @@ def test_is_admin_true_for_static_env_list(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["111"])
     assert admin_utils.is_admin(111) is True
     assert admin_utils.is_admin(222) is False
+
+def test_configured_main_admin_is_admin_even_when_not_in_static_admin_list(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["222"])
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "111")
+
+    assert admin_utils.is_admin(111) is True
+    assert admin_utils.is_main_admin(111) is True
+    assert admin_utils.get_all_admin_ids() == ["222", "111"]
+
 
 
 def test_is_admin_true_for_dynamically_added_admin(monkeypatch):
