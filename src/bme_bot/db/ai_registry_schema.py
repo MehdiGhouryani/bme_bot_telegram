@@ -56,7 +56,7 @@ async def setup_ai_registry_tables() -> None:
                            updated_at TEXT NOT NULL,
                            UNIQUE (provider_id, external_model_id),
                            FOREIGN KEY (provider_id) REFERENCES ai_providers(id) ON DELETE RESTRICT
-                           ))''')
+                           )''')
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_ai_models_provider ON ai_models(provider_id, enabled)"
         )
@@ -81,7 +81,7 @@ async def setup_ai_registry_tables() -> None:
                            UNIQUE (route_key, priority),
                            FOREIGN KEY (route_key) REFERENCES ai_routes(route_key) ON DELETE RESTRICT,
                            FOREIGN KEY (model_id) REFERENCES ai_models(id) ON DELETE RESTRICT
-                           ))''')
+                           )''')
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_ai_route_models_order "
             "ON ai_route_models(route_key, enabled, priority)"
@@ -110,7 +110,7 @@ async def setup_ai_registry_tables() -> None:
                            ),
                            FOREIGN KEY (provider_id) REFERENCES ai_providers(id) ON DELETE SET NULL,
                            FOREIGN KEY (model_id) REFERENCES ai_models(id) ON DELETE SET NULL
-                           ))''')
+                           )''')
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_ai_provider_tests_provider_time "
             "ON ai_provider_test_runs(provider_id, tested_at DESC)"
