@@ -8,19 +8,21 @@ from __future__ import annotations
 
 import asyncio
 import weakref
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 
 @dataclass
 class _ChatState:
     lock: asyncio.Lock
+    delivery_lock: asyncio.Lock
     next_send_at: float = 0.0
     blocked_until: float = 0.0
     last_used_at: float = 0.0
 
 
 class ChatMessageRateLimiter:
-    """Serialize message slots per chat and per running event loop."""
+    """Serialize full content sessions and message slots per chat and event loop."""
 
     def __init__(self, *, stale_after_seconds: float = 300.0) -> None:
         if stale_after_seconds <= 0:
@@ -42,6 +44,7 @@ class ChatMessageRateLimiter:
             if (
                 old_chat_id != chat_id
                 and not old_state.lock.locked()
+                and not old_state.delivery_lock.locked()
                 and old_state.blocked_until <= now
                 and old_state.next_send_at <= now
                 and now - old_state.last_used_at > self._stale_after_seconds
@@ -50,11 +53,26 @@ class ChatMessageRateLimiter:
 
         state = states.get(chat_id)
         if state is None:
-            state = _ChatState(lock=asyncio.Lock(), last_used_at=now)
+            state = _ChatState(
+                lock=asyncio.Lock(),
+                delivery_lock=asyncio.Lock(),
+                last_used_at=now,
+            )
             states[chat_id] = state
         else:
             state.last_used_at = now
         return loop, state
+
+    @asynccontextmanager
+    async def session(self, chat_id: int):
+        """Hold one chat's complete equipment/maintenance delivery turn."""
+        loop, state = self._state_for(chat_id)
+        async with state.delivery_lock:
+            state.last_used_at = loop.time()
+            try:
+                yield
+            finally:
+                state.last_used_at = loop.time()
 
     async def acquire(self, chat_id: int, interval_seconds: float) -> None:
         """Reserve the next send slot; all tasks for a chat share this schedule."""
@@ -113,3 +131,10 @@ async def defer_equipment_chat_sends(
 ) -> None:
     delay = interval_seconds if retry_after is None else retry_after
     await _equipment_chat_rate_limiter.defer(chat_id, delay)
+
+
+@asynccontextmanager
+async def equipment_chat_delivery_session(chat_id: int):
+    """Serialize complete equipment/maintenance responses within one chat."""
+    async with _equipment_chat_rate_limiter.session(chat_id):
+        yield

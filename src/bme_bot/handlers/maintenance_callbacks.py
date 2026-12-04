@@ -29,6 +29,7 @@ from ..utils.operation_manager import get_operation_manager
 from ..utils.equipment_delivery import (
     chat_send_interval_seconds,
     defer_equipment_chat_sends,
+    equipment_chat_delivery_session,
     wait_for_equipment_chat_send,
 )
 from ..utils.text_chunking import split_into_chunks, utf16_len
@@ -90,34 +91,37 @@ async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     await query.answer()
     menu_text = f"🛠 تعمیرات و نگهداری — {device}\n\nیه زیربخش رو انتخاب کنید:"
     markup = InlineKeyboardMarkup(rows)
-    edit_result = await call_telegram_once(
-        lambda: query.edit_message_text(text=menu_text, reply_markup=markup),
-        label=f"maintenance_menu_edit:{device}",
-    )
-    if edit_result.status is DeliveryStatus.REJECTED:
-        # Only a definite edit rejection permits replacing the old message.
-        # A network timeout may mean the edit already happened, so sending a
-        # second menu would create a duplicate screen.
-        await wait_for_equipment_chat_send(
-            query.message.chat_id,
-            chat_send_interval_seconds(getattr(getattr(update, "effective_chat", None), "type", "private")),
+    # A rejected edit may fall back to a new chat message. Keep both the
+    # edit and fallback inside the same per-chat session as longer deliveries.
+    async with equipment_chat_delivery_session(query.message.chat_id):
+        edit_result = await call_telegram_once(
+            lambda: query.edit_message_text(text=menu_text, reply_markup=markup),
+            label=f"maintenance_menu_edit:{device}",
         )
-        send_result = await call_telegram_once(
-            lambda: context.bot.send_message(
-                chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
-            ),
-            label=f"maintenance_menu_fallback:{device}",
-        )
-        if send_result.status is not DeliveryStatus.SENT:
-            logger.warning(
-                "maintenance menu fallback failed device=%s status=%s",
-                device, send_result.status.value,
+        if edit_result.status is DeliveryStatus.REJECTED:
+            # Only a definite edit rejection permits replacing the old message.
+            # A network timeout may mean the edit already happened, so sending a
+            # second menu would create a duplicate screen.
+            await wait_for_equipment_chat_send(
+                query.message.chat_id,
+                chat_send_interval_seconds(getattr(getattr(update, "effective_chat", None), "type", "private")),
             )
-    elif edit_result.status is not DeliveryStatus.SENT:
-        logger.warning(
-            "maintenance menu edit outcome not confirmed device=%s status=%s",
-            device, edit_result.status.value,
-        )
+            send_result = await call_telegram_once(
+                lambda: context.bot.send_message(
+                    chat_id=query.message.chat_id, text=menu_text, reply_markup=markup,
+                ),
+                label=f"maintenance_menu_fallback:{device}",
+            )
+            if send_result.status is not DeliveryStatus.SENT:
+                logger.warning(
+                    "maintenance menu fallback failed device=%s status=%s",
+                    device, send_result.status.value,
+                )
+        elif edit_result.status is not DeliveryStatus.SENT:
+            logger.warning(
+                "maintenance menu edit outcome not confirmed device=%s status=%s",
+                device, edit_result.status.value,
+            )
 
 
 async def _cleanup_known_messages(
@@ -407,10 +411,11 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
             return
         if manager is None:
-            if not await maintenance_repository.get_section(device, item_key):
-                await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
-                return
-            await _show_items(update, context, device, item_key)
+            async with equipment_chat_delivery_session(query.message.chat_id):
+                if not await maintenance_repository.get_section(device, item_key):
+                    await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
+                    return
+                await _show_items(update, context, device, item_key)
             return
         if user is None:
             await query.answer(_NOT_FOUND_MESSAGE, show_alert=True)
@@ -420,19 +425,20 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
 
         async def run_maintenance_items():
             await start_operation.wait()
-            # Keep even section validation off the sequential update dispatcher.
-            if not await maintenance_repository.get_section(device, item_key):
-                interval = chat_send_interval_seconds(
-                    getattr(getattr(update, "effective_chat", None), "type", "private")
+            async with equipment_chat_delivery_session(query.message.chat_id):
+                # Keep even section validation off the sequential update dispatcher.
+                if not await maintenance_repository.get_section(device, item_key):
+                    interval = chat_send_interval_seconds(
+                        getattr(getattr(update, "effective_chat", None), "type", "private")
+                    )
+                    await wait_for_equipment_chat_send(query.message.chat_id, interval)
+                    await context.bot.send_message(
+                        chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
+                    )
+                    return
+                await _show_items(
+                    update, context, device, item_key, callback_answered=True,
                 )
-                await wait_for_equipment_chat_send(query.message.chat_id, interval)
-                await context.bot.send_message(
-                    chat_id=query.message.chat_id, text=_NOT_FOUND_MESSAGE,
-                )
-                return
-            await _show_items(
-                update, context, device, item_key, callback_answered=True,
-            )
 
         accepted = manager.submit(
             context.application,

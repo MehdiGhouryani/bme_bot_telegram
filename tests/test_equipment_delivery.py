@@ -81,3 +81,62 @@ async def test_stale_state_pruning_preserves_future_rate_limit_cooldown():
     # An idle state may be pruned only after its blocked/next-send deadlines
     # have passed; otherwise a long RetryAfter could be forgotten.
     assert elapsed >= 0.05
+
+
+
+@pytest.mark.asyncio
+async def test_delivery_sessions_serialize_complete_responses_for_same_chat():
+    limiter = ChatMessageRateLimiter()
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_started = asyncio.Event()
+    order = []
+
+    async def first_response():
+        async with limiter.session(chat_id=987):
+            order.append("first-start")
+            first_started.set()
+            await release_first.wait()
+            order.append("first-finish")
+
+    async def second_response():
+        await first_started.wait()
+        async with limiter.session(chat_id=987):
+            order.append("second-start")
+            second_started.set()
+
+    first = asyncio.create_task(first_response())
+    await first_started.wait()
+    second = asyncio.create_task(second_response())
+    await asyncio.sleep(0)
+
+    assert not second_started.is_set()
+    assert order == ["first-start"]
+
+    release_first.set()
+    await asyncio.gather(first, second)
+
+    assert order == ["first-start", "first-finish", "second-start"]
+
+
+@pytest.mark.asyncio
+async def test_delivery_sessions_for_different_chats_run_independently():
+    limiter = ChatMessageRateLimiter()
+    release_first = asyncio.Event()
+    second_started = asyncio.Event()
+
+    async def first_response():
+        async with limiter.session(chat_id=111):
+            await release_first.wait()
+
+    async def second_response():
+        async with limiter.session(chat_id=222):
+            second_started.set()
+
+    first = asyncio.create_task(first_response())
+    await asyncio.sleep(0)
+    second = asyncio.create_task(second_response())
+    await second_started.wait()
+
+    release_first.set()
+    await asyncio.gather(first, second)
