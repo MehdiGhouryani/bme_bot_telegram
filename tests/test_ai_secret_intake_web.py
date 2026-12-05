@@ -159,3 +159,21 @@ async def test_http_forwarded_scheme_and_wrong_host_are_rejected(web_env):
         "X-Forwarded-Proto": "https",
     })
     assert wrong_host.status == 404
+
+
+@pytest.mark.asyncio
+async def test_oversized_body_is_rejected_without_consuming_link(web_env):
+    client, provider_id, token = web_env
+    response = await client.post(
+        "/ai-secret/submit",
+        json={"credential": "x" * (13 * 1024)},
+        headers={**REQUEST_HEADERS, "Authorization": f"Bearer {token}"},
+    )
+    assert response.status == 413
+
+    async with app_connection.get_connection() as conn:
+        async with conn.execute(
+            "SELECT secret_ciphertext FROM ai_providers WHERE id = ?",
+            (provider_id,),
+        ) as cursor:
+            assert (await cursor.fetchone())[0] is None
