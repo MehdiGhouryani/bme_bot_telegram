@@ -25,6 +25,7 @@ from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
     admin,
+    ai_provider_admin,
     ai_assistant,
     education,
     equipment_admin_edit,
@@ -102,7 +103,8 @@ async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Cancel a managed operation and one-shot input states; ConversationHandlers keep their own fallbacks."""
     cancelled_operation = await cancel_managed_user_operation(update, context)
-    has_pending_action = clear_pending_user_state(context.user_data)
+    ai_admin_pending = bool(context.user_data.pop("ai_admin_flow", None))
+    has_pending_action = clear_pending_user_state(context.user_data) or ai_admin_pending
     if cancelled_operation:
         message = "✅ درخواست لغو عملیات جاری ارسال شد. پاک‌سازی آن در حال انجام است."
     elif has_pending_action:
@@ -136,6 +138,9 @@ _BUTTON_HANDLERS = {
 @with_update_correlation
 @membership.membership_required
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await ai_provider_admin.handle_text_input(update, context):
+        return
+
     text = update.message.text
     handler = _BUTTON_HANDLERS.get(text)
 
@@ -239,6 +244,12 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Specialized handlers own callbacks that may show alerts or perform
     # multi-step work. Route them before the generic acknowledgement so each
     # Telegram callback id is answered at most once.
+    if data.startswith("ai_admin:"):
+        await ai_provider_admin.handle_callback(update, context, data)
+        return
+    if data == "admin_menu:api":
+        await ai_provider_admin.open_registry(update, context)
+        return
     if data.startswith("quiz_count:"):
         await quiz.handle_quiz_count_callback(update, context, data)
         return
