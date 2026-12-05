@@ -73,13 +73,13 @@ async def list_route_models(
     include_disabled: bool = True,
     capability: str = "chat",
 ) -> list[dict]:
-    capability_column = {"chat": "supports_chat", "vision": "supports_vision"}.get(capability)
+    capability_column = {"chat": "supports_chat", "vision": "supports_vision", "audio": "supports_audio_input"}.get(capability)
     if capability_column is None:
-        raise ValueError("capability must be 'chat' or 'vision'")
+        raise ValueError("capability must be 'chat', 'vision' or 'audio'")
     sql = """SELECT
                  arm.route_key, arm.model_id, arm.priority, arm.enabled AS route_model_enabled,
                  m.external_model_id, m.display_name AS model_display_name,
-                 m.enabled AS model_enabled, m.supports_chat, m.supports_vision,
+                 m.enabled AS model_enabled, m.supports_chat, m.supports_vision, m.supports_audio_input,
                  p.id AS provider_id, p.display_name AS provider_display_name,
                  p.enabled AS provider_enabled
              FROM ai_route_models arm
@@ -95,12 +95,12 @@ async def list_route_models(
             rows = await cursor.fetchall()
     columns = (
         "route_key", "model_id", "priority", "route_model_enabled",
-        "external_model_id", "model_display_name", "model_enabled", "supports_chat", "supports_vision",
+        "external_model_id", "model_display_name", "model_enabled", "supports_chat", "supports_vision", "supports_audio_input",
         "provider_id", "provider_display_name", "provider_enabled",
     )
     items = [dict(zip(columns, row)) for row in rows]
     for item in items:
-        for key in ("route_model_enabled", "model_enabled", "supports_chat", "supports_vision", "provider_enabled"):
+        for key in ("route_model_enabled", "model_enabled", "supports_chat", "supports_vision", "supports_audio_input", "provider_enabled"):
             item[key] = bool(item[key])
     return items
 

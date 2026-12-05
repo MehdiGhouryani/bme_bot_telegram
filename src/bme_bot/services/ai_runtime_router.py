@@ -20,7 +20,7 @@ from ..db import ai_model_repository, ai_provider_repository, ai_route_repositor
 
 logger = logging.getLogger(__name__)
 
-ROUTE_KEYS = frozenset({"general", "quiz", "jozve", "vision"})
+ROUTE_KEYS = frozenset({"general", "quiz", "jozve", "vision", "audio"})
 
 # This is a deliberately static allowlist. The admin panel cannot load Python
 # modules, provider adapters, or code by name.
@@ -31,7 +31,19 @@ _LITELLM_PREFIXES = {
     "openrouter": "openrouter",
     "groq": "groq",
     "mistral": "mistral",
+    "deepgram": "deepgram",
 }
+
+
+# LiteLLM 1.94.1 transcription adapters exposed by the app's selected providers.
+# OpenAI-compatible custom endpoints are checked by their own configured Base.
+_AUDIO_TRANSCRIPTION_LITELLM_PROVIDERS = frozenset({"openai", "deepgram", "mistral"})
+
+
+def supports_audio_transcription_adapter(protocol: str, provider_kind: str) -> bool:
+    if protocol == "openai_compatible":
+        return True
+    return protocol == "litellm" and provider_kind in _AUDIO_TRANSCRIPTION_LITELLM_PROVIDERS
 
 
 class APIBaseRejected(ValueError):
@@ -213,9 +225,9 @@ async def load_route_snapshot(
     Invalid individual model metadata is skipped without exposing its value or
     any Secret in logs.
     """
-    capability_field = {"chat": "supports_chat", "vision": "supports_vision"}.get(required_capability)
+    capability_field = {"chat": "supports_chat", "vision": "supports_vision", "audio": "supports_audio_input"}.get(required_capability)
     if capability_field is None:
-        raise ValueError("required_capability must be chat or vision")
+        raise ValueError("required_capability must be chat, vision or audio")
     if route_key not in ROUTE_KEYS:
         route_key = "general"
 
@@ -257,6 +269,10 @@ async def load_route_snapshot(
 
                 protocol = provider["protocol"]
                 provider_kind = provider["provider_kind"]
+                if required_capability == "audio" and not supports_audio_transcription_adapter(
+                    protocol, provider_kind,
+                ):
+                    raise ValueError("Provider has no LiteLLM audio transcription adapter")
                 external_model_id = model["external_model_id"]
                 candidate = RuntimeModelRef(
                     provider_id=provider["id"],
@@ -329,9 +345,9 @@ async def route_preflight(
     validation and DNS resolution happen only once when ask() creates its
     request-local RuntimeRouteSnapshot.
     """
-    capability_field = {"chat": "supports_chat", "vision": "supports_vision"}.get(required_capability)
+    capability_field = {"chat": "supports_chat", "vision": "supports_vision", "audio": "supports_audio_input"}.get(required_capability)
     if capability_field is None:
-        raise ValueError("required_capability must be chat or vision")
+        raise ValueError("required_capability must be chat, vision or audio")
     if route_key not in ROUTE_KEYS:
         route_key = "general"
     try:
@@ -351,6 +367,10 @@ async def route_preflight(
         for item in items:
             provider = await ai_provider_repository.get_provider(item["provider_id"])
             if provider is None or not provider["enabled"] or not provider.get("secret_fingerprint"):
+                continue
+            if required_capability == "audio" and not supports_audio_transcription_adapter(
+                provider["protocol"], provider["provider_kind"],
+            ):
                 continue
             candidate = RuntimeModelRef(
                 provider_id=provider["id"],

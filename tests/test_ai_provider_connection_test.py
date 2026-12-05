@@ -231,3 +231,52 @@ async def test_timeout_is_categorized_without_exception_details(registry_db, mon
 
     assert result["status"] == "failed"
     assert result["error_category"] == "timeout"
+
+
+@pytest.mark.asyncio
+async def test_audio_only_model_connection_uses_transcription_endpoint_and_no_user_quota(
+    registry_db, monkeypatch,
+):
+    provider = await ai_provider_repository.create_provider(
+        display_name="Audio Connection Test",
+        provider_kind="openai",
+        protocol="openai_compatible",
+        api_base="https://audio.example.test/v1",
+        created_by=999,
+    )
+    await ai_secret_store.store_provider_credential(
+        provider["id"], "audio-test-provider-secret", updated_by=999,
+    )
+    model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="fixture-whisper",
+        display_name="Audio-only Model",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    transcription = AsyncMock(return_value=SimpleNamespace(text=""))
+    completion = AsyncMock(side_effect=AssertionError("Audio test must not use Chat"))
+    monkeypatch.setattr(ai_provider_connection_test.litellm, "atranscription", transcription)
+    monkeypatch.setattr(ai_provider_connection_test.litellm, "acompletion", completion)
+
+    result = await ai_provider_connection_test.run_model_connection_test(
+        model["id"], initiated_by=999,
+    )
+
+    assert result["status"] == "success"
+    kwargs = transcription.await_args.kwargs
+    assert kwargs["model"] == "openai/fixture-whisper"
+    assert kwargs["api_key"] == "audio-test-provider-secret"
+    assert kwargs["api_base"] == "https://audio.example.test/v1"
+    assert kwargs["file"][0] == "connection-test.wav"
+    assert kwargs["file"][2] == "audio/wav"
+    assert kwargs["file"][1].startswith(b"RIFF")
+    assert kwargs["language"] == "fa"
+    assert kwargs["response_format"] == "json"
+    assert kwargs["max_retries"] == 0
+    completion.assert_not_awaited()
+
+    rows = await ai_provider_test_repository.list_test_runs(provider_id=provider["id"])
+    assert len(rows) == 1
+    assert rows[0]["success"] is True
+    assert "audio-test-provider-secret" not in repr(rows)

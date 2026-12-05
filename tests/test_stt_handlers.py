@@ -30,7 +30,7 @@ _DEFAULT_DURATION = 30
 def _allow_stt_by_default(monkeypatch):
     """پیش‌فرض این فایل: STT پیکربندی‌شده، کاربر عادی (نه ادمین) هنوز به
     سقف نخورده."""
-    monkeypatch.setattr(stt_service, "is_configured", lambda: True)
+    monkeypatch.setattr(stt_service, "is_configured", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(stt_usage_repository, "check_stt_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(stt_usage_repository, "reserve_stt_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
@@ -229,7 +229,7 @@ async def test_voice_rejected_when_stt_not_configured_before_download(monkeypatc
     """پیش‌چک is_configured() باید *قبل* از دانلود ویس رد شود."""
     update, message = _make_update_with_voice()
     context = _make_context(user_data={"awaiting_stt_voice": True})
-    monkeypatch.setattr(stt_service, "is_configured", lambda: False)
+    monkeypatch.setattr(stt_service, "is_configured", AsyncMock(return_value=False))
 
     await stt.handle_voice_message(update, context)
 
@@ -417,7 +417,7 @@ async def test_admin_still_blocked_by_service_unavailable(monkeypatch):
     update, message = _make_update_with_voice()
     context = _make_context(user_data={"awaiting_stt_voice": True})
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: True)
-    monkeypatch.setattr(stt_service, "is_configured", lambda: False)
+    monkeypatch.setattr(stt_service, "is_configured", AsyncMock(return_value=False))
 
     await stt.handle_voice_message(update, context)
 

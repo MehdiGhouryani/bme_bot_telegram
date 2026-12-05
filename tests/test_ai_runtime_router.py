@@ -58,6 +58,7 @@ async def _registered_model(
     max_output_tokens: int | None = None,
     supports_chat: bool = True,
     supports_vision: bool = False,
+    supports_audio_input: bool = False,
 ):
     provider = await ai_provider_repository.create_provider(
         display_name=name,
@@ -80,6 +81,7 @@ async def _registered_model(
         max_output_tokens=max_output_tokens,
         supports_chat=supports_chat,
         supports_vision=supports_vision,
+        supports_audio_input=supports_audio_input,
     )
     assert await ai_model_repository.set_model_enabled(model["id"], True)
     return provider, model
@@ -516,5 +518,82 @@ async def test_vision_route_preflight_uses_vision_capability_without_dns(registr
         required_capability="vision",
     ) == (True, True)
     resolver.assert_not_awaited()
+
+
+
+
+
+@pytest.mark.asyncio
+async def test_audio_snapshot_selects_audio_models_without_requiring_chat(registry_db):
+    provider, audio_model = await _registered_model(
+        name="Audio Only",
+        model_id="audio-only-model",
+        api_key="audio-only-secret",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    _, chat_model = await _registered_model(
+        name="Chat Only",
+        model_id="chat-only-model",
+        api_key="chat-only-secret",
+        supports_chat=True,
+        supports_audio_input=False,
+    )
+    await ai_route_repository.replace_route_models("audio", [
+        {"model_id": chat_model["id"], "priority": 0, "enabled": True},
+        {"model_id": audio_model["id"], "priority": 1, "enabled": True},
+    ])
+
+    snapshot = await ai_runtime_router.load_route_snapshot(
+        "audio",
+        required_capability="audio",
+    )
+
+    assert snapshot.has_registry_models is True
+    assert [item.model_id for item in snapshot.models] == [audio_model["id"]]
+    assert snapshot.models[0].provider_id == provider["id"]
+
+
+@pytest.mark.asyncio
+async def test_audio_route_preflight_uses_audio_capability_without_dns(registry_db, monkeypatch):
+    provider, model = await _registered_model(
+        name="Audio Preflight",
+        model_id="audio-preflight",
+        api_key="audio-secret",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    await ai_route_repository.replace_route_models("audio", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+    resolver = AsyncMock(side_effect=AssertionError("preflight must not perform DNS"))
+    monkeypatch.setattr(ai_runtime_router, "validate_public_https_base", resolver)
+
+    assert await ai_runtime_router.route_preflight(
+        "audio",
+        required_capability="audio",
+    ) == (True, True)
+    resolver.assert_not_awaited()
+
+
+
+
+
+@pytest.mark.parametrize(
+    ("protocol", "provider_kind", "expected"),
+    [
+        ("openai_compatible", "custom", True),
+        ("litellm", "openai", True),
+        ("litellm", "deepgram", True),
+        ("litellm", "mistral", True),
+        ("litellm", "gemini", False),
+        ("litellm", "groq", False),
+        ("litellm", "openrouter", False),
+    ],
+)
+def test_audio_transcription_adapter_allowlist(protocol, provider_kind, expected):
+    assert ai_runtime_router.supports_audio_transcription_adapter(
+        protocol, provider_kind,
+    ) is expected
 
 

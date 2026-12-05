@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import time
+import wave
 
 import litellm
 
@@ -52,6 +54,17 @@ def _classify_provider_error(exc: Exception) -> str:
     ):
         return "network_error"
     return "provider_error"
+
+
+def _make_connection_test_wav() -> bytes:
+    """Create a short, valid, silent WAV fixture for audio-only Model checks."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"\x00\x00" * 8000)
+    return buffer.getvalue()
 
 
 async def run_model_connection_test(model_id: str, *, initiated_by: int) -> dict:
@@ -105,8 +118,14 @@ async def run_model_connection_test(model_id: str, *, initiated_by: int) -> dict
         if not provider.get("secret_fingerprint"):
             return await _finish(success=False, error_category="secret_unavailable")
 
-        if not model.get("supports_chat"):
+        supports_chat = bool(model.get("supports_chat"))
+        supports_audio = bool(model.get("supports_audio_input"))
+        if not supports_chat and not supports_audio:
             return await _finish(success=False, error_category="invalid_response")
+        if supports_audio and not ai_runtime_router.supports_audio_transcription_adapter(
+            provider["protocol"], provider["provider_kind"],
+        ):
+            return await _finish(success=False, error_category="provider_error")
 
         candidate = ai_runtime_router.RuntimeModelRef(
             provider_id=provider["id"],
@@ -130,26 +149,52 @@ async def run_model_connection_test(model_id: str, *, initiated_by: int) -> dict
         if not isinstance(credential, str) or not credential:
             return await _finish(success=False, error_category="secret_unavailable")
 
-        call_kwargs = {
-            "model": litellm_model,
-            "messages": [dict(message) for message in _TEST_MESSAGES],
-            "api_key": credential,
-            "max_tokens": TEST_MAX_OUTPUT_TOKENS,
-            "timeout": TEST_TIMEOUT_SECONDS,
-        }
-        if candidate.api_base:
-            call_kwargs["api_base"] = candidate.api_base
+        if supports_audio:
+            call_kwargs = {
+                "model": litellm_model,
+                "file": ("connection-test.wav", _make_connection_test_wav(), "audio/wav"),
+                "language": "fa",
+                "response_format": "json",
+                "api_key": credential,
+                "timeout": TEST_TIMEOUT_SECONDS,
+                "max_retries": 0,
+            }
+            if candidate.api_base:
+                call_kwargs["api_base"] = candidate.api_base
 
-        response = await asyncio.wait_for(
-            litellm.acompletion(**call_kwargs),
-            timeout=TEST_TIMEOUT_SECONDS,
-        )
-        choices = getattr(response, "choices", None)
-        content = None
-        if choices:
-            content = getattr(getattr(choices[0], "message", None), "content", None)
-        if not isinstance(content, str) or not content.strip():
-            return await _finish(success=False, error_category="invalid_response")
+            response = await asyncio.wait_for(
+                litellm.atranscription(**call_kwargs),
+                timeout=TEST_TIMEOUT_SECONDS,
+            )
+            transcript = getattr(response, "text", None)
+            if isinstance(response, dict):
+                transcript = response.get("text", transcript)
+            # A silent fixture may yield an empty transcript; the response
+            # shape, not generated words, proves the Audio endpoint is live.
+            if not isinstance(transcript, str):
+                return await _finish(success=False, error_category="invalid_response")
+        else:
+            call_kwargs = {
+                "model": litellm_model,
+                "messages": [dict(message) for message in _TEST_MESSAGES],
+                "api_key": credential,
+                "max_tokens": TEST_MAX_OUTPUT_TOKENS,
+                "timeout": TEST_TIMEOUT_SECONDS,
+                "max_retries": 0,
+            }
+            if candidate.api_base:
+                call_kwargs["api_base"] = candidate.api_base
+
+            response = await asyncio.wait_for(
+                litellm.acompletion(**call_kwargs),
+                timeout=TEST_TIMEOUT_SECONDS,
+            )
+            choices = getattr(response, "choices", None)
+            content = None
+            if choices:
+                content = getattr(getattr(choices[0], "message", None), "content", None)
+            if not isinstance(content, str) or not content.strip():
+                return await _finish(success=False, error_category="invalid_response")
         return await _finish(success=True)
     except asyncio.CancelledError:
         # Keep the audit trail consistent if the task is stopped during shutdown.

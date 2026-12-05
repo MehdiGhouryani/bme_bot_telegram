@@ -35,6 +35,7 @@ _ROUTE_LABELS = {
     "quiz": "کوییز",
     "jozve": "جزوه‌ساز",
     "vision": "OCR / Vision",
+    "audio": "STT / Audio",
 }
 _PROVIDER_KINDS = (
     ("OpenAI", "openai"),
@@ -42,6 +43,7 @@ _PROVIDER_KINDS = (
     ("Anthropic", "anthropic"),
     ("OpenRouter", "openrouter"),
     ("Groq", "groq"),
+    ("Deepgram", "deepgram"),
     ("Mistral", "mistral"),
     ("سازگار سفارشی", "custom"),
 )
@@ -62,7 +64,7 @@ def _status(value: bool) -> str:
 
 
 def _route_capability_field(route_key: str) -> str:
-    return "supports_vision" if route_key == "vision" else "supports_chat"
+    return {"vision": "supports_vision", "audio": "supports_audio_input"}.get(route_key, "supports_chat")
 
 
 def _provider_has_secret(provider: dict) -> bool:
@@ -210,7 +212,7 @@ def _model_markup(model: dict) -> InlineKeyboardMarkup:
             ),
         ],
         [InlineKeyboardButton(
-            f"Audio {'✅' if model['supports_audio_input'] else '❌'}",
+            f"Audio / STT {'✅' if model['supports_audio_input'] else '❌'}",
             callback_data=f"ai_admin:model:cap:{model_id}:audio",
         )],
         [
@@ -268,7 +270,7 @@ async def _show_model(query, model_id: str, notice: str | None = None) -> None:
         f"وضعیت: {_status(model['enabled'])}\n"
         f"Chat: {'بله' if model['supports_chat'] else 'خیر'}\n"
         f"Vision: {'بله' if model['supports_vision'] else 'خیر'}\n"
-        f"Audio input: {'بله' if model['supports_audio_input'] else 'خیر'}\n"
+        f"Audio input / Transcription: {'بله' if model['supports_audio_input'] else 'خیر'}\n"
         f"حداکثر خروجی: {token_limit}"
     )
     if notice:
@@ -435,7 +437,7 @@ async def _route_mutate(query, route_key: str, *, action: str, model_id: str | N
             return
         model = await ai_model_repository.get_model(model_id)
         if model is None or not model[_route_capability_field(route_key)]:
-            capability_label = "Vision" if route_key == "vision" else "Chat"
+            capability_label = {"vision": "Vision", "audio": "Audio"}.get(route_key, "Chat")
             await _show_route(query, route_key, f"فقط Modelهای دارای قابلیت {capability_label} به این Route افزوده می‌شوند.")
             return
         items.append({"model_id": model_id, "route_model_enabled": True})

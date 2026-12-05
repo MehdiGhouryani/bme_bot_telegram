@@ -38,6 +38,8 @@ import httpx
 from .. import config
 from ..utils.retry import async_retry
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
+from . import ai_runtime_router, ai_secret_store
+import litellm
 
 logger = logging.getLogger(__name__)
 
@@ -98,28 +100,40 @@ class SttProviderError(Exception):
     """حداقل یک لایه‌ی پیکربندی‌شده خطای واقعی داد و متنی پیدا نشد."""
 
 
-def is_configured() -> bool:
-    """آیا حداقل یک لایه از زنجیره واقعاً قابل‌استفاده است؟
+def _legacy_provider_is_configured(name: str) -> bool:
+    """Check only the existing Environment-backed provider tiers."""
+    checks = {
+        "elevenlabs": bool(config.ELEVENLABS_API_KEY),
+        "groq": bool(config.GROQ_API_KEY),
+        "deepgram": bool(config.DEEPGRAM_API_KEY),
+        "assemblyai": bool(config.ASSEMBLYAI_API_KEY),
+        "azure": bool(config.AZURE_SPEECH_KEY and config.AZURE_SPEECH_REGION),
+        "google": bool(config.GOOGLE_STT_API_KEY),
+        "wit": bool(config.WIT_AI_TOKEN),
+        "google_unofficial": importlib.util.find_spec("speech_recognition") is not None,
+    }
+    return checks.get(name, False)
 
-    نکته‌ی مهم: google_unofficial به هیچ کلیدی نیاز ندارد - فقط به نصب‌بودن
-    پکیج speech_recognition. این تابع باید همان چیزی را بسنجد که transcribe()
-    واقعاً امتحان می‌کند؛ اگر این تایر را نادیده بگیرد، در دقیقاً همان
-    وضعیتی که الان دارید (هیچ کلیدی هنوز ست نشده) هندلر به‌اشتباه به کاربر
-    می‌گوید سرویس در دسترس نیست، در حالی که تایر آخرِ کاملاً رایگان در واقع
-    کار می‌کرد."""
-    return bool(
-        config.ELEVENLABS_API_KEY
-        or config.GROQ_API_KEY
-        or config.DEEPGRAM_API_KEY
-        or config.ASSEMBLYAI_API_KEY
-        or (config.AZURE_SPEECH_KEY and config.AZURE_SPEECH_REGION)
-        or config.GOOGLE_STT_API_KEY
-        or config.WIT_AI_TOKEN
-        or (
-            "google_unofficial" in config.STT_PROVIDER_ORDER
-            and importlib.util.find_spec("speech_recognition") is not None
+
+async def is_configured() -> bool:
+    """Metadata-only readiness check for legacy tiers and the Audio Registry.
+
+    This performs no DNS lookup and decrypts no Secret. Actual destination
+    validation and per-request credential loading happen inside transcribe().
+    """
+    has_registry_audio = False
+    legacy_fallback_enabled = True
+    if "registry_audio" in config.STT_PROVIDER_ORDER:
+        has_registry_audio, legacy_fallback_enabled = await ai_runtime_router.route_preflight(
+            "audio",
+            required_capability="audio",
         )
+    has_legacy = legacy_fallback_enabled and any(
+        _legacy_provider_is_configured(name)
+        for name in config.STT_PROVIDER_ORDER
+        if name != "registry_audio"
     )
+    return bool(has_registry_audio or has_legacy)
 
 
 @dataclasses.dataclass
@@ -535,6 +549,109 @@ async def _try_google_unofficial(audio_bytes: bytes, filename: str) -> str:
     return await _run_google_unofficial_in_thread(wav_bytes)
 
 
+async def _try_registry_audio(
+    audio_bytes: bytes,
+    filename: str,
+    snapshot: ai_runtime_router.RuntimeRouteSnapshot,
+) -> tuple[str, str | None]:
+    """Try Audio-capable Registry models with per-call credentials and LiteLLM STT."""
+    if not snapshot.has_registry_models:
+        raise SttProviderNotConfigured("registry_audio")
+
+    last_error = False
+    for candidate in snapshot.models:
+        try:
+            if not ai_runtime_router.supports_audio_transcription_adapter(
+                candidate.protocol, candidate.provider_kind,
+            ):
+                last_error = True
+                logger.warning(
+                    "STT Registry candidate has no transcription adapter provider_id=%s model_id=%s",
+                    candidate.provider_id,
+                    candidate.model_id,
+                )
+                continue
+            credential = await ai_secret_store.load_provider_credential(candidate.provider_id)
+            if not isinstance(credential, str) or not credential:
+                raise ai_secret_store.SecretStoreCredentialNotFound(
+                    "provider credential is not available"
+                )
+
+            timeout_seconds = min(
+                config.STT_REQUEST_TIMEOUT_SECONDS,
+                snapshot.timeout_seconds,
+            )
+            call_kwargs = {
+                "model": candidate.litellm_model,
+                "file": (
+                    filename,
+                    bytes(audio_bytes),
+                    _guess_mimetype(filename),
+                ),
+                "language": "fa",
+                "response_format": "json",
+                "api_key": credential,
+                "max_retries": 0,
+                "timeout": timeout_seconds,
+            }
+            if candidate.api_base:
+                call_kwargs["api_base"] = candidate.api_base
+
+            breaker = get_breaker(
+                f"stt:registry:{candidate.provider_id}:{candidate.model_id}",
+                failure_threshold=3,
+                cooldown_seconds=60.0,
+            )
+
+            async def _call_model():
+                return await asyncio.wait_for(
+                    litellm.atranscription(**call_kwargs),
+                    timeout=timeout_seconds,
+                )
+
+            response = await call_with_breaker(breaker, _call_model)
+            transcript = getattr(response, "text", None)
+            if isinstance(response, dict):
+                transcript = response.get("text", transcript)
+            if not isinstance(transcript, str):
+                raise SttProviderError("پاسخ مدل Registry برای تبدیل صوت معتبر نبود.")
+
+            transcript = transcript.strip()
+            if transcript:
+                provider_label = f"registry:{candidate.provider_id}:{candidate.model_id}"
+                logger.info("STT ok via [%s] (%d chars)", provider_label, len(transcript))
+                return transcript, provider_label
+
+            logger.debug(
+                "STT Registry model returned empty provider_id=%s model_id=%s",
+                candidate.provider_id,
+                candidate.model_id,
+            )
+        except (ai_secret_store.SecretStoreError, ai_runtime_router.APIBaseRejected):
+            last_error = True
+            logger.warning(
+                "STT Registry candidate unavailable provider_id=%s model_id=%s",
+                candidate.provider_id,
+                candidate.model_id,
+            )
+        except Exception as exc:
+            last_error = True
+            # LiteLLM/network exceptions can contain API URLs or request data.
+            # Only exception type and internal identifiers are safe to log.
+            logger.warning(
+                "STT Registry candidate failed provider_id=%s model_id=%s error_type=%s",
+                candidate.provider_id,
+                candidate.model_id,
+                type(exc).__name__,
+            )
+
+    if last_error:
+        # Do not chain provider exceptions: handler error reporting must never
+        # display a raw LiteLLM error that could contain a credential or URL.
+        raise SttProviderError("مدل‌های Audio رجیستری در تبدیل فایل صوتی ناموفق بودند.")
+    return "", None
+
+
 _PROVIDER_FUNCS = {
     "elevenlabs": _try_elevenlabs,
     "groq": _try_groq,
@@ -562,29 +679,58 @@ async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.
     """
     attempted_any = False
     last_error: Exception | None = None
+    audio_snapshot = None
+    legacy_audio_fallback_enabled = True
+    if "registry_audio" in config.STT_PROVIDER_ORDER:
+        audio_snapshot = await ai_runtime_router.load_route_snapshot(
+            "audio",
+            required_capability="audio",
+        )
+        legacy_audio_fallback_enabled = audio_snapshot.include_legacy_fallback
 
     for name in config.STT_PROVIDER_ORDER:
-        func = _PROVIDER_FUNCS.get(name)
+        if name == "registry_audio":
+            func = lambda data, actual_filename: _try_registry_audio(
+                data, actual_filename, audio_snapshot,
+            )
+        else:
+            if not legacy_audio_fallback_enabled:
+                logger.debug(
+                    "STT [%s] skipped because Audio Route legacy fallback is disabled",
+                    name,
+                )
+                continue
+            func = _PROVIDER_FUNCS.get(name)
         if func is None:
             logger.warning("STT unknown provider in order: %r", name)
             continue
 
         try:
-            breaker = get_breaker(
-                f"stt:{name}",
-                failure_threshold=3,
-                cooldown_seconds=60.0,
-            )
-            text = await call_with_breaker(
-                breaker,
-                lambda: func(audio_bytes, filename),
-                excluded_exceptions=(SttProviderNotConfigured,),
-            )
+            if name == "registry_audio":
+                # Registry candidate breakers are keyed by provider_id/model_id
+                # inside _try_registry_audio; do not add a shared route breaker.
+                provider_result = await func(audio_bytes, filename)
+                text, provider_label = provider_result
+            else:
+                breaker = get_breaker(
+                    f"stt:{name}",
+                    failure_threshold=3,
+                    cooldown_seconds=60.0,
+                )
+                text = await call_with_breaker(
+                    breaker,
+                    lambda: func(audio_bytes, filename),
+                    excluded_exceptions=(SttProviderNotConfigured,),
+                )
+                provider_label = name
         except SttProviderNotConfigured:
             logger.debug("STT [%s] not configured — skip", name)
             continue
         except Exception as e:
-            logger.warning("STT [%s] failed: %s", name, e)
+            if name == "registry_audio":
+                logger.warning("STT [%s] failed error_type=%s", name, type(e).__name__)
+            else:
+                logger.warning("STT [%s] failed: %s", name, e)
             last_error = e
             attempted_any = True
             continue
@@ -592,8 +738,8 @@ async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.
         attempted_any = True
         text = (text or "").strip()
         if text:
-            logger.info("STT ok via [%s] (%d chars)", name, len(text))
-            return SttResult(text=text, provider=name)
+            logger.info("STT ok via [%s] (%d chars)", provider_label, len(text))
+            return SttResult(text=text, provider=provider_label)
         logger.debug("STT [%s] returned empty — try next", name)
 
     if not attempted_any:

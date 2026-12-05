@@ -2,19 +2,21 @@
 
 ## دامنه
 
-Runtime Router، مسیر درخواست‌های متنی سه Route رجیستری را به AI Providerها متصل می‌کند:
+Runtime Router، مسیرهای Chat، Vision و Audio را به AI Providerها متصل می‌کند:
 
 - general: پرسش معمولی کاربر و پرسش مدیریتی
 - quiz: ساخت کوییز
 - jozve: ساختاردهی متن استخراج‌شده از صوت
+- vision: OCR و استخراج متن از تصویر
+- audio: تبدیل فایل صوتی به متن (STT)
 
 برچسب مصرف/گزارش (usage_label) از Route جداست. مقدارهای ask و admin هر دو به general می‌روند، اما در گزارش مصرف به‌صورت جدا ثبت می‌شوند.
 
-OCR/Vision از Route مستقل vision در Registry استفاده می‌کند و هنوز Google Vision/Azure و مدل‌های Legacy environment-based را به‌عنوان fallback حفظ می‌کند. مسیر STT همچنان مسیر transcription مستقل خود را دارد.
+OCR/Vision از Route مستقل vision و STT از Route مستقل audio در Registry استفاده می‌کنند. هر دو زنجیره هنوز fallbackهای Environment-based خود را حفظ می‌کنند.
 
 ## چرخهٔ یک درخواست
 
-1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال بر اساس capability همان Route خوانده می‌شوند؛ general/quiz/jozve از Chat و vision از Vision استفاده می‌کند. در مرحلهٔ پیش‌بررسی handler فقط metadata رجیستری خوانده می‌شود و DNS یا Secret رمزگشایی نمی‌شود؛ مقصد شبکه فقط یک‌بار در Snapshot همان درخواست بررسی می‌شود.
+1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال بر اساس capability همان Route خوانده می‌شوند؛ general/quiz/jozve از Chat، vision از Vision و audio از Audio input/Transcription استفاده می‌کند. در مرحلهٔ پیش‌بررسی handler فقط metadata رجیستری خوانده می‌شود و DNS یا Secret رمزگشایی نمی‌شود؛ مقصد شبکه فقط یک‌بار در Snapshot همان درخواست بررسی می‌شود.
 2. از این داده‌ها یک Snapshot محلی و تغییرناپذیر ساخته می‌شود. Snapshot فقط شناسه‌ها و metadata عمومی Provider/Model را دارد؛ API Key در آن نگه‌داری نمی‌شود.
 3. مدل‌های Registry به‌ترتیب priority امتحان می‌شوند. برای هر مدل، Secret Store همان لحظه Credential مربوط به Provider را رمزگشایی می‌کند.
 4. شناسهٔ مدل و Credential فقط در همان فراخوانی LiteLLM استفاده می‌شوند؛ هیچ مقدار سراسری مثل litellm.api_key یا mutable global برای کلید Provider تغییر نمی‌کند.
@@ -29,7 +31,7 @@ OCR/Vision از Route مستقل vision در Registry استفاده می‌کن
 
 برای protocol نوع openai_compatible، شناسهٔ مدل با prefix ثابت openai/ ساخته می‌شود و api_base همان Base URL تنظیم‌شده است. مسیر endpoint به‌صورت دستی به api_base اضافه نمی‌شود. برای protocol نوع litellm، prefix فقط از allowlist کد می‌آید؛ هیچ ماژول یا adapter دلخواه از دیتابیس بارگذاری نمی‌شود.
 
-api_key و api_base به همان فراخوانی litellm.acompletion پاس داده می‌شوند. تست integration در tests/test_ai_runtime_router.py دو Credential متفاوت را به یک LiteLLM 1.94.1 محلی می‌فرستد و header Authorization را بررسی می‌کند.
+api_key و api_base به همان فراخوانی LiteLLM داده می‌شوند: Chat با `acompletion`، OCR/Vision با `acompletion` و STT با `atranscription`. تست‌های integration دو Credential متفاوت را به endpoint محلی LiteLLM 1.94.1 می‌فرستند و Header Authorization را بررسی می‌کنند.
 
 ## اعتبارسنجی API Base و SSRF
 
@@ -41,7 +43,7 @@ api_key و api_base به همان فراخوانی litellm.acompletion پاس د
 
 ## Timeout و fallback
 
-- timeout هر مدل، حداقل AI_REQUEST_TIMEOUT_SECONDS و timeout همان Route است.
+- timeout هر مدل Chat/Vision حداقل AI_REQUEST_TIMEOUT_SECONDS و timeout همان Route است؛ برای Audio مقدار حداقل STT_REQUEST_TIMEOUT_SECONDS و timeout همان Route اعمال می‌شود.
 - سقف کل زنجیره، حداقل AI_CHAIN_TIMEOUT_SECONDS و timeout همان Route است.
 - max_output_tokens مدل، در صورت تعیین‌شدن، سقف خروجی درخواست را کمتر می‌کند و هرگز سقف عمومی config را افزایش نمی‌دهد.
 - اگر Route وجود نداشته باشد یا خواندن Registry شکست بخورد، Runtime به‌صورت fail-safe فقط زنجیرهٔ قدیمی Environment را حفظ می‌کند.
@@ -61,11 +63,10 @@ Runtime هیچ API Key را به پنل تلگرام، log یا telemetry نمی
 
 - اتصال آزمون واقعی Provider از UI و ثبت نتیجه در ai_provider_test_runs
 - Circuit-breaker tuning، retry/backoff اختصاصی per provider و دسته‌بندی دقیق خطاها
-- STT/Audio migration
-- policy مدیریت Providerهای فاقد credential یا مدل‌های Vision/Audio
+- policy مدیریت Providerهای فاقد credential یا endpointهای فاقد adapter مناسب
 - reverse proxy، DNS، egress gateway و firewall عملیاتی VPS
 
-پنل Provider/Model، فعال‌سازی، اولویت و fallback را در Registry ذخیره می‌کند؛ Runtime Router تنظیمات general/quiz/jozve و Route مستقل vision را مصرف می‌کند. STT همچنان مسیر مستقل خود را دارد.
+پنل Provider/Model، فعال‌سازی، اولویت و fallback را در Registry ذخیره می‌کند؛ Runtime Router تنظیمات general/quiz/jozve، vision و audio را مصرف می‌کند.
 
 
 ## OCR/Vision Registry Route
@@ -75,3 +76,14 @@ Route با کلید `vision` فقط Modelهای دارای capability برابر
 در زنجیرهٔ پیش‌فرض OCR، ترتیب Google Vision و Azure حفظ شده و سپس `registry_vision` قبل از Groq/Gemini قدیمی اجرا می‌شود. `OCR_PROVIDER_ORDER` همچنان ترتیب را کنترل می‌کند. خاموش‌کردن Legacy fallback در Route vision، فقط fallback مدل‌های environment-based قدیمی Groq/Gemini را متوقف می‌کند؛ Google Vision و Azure چون APIهای اختصاصی OCR هستند همچنان تابع ترتیب OCR باقی می‌مانند.
 
 برای Registry models، Credential درست پیش از فراخوانی از Secret Store رمزگشایی می‌شود و فقط در همان درخواست LiteLLM با api_key/api_base استفاده می‌شود. خروجی توکن با سقف عمومی و سقف مدل محدود است و usage با برچسب مستقل `ocr_vision` ثبت می‌شود. OCR/Vision از Routeهای Chat یا STT جدا می‌ماند.
+
+
+## STT/Audio Registry Route
+
+Route با کلید `audio` فقط Modelهای دارای قابلیت `supports_audio_input` را می‌پذیرد. این قابلیت در پنل به‌عنوان Audio input / Transcription نمایش داده می‌شود؛ داشتن قابلیت Chat الزامی نیست.
+
+در این نسخه، مسیر Registry با LiteLLM `atranscription` و `file=(filename, bytes, mime_type)` اجرا می‌شود؛ فایل اصلی و پسوند واقعی به endpoint می‌رسند، زبان درخواست فارسی (`fa`) است و پاسخ JSON متنی خوانده می‌شود. `api_key` و `api_base` فقط در همان فراخوانی قرار می‌گیرند. برای مدل‌های با protocol نوع `openai_compatible`، API Base باید endpoint سازگار با OpenAI Audio Transcriptions ارائه کند. در protocol نوع `litellm`، نسخهٔ pin‌شدهٔ LiteLLM فقط adapterهای transcription پشتیبانی‌شده در این پروژه (OpenAI، Deepgram و Mistral) را می‌پذیرد؛ providerهای دیگر به‌عنوان مدل Audio این Route پذیرفته نمی‌شوند.
+
+ترتیب پیش‌فرض STT شامل `registry_audio` پس از ElevenLabs و پیش از fallbackهای Legacy است؛ `STT_PROVIDER_ORDER` ترتیب این زنجیره را کنترل می‌کند. خاموش‌کردن Legacy fallback در Route audio، فقط providerهای Environment-based قدیمی را متوقف می‌کند. مدل‌های Registry به‌ترتیب priority خودشان اجرا می‌شوند و Circuit Breaker هر مدل با `provider_id + model_id` مستقل است؛ breaker مشترک روی کل Route قرار نمی‌گیرد.
+
+محدودیت ۲۰ مگابایت فایل، سقف ۲۰ دقیقه برای پیام صوتی، تبدیل OGG/WAV برای providerهای Legacy لازم، deadline کل زنجیره، quota بر پایهٔ audio-second، رزرو/تسویهٔ اتمیک و polling چندمرحله‌ای AssemblyAI حفظ می‌شوند. مسیر جزوه‌ساز همچنان نام واقعی فایل آپلودی را به STT می‌دهد و خروجی STT را جداگانه به Route متنی jozve می‌سپارد.

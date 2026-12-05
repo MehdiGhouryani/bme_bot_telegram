@@ -430,3 +430,62 @@ async def test_vision_route_rejects_chat_only_models(registry_db):
     assert "قابلیت Vision" in query.edit_message_text.await_args.args[0]
 
 
+
+
+
+@pytest.mark.asyncio
+async def test_audio_route_add_model_picker_accepts_audio_only_models(registry_db):
+    provider = await _provider("Audio Route")
+    audio_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="audio-id",
+        display_name="Audio Only",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    chat_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="chat-id",
+        display_name="Chat Only",
+        supports_chat=True,
+        supports_audio_input=False,
+    )
+
+    update, query = _callback("ai_admin:route:add:audio")
+    await ai_provider_admin._show_route_add_models(query, "audio")
+    markup = query.edit_message_text.await_args.kwargs["reply_markup"]
+    callbacks = [
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+    ]
+
+    assert f"ai_admin:route:addmodel:audio:{audio_model['id']}" in callbacks
+    assert f"ai_admin:route:addmodel:audio:{chat_model['id']}" not in callbacks
+
+
+@pytest.mark.asyncio
+async def test_audio_route_rejects_models_without_audio_capability(registry_db):
+    provider = await _provider("Audio Route Guard")
+    chat_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="chat-only",
+        display_name="Chat Only",
+        supports_chat=True,
+        supports_audio_input=False,
+    )
+
+    callback = f"ai_admin:route:addmodel:audio:{chat_model['id']}"
+    update, query = _callback(callback)
+    await ai_provider_admin._route_mutate(
+        query,
+        "audio",
+        action="add",
+        model_id=chat_model["id"],
+    )
+
+    route_items = await ai_route_repository.list_route_models("audio")
+    assert route_items == []
+    assert "قابلیت Audio" in query.edit_message_text.await_args.args[0]
+
+
