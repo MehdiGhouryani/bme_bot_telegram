@@ -65,11 +65,20 @@ def test_link_puts_token_in_fragment_not_path_or_query():
     assert f"?{token}" not in link
 
 
+def test_public_origin_normalizes_host_case_and_explicit_default_port():
+    token = "A" * 43
+    link = build_secret_intake_url(
+        "HTTPS://Secrets.Example.Test:443/", token,
+    )
+    assert link == f"{PUBLIC_URL}/ai-secret/setup#{token}"
+
+
 @pytest.mark.parametrize("url", [
     "http://secrets.example.test",
     "https://secrets.example.test/secret-path",
     "https://user:pass@secrets.example.test",
     "https://secrets.example.test?token=x",
+    "https://secrets.example.test:8443",
 ])
 def test_public_url_must_be_https_origin(url):
     with pytest.raises(ValueError):
@@ -170,6 +179,24 @@ async def test_oversized_body_is_rejected_without_consuming_link(web_env):
         headers={**REQUEST_HEADERS, "Authorization": f"Bearer {token}"},
     )
     assert response.status == 413
+
+    async with app_connection.get_connection() as conn:
+        async with conn.execute(
+            "SELECT secret_ciphertext FROM ai_providers WHERE id = ?",
+            (provider_id,),
+        ) as cursor:
+            assert (await cursor.fetchone())[0] is None
+
+
+@pytest.mark.asyncio
+async def test_submission_rejects_query_parameters_without_consuming_link(web_env):
+    client, provider_id, token = web_env
+    response = await client.post(
+        "/ai-secret/submit?api_key=must-not-be-accepted",
+        json={"credential": "query-blocked-secret"},
+        headers={**REQUEST_HEADERS, "Authorization": f"Bearer {token}"},
+    )
+    assert response.status == 404
 
     async with app_connection.get_connection() as conn:
         async with conn.execute(

@@ -79,13 +79,14 @@ PYTHONPATH=src python tools/rotate_ai_provider_credentials.py --apply
 سپس فقط این متغیرها را در Environment سرویس قرار دهید:
 
 - `AI_SECRET_INTAKE_ENABLED=true`
-- `AI_SECRET_INTAKE_PUBLIC_URL=https://secrets.example.com` — فقط origin HTTPS، بدون path یا query.
+- `AI_SECRET_INTAKE_PUBLIC_URL=https://secrets.example.com` — فقط origin روی HTTPS استاندارد (پورت 443)، بدون path یا query.
 - `AI_SECRET_INTAKE_PORT=8765` — پورت محلی؛ سرویس روی `127.0.0.1` گوش می‌دهد.
 
 نمونهٔ حداقلی Nginx (TLS و گواهی در server block همین hostname مدیریت می‌شوند):
 
 ~~~nginx
 location = /ai-secret/setup {
+    access_log off;
     client_max_body_size 12k;
     proxy_pass http://127.0.0.1:8765;
     proxy_set_header Host $host;
@@ -95,6 +96,7 @@ location = /ai-secret/setup {
 }
 
 location = /ai-secret/submit {
+    access_log off;
     client_max_body_size 12k;
     proxy_pass http://127.0.0.1:8765;
     proxy_set_header Host $host;
@@ -104,7 +106,7 @@ location = /ai-secret/submit {
 }
 ~~~
 
-در این مسیرها body درخواست، header احراز هویت یا مقدارهای فرم را log نکنید. سرویس از `X-Forwarded-For` برای تصمیم امنیتی استفاده نمی‌کند؛ proxy باید `Host` و `X-Forwarded-Proto` را خودش overwrite کند. قبل از فعال‌سازی، مطمئن شوید hostname فقط از HTTPS در دسترس است و مسیرهای بالا به مقصد دیگری route نمی‌شوند. خود سرویس access log را غیرفعال می‌کند و فقط روی loopback bind می‌شود؛ آن را مستقیماً به اینترنت expose نکنید.
+برای این دو مسیر access log را غیرفعال کنید؛ body درخواست، header احراز هویت و مقدارهای فرم نباید log شوند. سرویس query string را نیز رد می‌کند. سرویس از `X-Forwarded-For` برای تصمیم امنیتی استفاده نمی‌کند؛ proxy باید `Host` و `X-Forwarded-Proto` را خودش overwrite کند. قبل از فعال‌سازی، مطمئن شوید hostname فقط از HTTPS در دسترس است و مسیرهای بالا به مقصد دیگری route نمی‌شوند. خود سرویس access log را غیرفعال می‌کند و فقط روی loopback bind می‌شود؛ آن را مستقیماً به اینترنت expose نکنید.
 
 ### چرخه و مرزهای امنیتی
 

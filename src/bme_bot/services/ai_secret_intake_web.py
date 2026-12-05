@@ -142,11 +142,24 @@ def _parse_public_origin(public_url: str) -> tuple[str, str]:
     ):
         raise ValueError("AI_SECRET_INTAKE_PUBLIC_URL must be an HTTPS origin without a path")
     try:
-        _ = parsed.port
+        port = parsed.port
     except ValueError:
         raise ValueError("AI_SECRET_INTAKE_PUBLIC_URL has an invalid port") from None
-    origin = "https://" + parsed.netloc
-    return origin, parsed.netloc.lower()
+    # The reverse-proxy example uses the canonical Host without a port. Accept
+    # the explicit default TLS port, but reject custom ports to avoid an
+    # ambiguous Host/Origin comparison at the proxy boundary.
+    if port not in (None, 443):
+        raise ValueError("AI_SECRET_INTAKE_PUBLIC_URL must use the standard HTTPS port")
+    hostname = parsed.hostname
+    try:
+        if ":" in hostname:
+            authority = "[" + hostname.lower() + "]"
+        else:
+            authority = hostname.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        raise ValueError("AI_SECRET_INTAKE_PUBLIC_URL has an invalid hostname") from None
+    origin = "https://" + authority
+    return origin, authority
 
 
 def build_secret_intake_url(public_url: str, token: str) -> str:
@@ -202,6 +215,10 @@ def create_secret_intake_app(public_url: str) -> web.Application:
         return web.Response(text=html, content_type="text/html", charset="utf-8")
 
     async def submit_credential(request: web.Request) -> web.Response:
+        # Never accept secrets or bearer tokens in query strings; proxies often
+        # include request targets in access logs.
+        if request.query:
+            return web.Response(status=404, text="Not found")
         if request.headers.get("Origin") != expected_origin:
             return web.json_response({"message": "Request origin rejected"}, status=403)
         fetch_site = request.headers.get("Sec-Fetch-Site")
