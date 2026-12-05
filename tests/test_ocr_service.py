@@ -404,7 +404,7 @@ async def test_is_configured_true_when_only_gemini_key_present(monkeypatch):
     assert await ocr_service.is_configured() is False  # فیکسچر پیش‌فرض: هیچ کلیدی نیست
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
-    assert ocr_service.is_configured() is True
+    assert await ocr_service.is_configured() is True
 
 
 # --- test_all_providers (دکمه‌ی «🩺 تست سرویس‌ها الان» تو پنل ادمین) ---

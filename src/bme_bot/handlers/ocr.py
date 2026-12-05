@@ -246,7 +246,7 @@ async def _process_group_ocr_request(update: Update, context: ContextTypes.DEFAU
             context.bot.send_message, chat_id=chat_id, user_id=user_id, text=text, **reply_params,
         )
 
-    if not ocr_service.is_configured():
+    if not await ocr_service.is_configured():
         await reply(messages.OCR_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, "هیچ OCR provider ای پیکربندی نشده است.",
