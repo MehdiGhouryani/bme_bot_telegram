@@ -67,20 +67,20 @@ PYTHONPATH=src python tools/rotate_ai_provider_credentials.py --apply
 
 ## فرم HTTPS یک‌بارمصرف دریافت کلید Provider
 
-نسخهٔ فعلی، endpoint امن و سرویس ساخت نشست را فراهم می‌کند؛ اتصال دکمهٔ «افزودن/جایگزینی کلید» به UI مدیریت Provider در مرحلهٔ پنل API انجام می‌شود. هیچ فرمان یا پیام تلگرام نباید متن API Key را دریافت کند. نقطهٔ ورود داخلی برای ایجاد لینک، تابع \`create_secret_intake_session(provider_id, created_by=telegram_user_id)\` در \`services/ai_secret_intake.py\` است. این تابع فقط برای \`is_main_admin()\` نشست می‌سازد و token خام را فقط یک‌بار برمی‌گرداند. تابع \`build_secret_intake_url(public_url, token)\` از ماژول \`ai_secret_intake_web\` لینک نهایی را می‌سازد.
+نسخهٔ فعلی، endpoint امن و سرویس ساخت نشست را فراهم می‌کند؛ اتصال دکمهٔ «افزودن/جایگزینی کلید» به UI مدیریت Provider در مرحلهٔ پنل API انجام می‌شود. هیچ فرمان یا پیام تلگرام نباید متن API Key را دریافت کند. نقطهٔ ورود داخلی برای ایجاد لینک، تابع `create_secret_intake_session(provider_id, created_by=telegram_user_id)` در `services/ai_secret_intake.py` است. این تابع فقط برای `is_main_admin()` نشست می‌سازد و token خام را فقط یک‌بار برمی‌گرداند. تابع `build_secret_intake_url(public_url, token)` از ماژول `ai_secret_intake_web` لینک نهایی را می‌سازد.
 
 ### تنظیمات و فعال‌سازی
 
 این قابلیت به‌صورت پیش‌فرض خاموش است. ابتدا یک hostname اختصاصی HTTPS در reverse proxy تنظیم کنید و دو مسیر زیر را بدون تغییر URI به سرویس loopback هدایت کنید:
 
-- \`GET /ai-secret/setup\`
-- \`POST /ai-secret/submit\`
+- `GET /ai-secret/setup`
+- `POST /ai-secret/submit`
 
 سپس فقط این متغیرها را در Environment سرویس قرار دهید:
 
-- \`AI_SECRET_INTAKE_ENABLED=true\`
-- \`AI_SECRET_INTAKE_PUBLIC_URL=https://secrets.example.com\` — فقط origin HTTPS، بدون path یا query.
-- \`AI_SECRET_INTAKE_PORT=8765\` — پورت محلی؛ سرویس روی \`127.0.0.1\` گوش می‌دهد.
+- `AI_SECRET_INTAKE_ENABLED=true`
+- `AI_SECRET_INTAKE_PUBLIC_URL=https://secrets.example.com` — فقط origin HTTPS، بدون path یا query.
+- `AI_SECRET_INTAKE_PORT=8765` — پورت محلی؛ سرویس روی `127.0.0.1` گوش می‌دهد.
 
 نمونهٔ حداقلی Nginx (TLS و گواهی در server block همین hostname مدیریت می‌شوند):
 
@@ -104,14 +104,14 @@ location = /ai-secret/submit {
 }
 ~~~
 
-در این مسیرها body درخواست، header احراز هویت یا مقدارهای فرم را log نکنید. سرویس از \`X-Forwarded-For\` برای تصمیم امنیتی استفاده نمی‌کند؛ proxy باید \`Host\` و \`X-Forwarded-Proto\` را خودش overwrite کند. قبل از فعال‌سازی، مطمئن شوید hostname فقط از HTTPS در دسترس است و مسیرهای بالا به مقصد دیگری route نمی‌شوند. خود سرویس access log را غیرفعال می‌کند و فقط روی loopback bind می‌شود؛ آن را مستقیماً به اینترنت expose نکنید.
+در این مسیرها body درخواست، header احراز هویت یا مقدارهای فرم را log نکنید. سرویس از `X-Forwarded-For` برای تصمیم امنیتی استفاده نمی‌کند؛ proxy باید `Host` و `X-Forwarded-Proto` را خودش overwrite کند. قبل از فعال‌سازی، مطمئن شوید hostname فقط از HTTPS در دسترس است و مسیرهای بالا به مقصد دیگری route نمی‌شوند. خود سرویس access log را غیرفعال می‌کند و فقط روی loopback bind می‌شود؛ آن را مستقیماً به اینترنت expose نکنید.
 
 ### چرخه و مرزهای امنیتی
 
 1. درخواست ساخت لینک فقط از main admin پذیرفته می‌شود؛ لینک برای یک Provider مشخص و ۱۰ دقیقه معتبر است.
-2. token تصادفی ۲۵۶‌بیتی فقط در fragment URL قرار می‌گیرد (\`#token\`)، نه path یا query. مرورگر fragment را در GET ارسال نمی‌کند؛ JavaScript آن را فوراً از نوار آدرس/history حذف و سپس در \`Authorization: Bearer\` می‌فرستد.
+2. token تصادفی ۲۵۶‌بیتی فقط در fragment URL قرار می‌گیرد (`#token`)، نه path یا query. مرورگر fragment را در GET ارسال نمی‌کند؛ JavaScript آن را فوراً از نوار آدرس/history حذف و سپس در `Authorization: Bearer` می‌فرستد.
 3. دیتابیس فقط SHA-256 token hash را نگه می‌دارد. صدور لینک تازه برای همان Provider لینک pending قبلی را باطل می‌کند.
-4. بررسی اعتبار token، رمزگذاری AES-GCM، جایگزینی credential، مصرف token و ثبت audit در یک \`BEGIN IMMEDIATE\` transaction انجام می‌شود. دو submission هم‌زمان نمی‌توانند یک token را دوبار مصرف کنند.
+4. بررسی اعتبار token، رمزگذاری AES-GCM، جایگزینی credential، مصرف token و ثبت audit در یک `BEGIN IMMEDIATE` transaction انجام می‌شود. دو submission هم‌زمان نمی‌توانند یک token را دوبار مصرف کنند.
 5. API Key فقط در body درخواست HTTPS به backend می‌رسد؛ وارد query، URL، cookie، Telegram، log یا جدول plaintext نمی‌شود. پس از Commit، صفحه مقدار ورودی را پاک می‌کند.
 6. Origin باید دقیقاً با origin تنظیم‌شده برابر باشد؛ CORS باز نمی‌شود. محدودیت اندازهٔ body، CSP، no-store، no-referrer، منع iframe و MIME sniffing فعال است.
 7. نشست نامعتبر، منقضی، مصرف‌شده یا لغوشده پاسخ یکسان می‌گیرد تا وضعیت token افشا نشود. خطاهای داخلی فقط با نوع exception ثبت می‌شوند، نه متن exception یا ورودی درخواست.
