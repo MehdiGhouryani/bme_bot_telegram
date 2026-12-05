@@ -104,6 +104,8 @@ async def setup_ai_registry_tables() -> None:
                              )
                            ),
                            initiated_by INTEGER NOT NULL,
+                           status TEXT NOT NULL DEFAULT 'completed'
+                               CHECK (status IN ('pending', 'completed')),
                            CHECK (
                              (success = 1 AND error_category IS NULL)
                              OR (success = 0 AND error_category IS NOT NULL)
@@ -111,9 +113,24 @@ async def setup_ai_registry_tables() -> None:
                            FOREIGN KEY (provider_id) REFERENCES ai_providers(id) ON DELETE SET NULL,
                            FOREIGN KEY (model_id) REFERENCES ai_models(id) ON DELETE SET NULL
                            )''')
+        # Existing installations created before connection-test reservations
+        # have no status column. Legacy rows are completed outcomes by definition.
+        async with conn.execute("PRAGMA table_info(ai_provider_test_runs)") as cursor:
+            test_columns = {row[1] for row in await cursor.fetchall()}
+        if "status" not in test_columns:
+            await conn.execute(
+                """ALTER TABLE ai_provider_test_runs
+                   ADD COLUMN status TEXT NOT NULL DEFAULT 'completed'
+                   CHECK (status IN ('pending', 'completed'))"""
+            )
+
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_ai_provider_tests_provider_time "
             "ON ai_provider_test_runs(provider_id, tested_at DESC)"
+        )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_provider_tests_provider_status "
+            "ON ai_provider_test_runs(provider_id, status, tested_at DESC)"
         )
 
         await conn.execute('''CREATE TABLE IF NOT EXISTS ai_secret_intake_sessions

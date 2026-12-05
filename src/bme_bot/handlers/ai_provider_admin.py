@@ -21,7 +21,7 @@ from ..db import (
     ai_provider_repository,
     ai_route_repository,
 )
-from ..services import ai_secret_intake
+from ..services import ai_secret_intake, ai_provider_connection_test
 from ..services.ai_secret_intake_web import build_secret_intake_url
 from ..services.ai_secret_store import SecretStoreError
 from ..utils.admin import is_main_admin
@@ -190,6 +190,10 @@ def _model_markup(model: dict) -> InlineKeyboardMarkup:
             "⏸ غیرفعال‌سازی Model" if model["enabled"] else "✅ فعال‌سازی Model",
             callback_data=f"ai_admin:model:toggle:{model_id}",
         )],
+        [InlineKeyboardButton(
+            "🔎 تست اتصال",
+            callback_data=f"ai_admin:model:test:{model_id}",
+        )],
         [
             InlineKeyboardButton(
                 f"Chat {'✅' if model['supports_chat'] else '❌'}",
@@ -210,6 +214,38 @@ def _model_markup(model: dict) -> InlineKeyboardMarkup:
         ],
         _back_button(f"ai_admin:models:{provider_id}"),
     ])
+
+
+async def _show_connection_test_confirmation(query, model_id: str) -> None:
+    model = await ai_model_repository.get_model(model_id)
+    if model is None:
+        await query.edit_message_text("Model پیدا نشد.", reply_markup=_home_markup())
+        return
+    provider = await ai_provider_repository.get_provider(model["provider_id"])
+    if provider is None:
+        await query.edit_message_text("Provider این Model پیدا نشد.", reply_markup=_home_markup())
+        return
+
+    text = (
+        "⚠️ تأیید آزمون واقعی اتصال\n\n"
+        f"Provider: {provider['display_name']}\n"
+        f"Model: {model['display_name']}\n\n"
+        "با تأیید، فقط یک پیام آزمایشی ثابت و بسیار کوتاه به همین Model ارسال می‌شود.\n"
+        "این درخواست ممکن است هزینهٔ اندکی از حساب Provider ایجاد کند.\n"
+        "هیچ پیام، سؤال یا اطلاعاتی از کاربران ارسال نمی‌شود و سهمیهٔ کاربران هم مصرف نمی‌شود.\n"
+        "وضعیت فعال/غیرفعال Provider، Model و Route تغییر نخواهد کرد.\n\n"
+        "برای ادامه، آزمون را صریحاً تأیید کنید."
+    )
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(
+                "✅ تأیید و اجرای تست",
+                callback_data=f"ai_admin:model:test_confirm:{model_id}",
+            )],
+            _back_button(f"ai_admin:model:view:{model_id}"),
+        ]),
+    )
 
 
 async def _show_model(query, model_id: str, notice: str | None = None) -> None:
@@ -767,6 +803,52 @@ async def handle_callback(update: Update, context, data: str) -> None:
         return
     if data.startswith("ai_admin:model:view:"):
         await _show_model(query, parts[3])
+        return
+    if data.startswith("ai_admin:model:test:"):
+        await _show_connection_test_confirmation(query, parts[3])
+        return
+    if data.startswith("ai_admin:model:test_confirm:"):
+        model_id = parts[3]
+        await query.edit_message_text(
+            "⏳ آزمون اتصال در حال اجراست؛ درخواست ثابت و کم‌حجم به Provider ارسال می‌شود..."
+        )
+        try:
+            result = await ai_provider_connection_test.run_model_connection_test(
+                model_id,
+                initiated_by=update.effective_user.id,
+            )
+        except Exception as exc:
+            logger.warning("AI Provider connection test failed type=%s", type(exc).__name__)
+            await _show_model(query, model_id, "⚠️ اجرای آزمون کامل نشد؛ وضعیت سرویس و دیتابیس را بررسی کنید.")
+            return
+
+        status = result.get("status")
+        if status == "success":
+            latency = result.get("latency_ms")
+            notice = f"✅ اتصال موفق بود. زمان پاسخ: {latency} ms."
+            await _audit(update.effective_user.id, "ai_provider_connection_tested", model_id)
+        elif status == "cooldown":
+            retry_after = int(result.get("retry_after_seconds", 1))
+            notice = f"⏳ برای جلوگیری از هزینه و درخواست تکراری، تست این Provider موقتاً محدود است. حدود {retry_after} ثانیه دیگر تلاش کنید."
+        elif status == "not_found":
+            notice = "⚠️ Model یا Provider دیگر وجود ندارد."
+        else:
+            error_messages = {
+                "auth_error": "احراز هویت Provider رد شد؛ Credential را در فرم امن بررسی کنید.",
+                "model_not_found": "شناسهٔ Model در Provider پیدا نشد.",
+                "rate_limited": "Provider درخواست را به‌دلیل محدودیت نرخ نپذیرفت.",
+                "timeout": "پاسخ Provider در مهلت آزمون دریافت نشد.",
+                "network_error": "ارتباط شبکه یا اعتبارسنجی مقصد امن موفق نبود.",
+                "secret_unavailable": "Credential در دسترس یا قابل رمزگشایی نیست.",
+                "invalid_response": "پاسخ Provider خالی یا نامعتبر بود.",
+                "provider_error": "Provider درخواست آزمایشی را نپذیرفت؛ تنظیمات را بررسی کنید.",
+            }
+            notice = "❌ آزمون اتصال ناموفق بود. " + error_messages.get(
+                result.get("error_category"), "خطای کنترل‌شده در آزمون اتصال رخ داد."
+            )
+            await _audit(update.effective_user.id, "ai_provider_connection_test_failed", model_id)
+
+        await _show_model(query, model_id, notice)
         return
     if data.startswith("ai_admin:model:toggle:"):
         model_id = parts[3]

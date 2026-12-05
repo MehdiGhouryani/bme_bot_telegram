@@ -288,9 +288,16 @@ async def test_route_and_model_keyboards_keep_callback_data_within_telegram_limi
     )
     add_markup = callback_update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
 
+    model_markup = ai_provider_admin._model_markup(model)
+    confirmation_update, _ = _callback(f"ai_admin:model:test:{model['id']}")
+    await ai_provider_admin._show_connection_test_confirmation(
+        confirmation_update.callback_query, model["id"],
+    )
+    confirmation_markup = confirmation_update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+
     all_buttons = [
         button
-        for markup in (route_markup, item_markup, add_markup)
+        for markup in (route_markup, item_markup, add_markup, model_markup, confirmation_markup)
         for row in markup.inline_keyboard
         for button in row
     ]
@@ -298,3 +305,71 @@ async def test_route_and_model_keyboards_keep_callback_data_within_telegram_limi
         button.callback_data is None or len(button.callback_data.encode("utf-8")) <= 64
         for button in all_buttons
     )
+
+
+@pytest.mark.asyncio
+async def test_model_connection_test_requires_explicit_confirmation(registry_db, monkeypatch):
+    provider = await _provider("Connection Confirmation")
+    model = await ai_model_repository.create_model(
+        provider["id"], external_model_id="model-test", display_name="Test Model",
+    )
+    run_test = AsyncMock(return_value={
+        "status": "success",
+        "latency_ms": 123,
+        "error_category": None,
+    })
+    monkeypatch.setattr(
+        ai_provider_admin.ai_provider_connection_test,
+        "run_model_connection_test",
+        run_test,
+    )
+
+    callback = f"ai_admin:model:test:{model['id']}"
+    update, query = _callback(callback)
+    await ai_provider_admin.handle_callback(update, SimpleNamespace(user_data={}), callback)
+
+    run_test.assert_not_awaited()
+    confirmation_text = query.edit_message_text.await_args.args[0]
+    assert "هزینه" in confirmation_text
+    assert "اطلاعاتی از کاربران" in confirmation_text
+    markup = query.edit_message_text.await_args.kwargs["reply_markup"]
+    confirm_callback = next(
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+        if button.callback_data and "test_confirm" in button.callback_data
+    )
+    assert confirm_callback == f"ai_admin:model:test_confirm:{model['id']}"
+
+    update, query = _callback(confirm_callback)
+    await ai_provider_admin.handle_callback(
+        update, SimpleNamespace(user_data={}), confirm_callback,
+    )
+
+    run_test.assert_awaited_once_with(model["id"], initiated_by=999)
+    assert "اتصال موفق" in query.edit_message_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_non_main_admin_cannot_confirm_provider_connection_test(registry_db, monkeypatch):
+    provider = await _provider("Denied Connection Test")
+    model = await ai_model_repository.create_model(
+        provider["id"], external_model_id="model-denied", display_name="Denied Model",
+    )
+    run_test = AsyncMock()
+    monkeypatch.setattr(
+        ai_provider_admin.ai_provider_connection_test,
+        "run_model_connection_test",
+        run_test,
+    )
+
+    callback = f"ai_admin:model:test_confirm:{model['id']}"
+    update, query = _callback(callback, user_id=111)
+    await ai_provider_admin.handle_callback(
+        update, SimpleNamespace(user_data={}), callback,
+    )
+
+    run_test.assert_not_awaited()
+    query.answer.assert_awaited_once_with(ai_provider_admin._DENIED, show_alert=True)
+
+
