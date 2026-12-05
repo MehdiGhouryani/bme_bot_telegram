@@ -93,6 +93,18 @@ _ACTION_DISPLAY_NAMES = {
     "admin_added": "🛡➕ افزودن ادمین",
     "admin_removed": "🛡➖ حذف ادمین",
     "reset_user_usage": "🔄 ریست محدودیت مصرف کاربر",
+    "ai_provider_created": "🔌 افزودن Provider",
+    "ai_provider_updated": "✏️ ویرایش Provider",
+    "ai_provider_toggled": "🔌 تغییر وضعیت Provider",
+    "ai_secret_intake_link_sent": "🔐 صدور لینک امن کلید",
+    "ai_secret_intake_created": "🔐 ایجاد نشست دریافت کلید",
+    "ai_provider_credential_updated": "🔑 ثبت/جایگزینی Credential",
+    "ai_model_created": "🧠 افزودن Model",
+    "ai_model_updated": "✏️ ویرایش Model",
+    "ai_model_toggled": "🧠 تغییر وضعیت Model",
+    "ai_model_capabilities_updated": "🧩 تغییر قابلیت‌های Model",
+    "ai_route_options_updated": "🧭 تغییر تنظیمات Route",
+    "ai_route_models_updated": "🔀 تغییر ترتیب Modelهای Route",
 }
 
 # --- states (رشته، نه عدد، برای خوانایی لاگ‌ها) ---
@@ -121,9 +133,8 @@ def _main_menu_markup(is_main: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("👥 مدیریت کاربران", callback_data="admin_menu:users")],
         [InlineKeyboardButton("📊 آمار", callback_data="admin_menu:stats")],
-        [InlineKeyboardButton("🩺 سلامت سیستم", callback_data="admin_menu:health")],
+        [InlineKeyboardButton("🛠 مدیریت سرویس‌ها", callback_data="admin_menu:services")],
         [InlineKeyboardButton("📢 ارسال همگانی", callback_data="admin_menu:broadcast")],
-        [InlineKeyboardButton("🎚 محدودیت‌ها", callback_data="admin_menu:limits")],
         [InlineKeyboardButton("⚙️ تنظیمات بات", callback_data="admin_menu:settings")],
     ]
     # تنها دکمه‌ای که فقط برای ادمین اصلی (MAIN_ADMIN_CHAT_ID) رندر می‌شه —
@@ -158,7 +169,7 @@ def _limits_submenu_markup(limits: list) -> InlineKeyboardMarkup:
         )]
         for item in limits
     ]
-    rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")])
+    rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:services")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -167,6 +178,21 @@ def _users_submenu_markup() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("🔍 جستجوی کاربر", callback_data="admin_users_search_start")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")],
     ])
+
+
+def _service_management_markup(is_main: bool = False) -> InlineKeyboardMarkup:
+    """Central service menu; AI Provider/Model management is main-admin-only."""
+    rows = []
+    if is_main:
+        rows.append([
+            InlineKeyboardButton("🔌 مدیریت API و مدل‌ها", callback_data="admin_menu:api"),
+        ])
+    rows.extend([
+        [InlineKeyboardButton("🩺 سلامت سیستم", callback_data="admin_menu:health")],
+        [InlineKeyboardButton("🎚 محدودیت‌ها", callback_data="admin_menu:limits")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")],
+    ])
+    return InlineKeyboardMarkup(rows)
 
 
 async def _format_admins_message() -> str:
@@ -339,7 +365,7 @@ def _health_markup() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("📈 جزئیات کامل (۳۰ روز + شکست‌ها)", callback_data="admin_menu:health_details")],
         [InlineKeyboardButton("🩺 تست سرویس‌ها الان", callback_data="admin_menu:health_test")],
         [InlineKeyboardButton("🪲 خطاهای اخیر (فشرده)", callback_data="admin_menu:recent_errors")],
-        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:main")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="admin_menu:services")],
     ])
 
 
@@ -476,7 +502,12 @@ async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAU
     await query.answer()
     data = query.data
 
-    if data == "admin_menu:stats":
+    if data == "admin_menu:services":
+        await query.edit_message_text(
+            "مدیریت سرویس‌ها:",
+            reply_markup=_service_management_markup(is_main_admin(user.id)),
+        )
+    elif data == "admin_menu:stats":
         await query.edit_message_text(await _format_stats_message(), reply_markup=_stats_markup())
     elif data == "admin_menu:actions_log":
         text, entities = await _format_actions_log_message()

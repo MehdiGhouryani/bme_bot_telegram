@@ -19,10 +19,13 @@ from telegram.ext import (
 
 from . import config, logging_setup
 from .db.app_connection import setup_users_database
+from .db.ai_registry_schema import setup_ai_registry_tables
+from .services.ai_secret_intake_web import start_secret_intake_server
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
     admin,
+    ai_provider_admin,
     ai_assistant,
     education,
     equipment_admin_edit,
@@ -68,6 +71,9 @@ class ManagedApplication(Application):
     """Cancel feature tasks before PTB drains its Application.create_task registry."""
 
     async def stop(self):
+        runner = self.bot_data.pop("ai_secret_intake_runner", None)
+        if runner is not None:
+            await runner.cleanup()
         manager = get_operation_manager(self)
         if manager is not None:
             await manager.shutdown()
@@ -97,7 +103,8 @@ async def _clear_user_state(context: ContextTypes.DEFAULT_TYPE):
 async def cancel_pending_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Cancel a managed operation and one-shot input states; ConversationHandlers keep their own fallbacks."""
     cancelled_operation = await cancel_managed_user_operation(update, context)
-    has_pending_action = clear_pending_user_state(context.user_data)
+    ai_admin_pending = bool(context.user_data.pop("ai_admin_flow", None))
+    has_pending_action = clear_pending_user_state(context.user_data) or ai_admin_pending
     if cancelled_operation:
         message = "✅ درخواست لغو عملیات جاری ارسال شد. پاک‌سازی آن در حال انجام است."
     elif has_pending_action:
@@ -131,6 +138,9 @@ _BUTTON_HANDLERS = {
 @with_update_correlation
 @membership.membership_required
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await ai_provider_admin.handle_text_input(update, context):
+        return
+
     text = update.message.text
     handler = _BUTTON_HANDLERS.get(text)
 
@@ -234,6 +244,12 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Specialized handlers own callbacks that may show alerts or perform
     # multi-step work. Route them before the generic acknowledgement so each
     # Telegram callback id is answered at most once.
+    if data.startswith("ai_admin:"):
+        await ai_provider_admin.handle_callback(update, context, data)
+        return
+    if data == "admin_menu:api":
+        await ai_provider_admin.open_registry(update, context)
+        return
     if data.startswith("quiz_count:"):
         await quiz.handle_quiz_count_callback(update, context, data)
         return
@@ -344,6 +360,7 @@ async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> N
 
 async def _post_init(application: Application):
     await setup_users_database()
+    await setup_ai_registry_tables()
 
     # Equipment maintenance is an optional capability sharing the reference
     # equipment DB. A missing/corrupt equipment DB must not prevent unrelated
@@ -377,6 +394,12 @@ async def _post_init(application: Application):
     # افزودن/حذف بعدی از پنل (utils/admin.add_dynamic_admin/remove_dynamic_admin)
     # همین کش رو بدون نیاز به ریستارت به‌روز نگه می‌داره.
     await admin_utils.load_dynamic_admins()
+
+    # Optional credential intake runs only behind a separately configured HTTPS proxy.
+    # The aiohttp service itself binds to loopback and has no access log.
+    if config.AI_SECRET_INTAKE_ENABLED:
+        runner = await start_secret_intake_server()
+        application.bot_data["ai_secret_intake_runner"] = runner
     application.job_queue.run_daily(
         admin.send_daily_summary,
         time=_tehran_time(9, 0),
