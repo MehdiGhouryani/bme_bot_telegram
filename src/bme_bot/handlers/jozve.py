@@ -242,6 +242,7 @@ async def _process_jozve_audio_message(update: Update, context: ContextTypes.DEF
             _load_prompt(),
             max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
             usage_label="jozve",
+            route_key="jozve",
         )
     except asyncio.CancelledError:
         await cleanup_cancelled_operation(

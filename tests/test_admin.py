@@ -1022,8 +1022,40 @@ def test_main_menu_markup_shows_admin_management_button_only_for_main_admin():
 
     assert "🛡 مدیریت ادمین‌ها" in main_labels
     assert "🛡 مدیریت ادمین‌ها" not in regular_labels
-    # بقیه‌ی دکمه‌ها باید برای هر دو یکسان باشن — فقط همین یکی اختصاصیه.
+    assert "🛠 مدیریت سرویس‌ها" in main_labels
+    assert "🛠 مدیریت سرویس‌ها" in regular_labels
+    assert "🩺 سلامت سیستم" not in main_labels
+    assert "🎚 محدودیت‌ها" not in main_labels
     assert set(regular_labels) == set(main_labels) - {"🛡 مدیریت ادمین‌ها"}
+
+
+def test_service_management_menu_exposes_api_management_only_to_main_admin():
+    main_labels = [
+        btn.text for row in admin._service_management_markup(is_main=True).inline_keyboard for btn in row
+    ]
+    regular_labels = [
+        btn.text for row in admin._service_management_markup(is_main=False).inline_keyboard for btn in row
+    ]
+
+    assert "🔌 مدیریت API و مدل‌ها" in main_labels
+    assert "🔌 مدیریت API و مدل‌ها" not in regular_labels
+    for label in ("🩺 سلامت سیستم", "🎚 محدودیت‌ها", "🔙 بازگشت"):
+        assert label in main_labels
+        assert label in regular_labels
+
+
+@pytest.mark.asyncio
+async def test_admin_menu_services_opens_role_aware_submenu(monkeypatch):
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "999")
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999", "111"])
+
+    for user_id, api_visible in ((999, True), (111, False)):
+        update, _, edits = _admin_update(callback_data="admin_menu:services", user_id=user_id)
+        await admin.handle_admin_menu_callback(update, _context())
+        markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+        labels = [btn.text for row in markup.inline_keyboard for btn in row]
+        assert edits and edits[0][1] == "مدیریت سرویس‌ها:"
+        assert ("🔌 مدیریت API و مدل‌ها" in labels) is api_visible
 
 
 @pytest.mark.asyncio
