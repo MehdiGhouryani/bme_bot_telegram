@@ -420,3 +420,36 @@ async def test_litellm_1_94_1_accepts_per_call_api_key_and_api_base_without_glob
         "Bearer second-per-request-secret",
     ]
     assert getattr(ai_service.litellm, "api_key", None) == global_api_key_before
+
+
+
+@pytest.mark.asyncio
+async def test_route_preflight_does_not_resolve_dns(registry_db, monkeypatch):
+    provider, model = await _registered_model(
+        name="Preflight", model_id="preflight-model", api_key="preflight-secret",
+    )
+    await ai_route_repository.replace_route_models("general", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+    resolver = AsyncMock(side_effect=AssertionError("preflight must not perform DNS"))
+    monkeypatch.setattr(ai_runtime_router, "validate_public_https_base", resolver)
+    monkeypatch.setattr(ai_service, "_configured_models", lambda: [])
+
+    assert await ai_service.is_route_configured("general") is True
+    resolver.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_route_preflight_respects_route_disable_and_legacy_flag(registry_db, monkeypatch):
+    provider, model = await _registered_model(
+        name="Disabled Preflight", model_id="disabled-preflight", api_key="preflight-secret",
+    )
+    await ai_route_repository.replace_route_models("general", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+    await ai_route_repository.set_route_options(
+        "general", enabled=False, timeout_seconds=240, include_legacy_fallback=False,
+    )
+    monkeypatch.setattr(ai_service, "_configured_models", lambda: ["groq/legacy"])
+
+    assert await ai_service.is_route_configured("general") is False

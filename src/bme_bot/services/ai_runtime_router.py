@@ -307,3 +307,58 @@ async def load_route_snapshot(route_key: str) -> RuntimeRouteSnapshot:
             type(exc).__name__,
         )
         return _fallback_snapshot(route_key)
+
+
+
+async def route_preflight(route_key: str) -> tuple[bool, bool]:
+    """Cheap readiness check for handler UX; deliberately performs no DNS lookup.
+
+    Returns (has_registry_candidate, include_legacy_fallback). Actual API Base
+    validation and DNS resolution happen only once when ask() creates its
+    request-local RuntimeRouteSnapshot.
+    """
+    if route_key not in ROUTE_KEYS:
+        route_key = "general"
+    try:
+        route = await ai_route_repository.get_route(route_key)
+        if route is None:
+            return False, True
+
+        include_legacy = bool(route["include_legacy_fallback"])
+        if not route["enabled"]:
+            return False, include_legacy
+
+        items = await ai_route_repository.list_route_models(
+            route_key,
+            include_disabled=False,
+        )
+        for item in items:
+            provider = await ai_provider_repository.get_provider(item["provider_id"])
+            if provider is None or not provider["enabled"] or not provider.get("secret_fingerprint"):
+                continue
+            candidate = RuntimeModelRef(
+                provider_id=provider["id"],
+                model_id=item["model_id"],
+                provider_kind=provider["provider_kind"],
+                protocol=provider["protocol"],
+                external_model_id=item["external_model_id"],
+                api_base=provider["api_base"],
+                max_output_tokens=None,
+                priority=int(item["priority"]),
+                credential_configured=True,
+            )
+            try:
+                _ = candidate.litellm_model
+            except ValueError:
+                continue
+            if candidate.protocol == "openai_compatible" and not candidate.api_base:
+                continue
+            return True, include_legacy
+        return False, include_legacy
+    except Exception as exc:
+        logger.error(
+            "AI Registry preflight unavailable route=%s error_type=%s; preserving Legacy fallback",
+            route_key,
+            type(exc).__name__,
+        )
+        return False, True

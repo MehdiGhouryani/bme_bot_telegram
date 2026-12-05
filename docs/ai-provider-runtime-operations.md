@@ -14,7 +14,7 @@ OCR و STT در این مرحله مهاجرت نمی‌کنند. سرویس OCR
 
 ## چرخهٔ یک درخواست
 
-1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال و Chat-compatible خوانده می‌شوند.
+1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال و Chat-compatible خوانده می‌شوند. در مرحلهٔ پیش‌بررسی handler فقط metadata رجیستری خوانده می‌شود و DNS یا Secret رمزگشایی نمی‌شود؛ مقصد شبکه فقط یک‌بار در Snapshot همان درخواست بررسی می‌شود.
 2. از این داده‌ها یک Snapshot محلی و تغییرناپذیر ساخته می‌شود. Snapshot فقط شناسه‌ها و metadata عمومی Provider/Model را دارد؛ API Key در آن نگه‌داری نمی‌شود.
 3. مدل‌های Registry به‌ترتیب priority امتحان می‌شوند. برای هر مدل، Secret Store همان لحظه Credential مربوط به Provider را رمزگشایی می‌کند.
 4. شناسهٔ مدل و Credential فقط در همان فراخوانی LiteLLM استفاده می‌شوند؛ هیچ مقدار سراسری مثل litellm.api_key یا mutable global برای کلید Provider تغییر نمی‌کند.

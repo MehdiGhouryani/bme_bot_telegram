@@ -97,11 +97,9 @@ def is_configured() -> bool:
 
 
 async def is_route_configured(route_key: str = "general") -> bool:
-    """Check Registry candidates and the Legacy fallback permitted by this Route."""
-    snapshot = await ai_runtime_router.load_route_snapshot(route_key)
-    if snapshot.has_registry_models:
-        return True
-    return bool(snapshot.include_legacy_fallback and _configured_models())
+    """Cheap preflight for handler UX; actual DNS/Secret checks happen in ask()."""
+    has_registry, include_legacy = await ai_runtime_router.route_preflight(route_key)
+    return bool(has_registry or (include_legacy and _configured_models()))
 
 
 def _resolve_output_token_limit(max_tokens: int | None) -> int:
