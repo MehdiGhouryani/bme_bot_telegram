@@ -63,9 +63,10 @@ async def send_error_to_admins(
 
 
 async def _require_ai_key_configured(
-    context: ContextTypes.DEFAULT_TYPE, chat_id, *, context_label: str, user_id: int | None = None,
+    context: ContextTypes.DEFAULT_TYPE, chat_id, *, context_label: str,
+    user_id: int | None = None, route_key: str = "general",
 ) -> bool:
-    if not ai_service.is_configured():
+    if not await ai_service.is_route_configured(route_key):
         try:
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
         except Exception as e:
@@ -186,7 +187,7 @@ async def ask_user_question(
         try:
             provider_started = True
             full_text, model_used = await ai_service.ask(
-                user_question, system_prompt, usage_label="ask",
+                user_question, system_prompt, usage_label="ask", route_key="general",
             )
         except ai_service.AIResponseEmpty as e:
             if reservation_id:
@@ -297,7 +298,7 @@ async def _run_ai_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             provider_started = True
             full_text, _model_used = await ai_service.ask(
-                user_question, system_prompt, usage_label="admin",
+                user_question, system_prompt, usage_label="admin", route_key="general",
             )
         except ai_service.AIResponseEmpty:
             await _safe_delete(context, admin_id, processing_message.message_id)

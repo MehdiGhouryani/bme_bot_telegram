@@ -68,7 +68,7 @@ def _valid_quiz_json(count=5):
 @pytest.fixture(autouse=True)
 def _configured_and_allowed_by_default(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
-    monkeypatch.setattr(ai_service, "is_configured", lambda: True)
+    monkeypatch.setattr(ai_service, "is_route_configured", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(quiz_usage_repository, "check_quiz_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(quiz_usage_repository, "reserve_quiz_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
