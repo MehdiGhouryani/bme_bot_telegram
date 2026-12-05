@@ -116,6 +116,25 @@ async def setup_ai_registry_tables() -> None:
             "ON ai_provider_test_runs(provider_id, tested_at DESC)"
         )
 
+        await conn.execute('''CREATE TABLE IF NOT EXISTS ai_secret_intake_sessions
+                          (token_hash TEXT PRIMARY KEY
+                               CHECK (length(token_hash) = 64),
+                           provider_id TEXT NOT NULL,
+                           created_by INTEGER NOT NULL,
+                           created_at INTEGER NOT NULL,
+                           expires_at INTEGER NOT NULL,
+                           consumed_at INTEGER,
+                           FOREIGN KEY (provider_id) REFERENCES ai_providers(id) ON DELETE CASCADE
+                           )''')
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_secret_intake_expiry "
+            "ON ai_secret_intake_sessions(expires_at)"
+        )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_secret_intake_provider "
+            "ON ai_secret_intake_sessions(provider_id, consumed_at)"
+        )
+
         for route_key in ("general", "quiz", "jozve"):
             await conn.execute(
                 """INSERT OR IGNORE INTO ai_routes

@@ -179,6 +179,45 @@ def _decrypt_provider_credential_record(provider_id: str, record) -> str:
     return plaintext.decode("utf-8")
 
 
+def prepare_provider_credential(provider_id: str, credential: str) -> tuple[bytes, bytes, str, str]:
+    """Encrypt a credential before a caller-owned SQLite transaction.
+
+    The returned tuple is sensitive ciphertext metadata only; never log it.
+    """
+    provider_id = _validate_provider_id(provider_id)
+    plaintext = _normalise_secret(credential)
+    version, master_key = _active_master_key()
+    ciphertext, nonce, fingerprint = _encrypt_credential(
+        provider_id, plaintext, version=version, master_key=master_key,
+    )
+    return ciphertext, nonce, version, fingerprint
+
+
+async def store_prepared_provider_credential(
+    conn,
+    provider_id: str,
+    prepared: tuple[bytes, bytes, str, str],
+    *,
+    updated_by: int,
+) -> bool:
+    """Replace ciphertext inside a caller-owned transaction; never commit here."""
+    provider_id = _validate_provider_id(provider_id)
+    if isinstance(updated_by, bool) or not isinstance(updated_by, int):
+        raise ValueError("updated_by must be an integer")
+    if not isinstance(prepared, tuple) or len(prepared) != 4:
+        raise ValueError("prepared credential record is invalid")
+    ciphertext, nonce, version, fingerprint = prepared
+    return await secret_repository.replace_credential_record(
+        conn,
+        provider_id,
+        ciphertext=ciphertext,
+        nonce=nonce,
+        key_version=version,
+        fingerprint=fingerprint,
+        updated_by=updated_by,
+    )
+
+
 async def store_provider_credential(
     provider_id: str,
     credential: str,
@@ -189,23 +228,13 @@ async def store_provider_credential(
     provider_id = _validate_provider_id(provider_id)
     if isinstance(updated_by, bool) or not isinstance(updated_by, int):
         raise ValueError("updated_by must be an integer")
-    plaintext = _normalise_secret(credential)
-    version, master_key = _active_master_key()
-    ciphertext, nonce, fingerprint = _encrypt_credential(
-        provider_id, plaintext, version=version, master_key=master_key,
-    )
+    prepared = prepare_provider_credential(provider_id, credential)
 
     async with app_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
-            updated = await secret_repository.replace_credential_record(
-                conn,
-                provider_id,
-                ciphertext=ciphertext,
-                nonce=nonce,
-                key_version=version,
-                fingerprint=fingerprint,
-                updated_by=updated_by,
+            updated = await store_prepared_provider_credential(
+                conn, provider_id, prepared, updated_by=updated_by,
             )
             if updated:
                 await conn.commit()
@@ -215,7 +244,6 @@ async def store_provider_credential(
         except BaseException:
             await conn.rollback()
             raise
-
 
 async def load_provider_credential(provider_id: str) -> str:
     """Decrypt one credential for an internal provider adapter call."""
