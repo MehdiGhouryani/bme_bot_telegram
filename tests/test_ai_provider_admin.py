@@ -276,6 +276,12 @@ async def test_route_and_model_keyboards_keep_callback_data_within_telegram_limi
     route_items = await ai_route_repository.list_route_models("general")
     route_markup = ai_provider_admin._route_markup(route, route_items)
 
+    item_update, _ = _callback(f"ai_admin:route:item:general:{model['id']}")
+    await ai_provider_admin._show_route_item(
+        item_update.callback_query, "general", model["id"],
+    )
+    item_markup = item_update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+
     callback_update, _ = _callback("ai_admin:route:add:general")
     await ai_provider_admin._show_route_add_models(
         callback_update.callback_query, "general",
@@ -284,7 +290,7 @@ async def test_route_and_model_keyboards_keep_callback_data_within_telegram_limi
 
     all_buttons = [
         button
-        for markup in (route_markup, add_markup)
+        for markup in (route_markup, item_markup, add_markup)
         for row in markup.inline_keyboard
         for button in row
     ]

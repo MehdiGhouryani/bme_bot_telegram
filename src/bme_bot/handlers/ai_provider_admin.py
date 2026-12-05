@@ -369,8 +369,8 @@ async def _show_route_item(query, route_key: str, model_id: str) -> None:
             callback_data=f"ai_admin:route:itoggle:{route_key}:{model_id}",
         )],
         [
-            InlineKeyboardButton("⬆️ بالاتر", callback_data=f"ai_admin:route:move:{route_key}:{model_id}:up"),
-            InlineKeyboardButton("⬇️ پایین‌تر", callback_data=f"ai_admin:route:move:{route_key}:{model_id}:down"),
+            InlineKeyboardButton("⬆️ بالاتر", callback_data=f"ai_admin:route:move:{route_key}:{model_id}:u"),
+            InlineKeyboardButton("⬇️ پایین‌تر", callback_data=f"ai_admin:route:move:{route_key}:{model_id}:d"),
         ],
         [InlineKeyboardButton("➖ حذف از Route", callback_data=f"ai_admin:route:remove:{route_key}:{model_id}")],
         _back_button(f"ai_admin:route:view:{route_key}"),
@@ -888,7 +888,11 @@ async def handle_callback(update: Update, context, data: str) -> None:
         await _audit(update.effective_user.id, "ai_route_models_updated", parts[3])
         return
     if data.startswith("ai_admin:route:move:"):
-        await _route_mutate(query, parts[3], action=parts[5], model_id=parts[4])
+        direction = {"u": "up", "d": "down"}.get(parts[5])
+        if direction is None:
+            await _show_route(query, parts[3], "جهت جابه‌جایی نامعتبر است.")
+            return
+        await _route_mutate(query, parts[3], action=direction, model_id=parts[4])
         await _audit(update.effective_user.id, "ai_route_models_updated", parts[3])
         return
 
