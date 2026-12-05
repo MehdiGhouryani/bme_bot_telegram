@@ -325,8 +325,13 @@ def _route_markup(route: dict, route_models: list[dict]) -> InlineKeyboardMarkup
             and capability_ready and adapter_ready
             else "غیرفعال/ناسازگار"
         )
+        button_prefix = f"{item['priority'] + 1}. {state} "
+        button_suffix = f" · {readiness}"
+        model_label = f"{item['provider_display_name']} / {item['model_display_name']}"
+        available_label_length = max(0, 60 - len(button_prefix) - len(button_suffix))
+        button_label = f"{button_prefix}{model_label[:available_label_length]}{button_suffix}"
         rows.append([InlineKeyboardButton(
-            f"{item['priority'] + 1}. {state} {item['provider_display_name']} / {item['model_display_name']} · {readiness}"[:60],
+            button_label,
             callback_data=f"ai_admin:route:item:{key}:{item['model_id']}",
         )])
     rows.append([InlineKeyboardButton("➕ افزودن Model به Route", callback_data=f"ai_admin:route:add:{key}")])
