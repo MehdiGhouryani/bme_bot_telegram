@@ -196,7 +196,7 @@ async def test_route_priority_can_be_reordered_and_is_persisted(registry_db):
         {"model_id": second_model["id"], "priority": 1, "enabled": True},
     ])
 
-    callback = f"ai_admin:route:move:general:{first_model['id']}:down"
+    callback = f"ai_admin:route:move:general:{first_model['id']}:d"
     update, query = _callback(callback)
     await ai_provider_admin.handle_callback(update, SimpleNamespace(user_data={}), callback)
 
