@@ -654,3 +654,46 @@ async def test_unknown_callback_is_answered_exactly_once(monkeypatch):
         "این بخش هنوز آماده نشده است.",
         show_alert=True,
     )
+
+
+@pytest.mark.asyncio
+async def test_post_init_keeps_secret_intake_server_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "AI_SECRET_INTAKE_ENABLED", False)
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    start_server = AsyncMock()
+    monkeypatch.setattr(app, "start_secret_intake_server", start_server)
+
+    job_queue = SimpleNamespace(run_daily=Mock(), run_repeating=Mock())
+    application = SimpleNamespace(job_queue=job_queue, bot_data={})
+
+    await app._post_init(application)
+
+    start_server.assert_not_awaited()
+    assert "ai_secret_intake_runner" not in application.bot_data
+
+
+@pytest.mark.asyncio
+async def test_post_init_starts_secret_intake_only_when_explicitly_enabled(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "AI_SECRET_INTAKE_ENABLED", True)
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    runner = object()
+    start_server = AsyncMock(return_value=runner)
+    monkeypatch.setattr(app, "start_secret_intake_server", start_server)
+
+    job_queue = SimpleNamespace(run_daily=Mock(), run_repeating=Mock())
+    application = SimpleNamespace(job_queue=job_queue, bot_data={})
+
+    await app._post_init(application)
+
+    start_server.assert_awaited_once()
+    assert application.bot_data["ai_secret_intake_runner"] is runner
