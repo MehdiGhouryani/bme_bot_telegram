@@ -169,8 +169,10 @@ async def test_runtime_request_uses_registry_key_and_api_base_only_for_its_call(
 
     completion = AsyncMock(return_value=_response(model="openai/fixture-model"))
     monkeypatch.setattr(ai_service.litellm, "acompletion", completion)
-    usage = ai_service.ai_token_usage_repository.record_daily_usage
-    usage.reset_mock()
+    usage = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        ai_service.ai_token_usage_repository, "record_daily_usage", usage,
+    )
 
     result = await ai_service.ask(
         "quiz question",

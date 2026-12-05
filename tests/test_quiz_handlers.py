@@ -615,7 +615,7 @@ async def test_quiz_works_with_fallback_provider_when_gemini_key_is_missing(monk
 async def test_quiz_reports_unavailable_only_when_no_ai_provider_is_configured(monkeypatch):
     update, message = _make_update_with_text()
     context = _make_context(user_data={"awaiting_quiz_text": True})
-    monkeypatch.setattr(ai_service, "is_configured", lambda: False)
+    monkeypatch.setattr(ai_service, "is_route_configured", AsyncMock(return_value=False))
     ask_mock = AsyncMock(side_effect=AssertionError("AI must not be called"))
     monkeypatch.setattr(ai_service, "ask", ask_mock)
     report_mock = AsyncMock()
@@ -648,6 +648,7 @@ async def test_chosen_question_count_flows_into_the_prompt_sent_to_ai(monkeypatc
         + 3 * quiz.config.AI_QUIZ_OUTPUT_TOKENS_PER_QUESTION
     )
     assert ask_mock.await_args.kwargs["usage_label"] == "quiz"
+    assert ask_mock.await_args.kwargs["route_key"] == "quiz"
 
 
 @pytest.mark.asyncio

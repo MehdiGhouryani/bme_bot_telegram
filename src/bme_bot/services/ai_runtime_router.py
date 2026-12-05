@@ -14,6 +14,7 @@ import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from .. import config
 from ..db import ai_model_repository, ai_provider_repository, ai_route_repository
 
 
@@ -99,7 +100,7 @@ def _fallback_snapshot(route_key: str) -> RuntimeRouteSnapshot:
     return RuntimeRouteSnapshot(
         route_key=route_key,
         enabled=False,
-        timeout_seconds=240,
+        timeout_seconds=int(config.AI_CHAIN_TIMEOUT_SECONDS),
         include_legacy_fallback=True,
         models=(),
     )

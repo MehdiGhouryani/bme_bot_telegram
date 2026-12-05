@@ -184,6 +184,7 @@ async def test_full_success_path_sends_typing_indicator_twice(monkeypatch):
 
     assert ask_mock.await_args.kwargs["max_tokens"] == jozve.config.AI_JOZVE_MAX_OUTPUT_TOKENS
     assert ask_mock.await_args.kwargs["usage_label"] == "jozve"
+    assert ask_mock.await_args.kwargs["route_key"] == "jozve"
     assert typing_mock.await_count == 2
     assert all(call.args == (context.bot, 777) for call in typing_mock.await_args_list)
 
