@@ -121,7 +121,7 @@ async def _process_jozve_audio_message(update: Update, context: ContextTypes.DEF
         await message.reply_text(_TOO_LARGE_MESSAGE)
         return
 
-    if not stt_service.is_configured():
+    if not await stt_service.is_configured():
         await message.reply_text(messages.STT_UNAVAILABLE)
         # قبلاً هیچ گزارشی به ادمین نمی‌رفت این‌جا — همون الگوی
         # ai_assistant._require_ai_key_configured/ocr.py/stt.py.
@@ -242,6 +242,7 @@ async def _process_jozve_audio_message(update: Update, context: ContextTypes.DEF
             _load_prompt(),
             max_tokens=config.AI_JOZVE_MAX_OUTPUT_TOKENS,
             usage_label="jozve",
+            route_key="jozve",
         )
     except asyncio.CancelledError:
         await cleanup_cancelled_operation(

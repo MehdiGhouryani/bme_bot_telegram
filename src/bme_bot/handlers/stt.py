@@ -60,7 +60,7 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
 async def _process_voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
 
-    if not stt_service.is_configured():
+    if not await stt_service.is_configured():
         await update.message.reply_text(messages.STT_UNAVAILABLE)
         # قبلاً هیچ گزارشی به ادمین نمی‌رفت این‌جا — همون الگوی
         # ai_assistant._require_ai_key_configured/ocr.py.

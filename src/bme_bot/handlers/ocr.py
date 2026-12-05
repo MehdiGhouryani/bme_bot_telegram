@@ -74,7 +74,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 async def _process_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
 
-    if not ocr_service.is_configured():
+    if not await ocr_service.is_configured():
         await update.message.reply_text(messages.OCR_UNAVAILABLE)
         # قبلاً هیچ گزارشی به ادمین نمی‌رفت این‌جا — دقیقاً همون الگوی
         # ai_assistant._require_ai_key_configured (رجوع به کامنت اونجا):
@@ -246,7 +246,7 @@ async def _process_group_ocr_request(update: Update, context: ContextTypes.DEFAU
             context.bot.send_message, chat_id=chat_id, user_id=user_id, text=text, **reply_params,
         )
 
-    if not ocr_service.is_configured():
+    if not await ocr_service.is_configured():
         await reply(messages.OCR_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, "هیچ OCR provider ای پیکربندی نشده است.",

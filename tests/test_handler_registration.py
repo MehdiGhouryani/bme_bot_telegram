@@ -93,6 +93,9 @@ def _first_matching_handler_name(built_app, update, group=0):
         # زیرمنو/toggle، عیناً مثل admin_menu:health) — باید به دیسپچر
         # عمومی برسد.
         ("admin_menu:settings", "CallbackQueryHandler"),
+        ("admin_menu:services", "CallbackQueryHandler"),
+        ("admin_menu:api", "CallbackQueryHandler"),
+        ("ai_admin:home", "CallbackQueryHandler"),
     ],
 )
 def test_callback_routes_to_expected_handler(built_app, callback_data, expected_handler_name):

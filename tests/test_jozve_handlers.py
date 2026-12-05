@@ -25,7 +25,7 @@ from bme_bot.utils import error_reporting, messages  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _allow_by_default(monkeypatch):
-    monkeypatch.setattr(stt_service, "is_configured", lambda: True)
+    monkeypatch.setattr(stt_service, "is_configured", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(jozve_usage_repository, "check_jozve_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(jozve_usage_repository, "reserve_jozve_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
@@ -129,7 +129,7 @@ async def test_rejected_when_file_size_metadata_exceeds_cap_before_download():
 async def test_rejected_when_stt_not_configured_before_download(monkeypatch):
     update, message = _make_voice_update()
     context = _make_context(user_data={"awaiting_jozve_audio": True})
-    monkeypatch.setattr(stt_service, "is_configured", lambda: False)
+    monkeypatch.setattr(stt_service, "is_configured", AsyncMock(return_value=False))
 
     await jozve.handle_jozve_audio_message(update, context)
 
@@ -184,6 +184,7 @@ async def test_full_success_path_sends_typing_indicator_twice(monkeypatch):
 
     assert ask_mock.await_args.kwargs["max_tokens"] == jozve.config.AI_JOZVE_MAX_OUTPUT_TOKENS
     assert ask_mock.await_args.kwargs["usage_label"] == "jozve"
+    assert ask_mock.await_args.kwargs["route_key"] == "jozve"
     assert typing_mock.await_count == 2
     assert all(call.args == (context.bot, 777) for call in typing_mock.await_args_list)
 

@@ -139,9 +139,9 @@ OCR_CHAIN_TIMEOUT_SECONDS = max(
     int(os.getenv("OCR_CHAIN_TIMEOUT_SECONDS", "120")),
 )
 
-# ترتیب لایه‌های زنجیره‌ی OCR. نام‌ها باید دقیقاً یکی از کلیدهای شناخته‌شده‌ی
-# ocr_service._PROVIDER_FUNCS باشند (google, azure, groq_vision, gemini). قابل
-# بازنویسی/تغییر ترتیب از .env بدون لمس کد.
+# ترتیب لایه‌های زنجیره‌ی OCR. نام‌ها شامل registry_vision (Route مستقل Vision)
+# و providerهای Legacy شامل google, azure, groq_vision, gemini هستند. مقدارهای
+# دیگر نادیده گرفته می‌شوند. ترتیب را می‌توان از .env بدون تغییر کد بازنویسی کرد.
 #
 # لایه‌ی gemini جدیدترین عضو این زنجیره است — بدون نیاز به کلید/ثبت‌نام جدید
 # (همون GEMINI_API_KEY بالا رو استفاده می‌کنه، بی‌هزینه‌ی اضافه). عمداً آخر
@@ -154,7 +154,7 @@ OCR_CHAIN_TIMEOUT_SECONDS = max(
 # دائمی‌ش کجا باشه (یا همین‌جا، آخر صف، بمونه).
 OCR_PROVIDER_ORDER = [
     p.strip()
-    for p in os.getenv("OCR_PROVIDER_ORDER", "google,azure,groq_vision,gemini").split(",")
+    for p in os.getenv("OCR_PROVIDER_ORDER", "google,azure,registry_vision,groq_vision,gemini").split(",")
     if p.strip()
 ]
 
@@ -176,9 +176,9 @@ OCR_GEMINI_MODEL = os.getenv("OCR_GEMINI_MODEL", "gemini/gemini-3.6-flash")
 
 
 # --- زنجیره‌ی fallback چندلایه‌ی STT فارسی (تبدیل ویس به متن) ---
-# ترتیب پیش‌فرض: ElevenLabs → Groq → Deepgram → AssemblyAI → Azure →
-# Google Cloud → wit.ai → Google غیررسمی. همه‌ی کلیدها اختیاری‌اند —
-# هرکدام خالی باشد، همان لایه به‌سادگی رد می‌شود.
+# ترتیب پیش‌فرض: ElevenLabs → Registry Audio → Groq → Deepgram → AssemblyAI →
+# Azure → Google Cloud → wit.ai → Google غیررسمی. Registry از Route مستقل audio
+# استفاده می‌کند و fallback قدیمی با include_legacy_fallback کنترل می‌شود.
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY")
 DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY")
 ASSEMBLYAI_API_KEY = os.getenv("ASSEMBLYAI_API_KEY")
@@ -203,6 +203,13 @@ STT_CHAIN_TIMEOUT_SECONDS = max(
     int(os.getenv("STT_CHAIN_TIMEOUT_SECONDS", "240")),
 )
 
+# Per-model timeout for Registry-backed audio transcription; the Route timeout
+# can only reduce it. Legacy provider timeouts retain their existing contract.
+STT_REQUEST_TIMEOUT_SECONDS = max(
+    1,
+    int(os.getenv("STT_REQUEST_TIMEOUT_SECONDS", "120")),
+)
+
 # SpeechRecognition 3.17.0 passes Recognizer.operation_timeout directly to
 # urllib.request.urlopen(timeout=...), so this bounds the blocking Google call.
 STT_GOOGLE_UNOFFICIAL_TIMEOUT_SECONDS = max(
@@ -214,7 +221,7 @@ STT_PROVIDER_ORDER = [
     p.strip()
     for p in os.getenv(
         "STT_PROVIDER_ORDER",
-        "elevenlabs,groq,deepgram,assemblyai,azure,google,wit,google_unofficial",
+        "elevenlabs,registry_audio,groq,deepgram,assemblyai,azure,google,wit,google_unofficial",
     ).split(",")
     if p.strip()
 ]
@@ -282,3 +289,15 @@ EQUIPMENT_BACKUP_WARN_BYTES = max(
 EQUIPMENT_DB_FREELIST_WARN_BYTES = max(
     0, int(os.getenv("EQUIPMENT_DB_FREELIST_WARN_BYTES", str(25 * 1024 * 1024)))
 )
+
+
+# --- فرم امن دریافت Credential برای AI Provider ---
+# این وب‌سرور فقط روی loopback اجرا می‌شود و باید پشت reverse proxy با TLS باشد.
+# تا زمان آماده‌سازی HTTPS proxy، ویژگی را خاموش نگه دارید.
+AI_SECRET_INTAKE_ENABLED = os.getenv(
+    "AI_SECRET_INTAKE_ENABLED", "false"
+).strip().lower() in ("true", "1", "yes", "on")
+AI_SECRET_INTAKE_PUBLIC_URL = os.getenv(
+    "AI_SECRET_INTAKE_PUBLIC_URL", ""
+).strip()
+AI_SECRET_INTAKE_PORT = int(os.getenv("AI_SECRET_INTAKE_PORT", "8765"))

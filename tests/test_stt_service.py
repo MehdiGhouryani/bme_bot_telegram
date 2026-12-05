@@ -11,10 +11,13 @@
 import asyncio
 import json
 import sys
+import importlib.metadata
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -293,14 +296,16 @@ async def test_unknown_provider_name_in_order_is_skipped_without_crashing(monkey
     assert result.provider == "groq"
 
 
-def test_is_configured_true_when_any_single_key_present(monkeypatch):
-    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["elevenlabs", "groq"])  # بدون google_unofficial
-    assert stt_service.is_configured() is False  # هیچ کلیدی نیست و تایر بی‌کلید هم در ترتیب نیست
+@pytest.mark.asyncio
+async def test_is_configured_true_when_any_single_key_present(monkeypatch):
+    monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["elevenlabs", "groq", "wit"])  # providerهای واقعی در ترتیب فعال
+    assert (await stt_service.is_configured()) is False  # هیچ کلیدی نیست و تایر بی‌کلید هم در ترتیب نیست
     monkeypatch.setattr(config, "WIT_AI_TOKEN", "fake-token")
-    assert stt_service.is_configured() is True
+    assert (await stt_service.is_configured()) is True
 
 
-def test_is_configured_true_via_google_unofficial_even_with_zero_keys(monkeypatch):
+@pytest.mark.asyncio
+async def test_is_configured_true_via_google_unofficial_even_with_zero_keys(monkeypatch):
     """رفع باگ بازبینی: google_unofficial به هیچ کلیدی نیاز ندارد (فقط نصب
     بودن پکیج speech_recognition)، پس باید همان چیزی را بسنجد که transcribe()
     واقعاً امتحان می‌کند - وگرنه در دقیقاً وضعیت فعلی کاربر (هیچ کلیدی هنوز
@@ -310,23 +315,25 @@ def test_is_configured_true_via_google_unofficial_even_with_zero_keys(monkeypatc
         config, "STT_PROVIDER_ORDER",
         ["elevenlabs", "groq", "deepgram", "assemblyai", "azure", "google", "wit", "google_unofficial"],
     )
-    assert stt_service.is_configured() is True
+    assert (await stt_service.is_configured()) is True
 
 
-def test_is_configured_false_when_google_unofficial_not_in_order_and_no_keys(monkeypatch):
+@pytest.mark.asyncio
+async def test_is_configured_false_when_google_unofficial_not_in_order_and_no_keys(monkeypatch):
     """اگر ادمین عمداً google_unofficial (تایر غیررسمی/ریسک‌دار) را از
     ترتیب حذف کند، is_configured() نباید صرفاً به‌خاطر نصب‌بودن پکیج True
     برگرداند - باید واقعاً منعکس‌کننده‌ی چیزی باشد که در ترتیب فعلی هست."""
     monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["elevenlabs", "groq"])
-    assert stt_service.is_configured() is False
+    assert (await stt_service.is_configured()) is False
 
 
-def test_is_configured_requires_both_azure_key_and_region(monkeypatch):
+@pytest.mark.asyncio
+async def test_is_configured_requires_both_azure_key_and_region(monkeypatch):
     monkeypatch.setattr(config, "STT_PROVIDER_ORDER", ["azure"])  # بدون google_unofficial
     monkeypatch.setattr(config, "AZURE_SPEECH_KEY", "fake-key")
-    assert stt_service.is_configured() is False  # فقط کلید، بدون region کافی نیست
+    assert (await stt_service.is_configured()) is False  # فقط کلید، بدون region کافی نیست
     monkeypatch.setattr(config, "AZURE_SPEECH_REGION", "westeurope")
-    assert stt_service.is_configured() is True
+    assert (await stt_service.is_configured()) is True
 
 
 # ------------------------------ per-provider جزئیات ------------------------------
@@ -908,3 +915,58 @@ async def test_ogg_to_wav_kills_subprocess_when_task_is_cancelled(monkeypatch):
         await task
 
     assert cancelled.is_set()
+
+
+
+@pytest.mark.asyncio
+async def test_litellm_1_94_1_atranscription_uses_per_call_api_key_and_api_base_without_global_mutation():
+    version = importlib.metadata.version("litellm")
+    assert version == "1.94.1"
+
+    received_authorization: list[str | None] = []
+    received_files: list[dict] = []
+
+    async def transcription_endpoint(request: web.Request) -> web.Response:
+        reader = await request.multipart()
+        fields = {}
+        uploaded_file = b""
+        while part := await reader.next():
+            if part.name == "file":
+                uploaded_file = await part.read()
+            else:
+                fields[part.name] = await part.text()
+        received_authorization.append(request.headers.get("Authorization"))
+        received_files.append({"fields": fields, "bytes": uploaded_file})
+        assert fields["model"] == "fixture-whisper"
+        assert fields["language"] == "fa"
+        assert uploaded_file.startswith(b"RIFF")
+        return web.json_response({"text": "متن آزمایشی"})
+
+    app = web.Application()
+    app.router.add_post("/v1/audio/transcriptions", transcription_endpoint)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    global_api_key_before = getattr(stt_service.litellm, "api_key", None)
+    try:
+        api_base = str(server.make_url("/v1")).rstrip("/")
+        for key in ("first-stt-per-request-secret", "second-stt-per-request-secret"):
+            result = await stt_service.litellm.atranscription(
+                model="openai/fixture-whisper",
+                file=("voice.wav", b"RIFF\\x00\\x00fixture-audio", "audio/wav"),
+                language="fa",
+                response_format="json",
+                api_base=api_base,
+                api_key=key,
+                max_retries=0,
+                timeout=5,
+            )
+            assert result.text == "متن آزمایشی"
+    finally:
+        await server.close()
+
+    assert received_authorization == [
+        "Bearer first-stt-per-request-secret",
+        "Bearer second-stt-per-request-secret",
+    ]
+    assert len(received_files) == 2
+    assert getattr(stt_service.litellm, "api_key", None) == global_api_key_before
