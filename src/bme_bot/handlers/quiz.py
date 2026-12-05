@@ -293,7 +293,7 @@ async def _generate_and_send_quiz(
     chat_id = update.effective_chat.id
     user_id = update.effective_user.id
 
-    if not ai_service.is_configured():
+    if not await ai_service.is_route_configured("quiz"):
         await update.message.reply_text(messages.AI_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, "هیچ AI provider پیکربندی‌شده‌ای برای کوییز کلید قابل‌استفاده ندارد.",
@@ -341,6 +341,7 @@ async def _generate_and_send_quiz(
             _format_prompt(question_count),
             max_tokens=output_budget,
             usage_label="quiz",
+            route_key="quiz",
         )
         questions = _parse_and_validate_quiz(raw_text)
     except asyncio.CancelledError:
