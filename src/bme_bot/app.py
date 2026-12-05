@@ -20,6 +20,7 @@ from telegram.ext import (
 from . import config, logging_setup
 from .db.app_connection import setup_users_database
 from .db.ai_registry_schema import setup_ai_registry_tables
+from .services.ai_secret_intake_web import start_secret_intake_server
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
 from .handlers import (
@@ -69,6 +70,9 @@ class ManagedApplication(Application):
     """Cancel feature tasks before PTB drains its Application.create_task registry."""
 
     async def stop(self):
+        runner = self.bot_data.pop("ai_secret_intake_runner", None)
+        if runner is not None:
+            await runner.cleanup()
         manager = get_operation_manager(self)
         if manager is not None:
             await manager.shutdown()
@@ -379,6 +383,12 @@ async def _post_init(application: Application):
     # افزودن/حذف بعدی از پنل (utils/admin.add_dynamic_admin/remove_dynamic_admin)
     # همین کش رو بدون نیاز به ریستارت به‌روز نگه می‌داره.
     await admin_utils.load_dynamic_admins()
+
+    # Optional credential intake runs only behind a separately configured HTTPS proxy.
+    # The aiohttp service itself binds to loopback and has no access log.
+    if config.AI_SECRET_INTAKE_ENABLED:
+        runner = await start_secret_intake_server()
+        application.bot_data["ai_secret_intake_runner"] = runner
     application.job_queue.run_daily(
         admin.send_daily_summary,
         time=_tehran_time(9, 0),
