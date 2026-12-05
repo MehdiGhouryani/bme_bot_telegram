@@ -28,6 +28,7 @@ def _keep_startup_tests_off_the_real_equipment_outbox(monkeypatch):
         app, "flush_pending_admin_audits",
         AsyncMock(return_value={"logged": 0, "pending": 0}),
     )
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
 
 
 def _all_rendered_button_texts():
@@ -83,11 +84,14 @@ async def test_post_init_schedules_daily_summary_job(monkeypatch):
     سادگی فراموش/جابه‌جا نشده، نه این‌که خودِ زمان‌بندی واقعی JobQueue را
     دوباره تست کند (آن رفتار مال خودِ PTB است)."""
     monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    registry_setup = AsyncMock()
+    monkeypatch.setattr(app, "setup_ai_registry_tables", registry_setup)
 
     run_daily_mock = Mock()
     fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
 
     await app._post_init(fake_application)
+    registry_setup.assert_awaited_once()
 
     calls = {c.args[0]: c for c in run_daily_mock.call_args_list}
     kwargs = calls[admin.send_daily_summary].kwargs
@@ -650,3 +654,46 @@ async def test_unknown_callback_is_answered_exactly_once(monkeypatch):
         "این بخش هنوز آماده نشده است.",
         show_alert=True,
     )
+
+
+@pytest.mark.asyncio
+async def test_post_init_keeps_secret_intake_server_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "AI_SECRET_INTAKE_ENABLED", False)
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    start_server = AsyncMock()
+    monkeypatch.setattr(app, "start_secret_intake_server", start_server)
+
+    job_queue = SimpleNamespace(run_daily=Mock(), run_repeating=Mock())
+    application = SimpleNamespace(job_queue=job_queue, bot_data={})
+
+    await app._post_init(application)
+
+    start_server.assert_not_awaited()
+    assert "ai_secret_intake_runner" not in application.bot_data
+
+
+@pytest.mark.asyncio
+async def test_post_init_starts_secret_intake_only_when_explicitly_enabled(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_ai_registry_tables", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "AI_SECRET_INTAKE_ENABLED", True)
+    monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    runner = object()
+    start_server = AsyncMock(return_value=runner)
+    monkeypatch.setattr(app, "start_secret_intake_server", start_server)
+
+    job_queue = SimpleNamespace(run_daily=Mock(), run_repeating=Mock())
+    application = SimpleNamespace(job_queue=job_queue, bot_data={})
+
+    await app._post_init(application)
+
+    start_server.assert_awaited_once()
+    assert application.bot_data["ai_secret_intake_runner"] is runner
