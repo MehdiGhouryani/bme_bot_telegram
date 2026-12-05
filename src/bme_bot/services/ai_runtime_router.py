@@ -20,7 +20,7 @@ from ..db import ai_model_repository, ai_provider_repository, ai_route_repositor
 
 logger = logging.getLogger(__name__)
 
-ROUTE_KEYS = frozenset({"general", "quiz", "jozve"})
+ROUTE_KEYS = frozenset({"general", "quiz", "jozve", "vision"})
 
 # This is a deliberately static allowlist. The admin panel cannot load Python
 # modules, provider adapters, or code by name.
@@ -202,13 +202,20 @@ async def validate_public_https_base(api_base: str) -> str:
     return api_base.strip()
 
 
-async def load_route_snapshot(route_key: str) -> RuntimeRouteSnapshot:
+async def load_route_snapshot(
+    route_key: str,
+    *,
+    required_capability: str = "chat",
+) -> RuntimeRouteSnapshot:
     """Read Registry state once and build an immutable request-local snapshot.
 
     Any Registry read failure falls back to the existing Environment chain.
     Invalid individual model metadata is skipped without exposing its value or
     any Secret in logs.
     """
+    capability_field = {"chat": "supports_chat", "vision": "supports_vision"}.get(required_capability)
+    if capability_field is None:
+        raise ValueError("required_capability must be chat or vision")
     if route_key not in ROUTE_KEYS:
         route_key = "general"
 
@@ -232,6 +239,7 @@ async def load_route_snapshot(route_key: str) -> RuntimeRouteSnapshot:
         route_items = await ai_route_repository.list_route_models(
             route_key,
             include_disabled=False,
+            capability=required_capability,
         )
         models: list[RuntimeModelRef] = []
         checked_bases: dict[str, str] = {}
@@ -242,7 +250,7 @@ async def load_route_snapshot(route_key: str) -> RuntimeRouteSnapshot:
                 provider = await ai_provider_repository.get_provider(item["provider_id"])
                 if model is None or provider is None:
                     continue
-                if not model["enabled"] or not model["supports_chat"] or not provider["enabled"]:
+                if not model["enabled"] or not model.get(capability_field) or not provider["enabled"]:
                     continue
                 if not provider.get("secret_fingerprint"):
                     continue
@@ -310,13 +318,20 @@ async def load_route_snapshot(route_key: str) -> RuntimeRouteSnapshot:
 
 
 
-async def route_preflight(route_key: str) -> tuple[bool, bool]:
+async def route_preflight(
+    route_key: str,
+    *,
+    required_capability: str = "chat",
+) -> tuple[bool, bool]:
     """Cheap readiness check for handler UX; deliberately performs no DNS lookup.
 
     Returns (has_registry_candidate, include_legacy_fallback). Actual API Base
     validation and DNS resolution happen only once when ask() creates its
     request-local RuntimeRouteSnapshot.
     """
+    capability_field = {"chat": "supports_chat", "vision": "supports_vision"}.get(required_capability)
+    if capability_field is None:
+        raise ValueError("required_capability must be chat or vision")
     if route_key not in ROUTE_KEYS:
         route_key = "general"
     try:
@@ -331,6 +346,7 @@ async def route_preflight(route_key: str) -> tuple[bool, bool]:
         items = await ai_route_repository.list_route_models(
             route_key,
             include_disabled=False,
+            capability=required_capability,
         )
         for item in items:
             provider = await ai_provider_repository.get_provider(item["provider_id"])

@@ -42,7 +42,7 @@ async def test_registry_schema_is_created_idempotently_and_seeds_routes(temp_use
     await setup_ai_registry_tables()
     routes = await ai_route_repository.list_routes()
 
-    assert [route["route_key"] for route in routes] == ["general", "jozve", "quiz"]
+    assert [route["route_key"] for route in routes] == ["general", "jozve", "quiz", "vision"]
     assert all(route["enabled"] for route in routes)
     assert all(route["include_legacy_fallback"] for route in routes)
 

@@ -139,9 +139,9 @@ OCR_CHAIN_TIMEOUT_SECONDS = max(
     int(os.getenv("OCR_CHAIN_TIMEOUT_SECONDS", "120")),
 )
 
-# ترتیب لایه‌های زنجیره‌ی OCR. نام‌ها باید دقیقاً یکی از کلیدهای شناخته‌شده‌ی
-# ocr_service._PROVIDER_FUNCS باشند (google, azure, groq_vision, gemini). قابل
-# بازنویسی/تغییر ترتیب از .env بدون لمس کد.
+# ترتیب لایه‌های زنجیره‌ی OCR. نام‌ها شامل registry_vision (Route مستقل Vision)
+# و providerهای Legacy شامل google, azure, groq_vision, gemini هستند. مقدارهای
+# دیگر نادیده گرفته می‌شوند. ترتیب را می‌توان از .env بدون تغییر کد بازنویسی کرد.
 #
 # لایه‌ی gemini جدیدترین عضو این زنجیره است — بدون نیاز به کلید/ثبت‌نام جدید
 # (همون GEMINI_API_KEY بالا رو استفاده می‌کنه، بی‌هزینه‌ی اضافه). عمداً آخر
@@ -154,7 +154,7 @@ OCR_CHAIN_TIMEOUT_SECONDS = max(
 # دائمی‌ش کجا باشه (یا همین‌جا، آخر صف، بمونه).
 OCR_PROVIDER_ORDER = [
     p.strip()
-    for p in os.getenv("OCR_PROVIDER_ORDER", "google,azure,groq_vision,gemini").split(",")
+    for p in os.getenv("OCR_PROVIDER_ORDER", "google,azure,registry_vision,groq_vision,gemini").split(",")
     if p.strip()
 ]
 

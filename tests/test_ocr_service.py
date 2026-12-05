@@ -87,6 +87,11 @@ def _default_no_keys_configured(monkeypatch):
     monkeypatch.setattr(config, "GROQ_API_KEY", None)
     monkeypatch.setattr(config, "GEMINI_API_KEY", None)
     monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["google", "azure", "groq_vision"])
+    monkeypatch.setattr(
+        ocr_service.ai_runtime_router,
+        "route_preflight",
+        AsyncMock(return_value=(False, True)),
+    )
     monkeypatch.setattr(ocr_service, "httpx", SimpleNamespace(
         AsyncClient=_FakeAsyncClient,
         Timeout=lambda *a, **k: None,
@@ -388,15 +393,15 @@ async def test_extract_text_provider_error_takes_precedence_even_if_later_layer_
 
 @pytest.mark.asyncio
 async def test_is_configured_true_when_any_single_key_present(monkeypatch):
-    assert ocr_service.is_configured() is False  # فیکسچر پیش‌فرض: هیچ کلیدی نیست
+    assert await ocr_service.is_configured() is False  # فیکسچر پیش‌فرض: هیچ کلیدی نیست
 
     monkeypatch.setattr(config, "GROQ_API_KEY", "fake-groq-key")
-    assert ocr_service.is_configured() is True
+    assert await ocr_service.is_configured() is True
 
 
 @pytest.mark.asyncio
 async def test_is_configured_true_when_only_gemini_key_present(monkeypatch):
-    assert ocr_service.is_configured() is False  # فیکسچر پیش‌فرض: هیچ کلیدی نیست
+    assert await ocr_service.is_configured() is False  # فیکسچر پیش‌فرض: هیچ کلیدی نیست
 
     monkeypatch.setattr(config, "GEMINI_API_KEY", "fake-gemini-key")
     assert ocr_service.is_configured() is True
@@ -446,3 +451,34 @@ async def test_test_all_providers_one_failure_does_not_stop_the_rest(monkeypatch
     assert results_by_name["google"][0] is False
     assert "401" in results_by_name["google"][1]
     assert results_by_name["groq_vision"] == (True, "OK")  # علی‌رغم شکست google
+
+
+@pytest.mark.asyncio
+async def test_is_configured_accepts_registry_vision_route_without_environment_keys(monkeypatch):
+    monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["registry_vision"])
+    route_preflight = AsyncMock(return_value=(True, False))
+    monkeypatch.setattr(
+        ocr_service.ai_runtime_router,
+        "route_preflight",
+        route_preflight,
+    )
+
+    assert await ocr_service.is_configured() is True
+    route_preflight.assert_awaited_once_with(
+        "vision",
+        required_capability="vision",
+    )
+
+
+@pytest.mark.asyncio
+async def test_is_configured_respects_disabled_legacy_fallback(monkeypatch):
+    monkeypatch.setattr(config, "OCR_PROVIDER_ORDER", ["registry_vision", "groq_vision", "gemini"])
+    monkeypatch.setattr(config, "GROQ_API_KEY", "legacy-groq")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "legacy-gemini")
+    monkeypatch.setattr(
+        ocr_service.ai_runtime_router,
+        "route_preflight",
+        AsyncMock(return_value=(False, False)),
+    )
+
+    assert await ocr_service.is_configured() is False

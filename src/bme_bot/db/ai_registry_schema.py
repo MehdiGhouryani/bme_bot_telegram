@@ -152,7 +152,7 @@ async def setup_ai_registry_tables() -> None:
             "ON ai_secret_intake_sessions(provider_id, consumed_at)"
         )
 
-        for route_key in ("general", "quiz", "jozve"):
+        for route_key in ("general", "quiz", "jozve", "vision"):
             await conn.execute(
                 """INSERT OR IGNORE INTO ai_routes
                    (route_key, enabled, timeout_seconds, include_legacy_fallback, updated_at)

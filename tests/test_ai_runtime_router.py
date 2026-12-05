@@ -56,6 +56,8 @@ async def _registered_model(
     protocol: str = "openai_compatible",
     api_base: str = "https://api.example.test/v1",
     max_output_tokens: int | None = None,
+    supports_chat: bool = True,
+    supports_vision: bool = False,
 ):
     provider = await ai_provider_repository.create_provider(
         display_name=name,
@@ -76,6 +78,8 @@ async def _registered_model(
         external_model_id=model_id,
         display_name=f"{name} model",
         max_output_tokens=max_output_tokens,
+        supports_chat=supports_chat,
+        supports_vision=supports_vision,
     )
     assert await ai_model_repository.set_model_enabled(model["id"], True)
     return provider, model
@@ -453,3 +457,64 @@ async def test_route_preflight_respects_route_disable_and_legacy_flag(registry_d
     monkeypatch.setattr(ai_service, "_configured_models", lambda: ["groq/legacy"])
 
     assert await ai_service.is_route_configured("general") is False
+
+
+@pytest.mark.asyncio
+async def test_vision_snapshot_selects_vision_models_without_requiring_chat(registry_db):
+    provider, vision_model = await _registered_model(
+        name="Vision Only",
+        model_id="vision-only-model",
+        api_key="vision-only-secret",
+        supports_chat=False,
+        supports_vision=True,
+    )
+    chat_provider, chat_model = await _registered_model(
+        name="Chat Only",
+        model_id="chat-only-model",
+        api_key="chat-only-secret",
+        supports_chat=True,
+        supports_vision=False,
+    )
+    await ai_route_repository.replace_route_models("vision", [
+        {"model_id": chat_model["id"], "priority": 0, "enabled": True},
+        {"model_id": vision_model["id"], "priority": 1, "enabled": True},
+    ])
+
+    snapshot = await ai_runtime_router.load_route_snapshot(
+        "vision",
+        required_capability="vision",
+    )
+
+    assert snapshot.has_registry_models is True
+    assert [item.model_id for item in snapshot.models] == [vision_model["id"]]
+    assert snapshot.models[0].provider_id == provider["id"]
+
+    chat_snapshot = await ai_runtime_router.load_route_snapshot(
+        "vision",
+        required_capability="chat",
+    )
+    assert [item.model_id for item in chat_snapshot.models] == [chat_model["id"]]
+
+
+@pytest.mark.asyncio
+async def test_vision_route_preflight_uses_vision_capability_without_dns(registry_db, monkeypatch):
+    provider, model = await _registered_model(
+        name="Vision Preflight",
+        model_id="vision-preflight",
+        api_key="vision-secret",
+        supports_chat=False,
+        supports_vision=True,
+    )
+    await ai_route_repository.replace_route_models("vision", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+    resolver = AsyncMock(side_effect=AssertionError("preflight must not perform DNS"))
+    monkeypatch.setattr(ai_runtime_router, "validate_public_https_base", resolver)
+
+    assert await ai_runtime_router.route_preflight(
+        "vision",
+        required_capability="vision",
+    ) == (True, True)
+    resolver.assert_not_awaited()
+
+

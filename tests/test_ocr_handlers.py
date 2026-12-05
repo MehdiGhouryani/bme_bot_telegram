@@ -33,7 +33,7 @@ def _allow_ocr_by_default(monkeypatch):
     """پیش‌فرض این فایل: OCR پیکربندی‌شده، کاربر عادی (نه ادمین) هنوز به
     سقف نخورده — تست‌های مسیر اصلی (موفق/ناموفق OCR) نیازی به تکرار این
     mock ندارند."""
-    monkeypatch.setattr(ocr_service, "is_configured", lambda: True)
+    monkeypatch.setattr(ocr_service, "is_configured", AsyncMock(return_value=True))
     monkeypatch.setattr(admin_utils, "is_admin", lambda user_id: False)
     monkeypatch.setattr(ocr_usage_repository, "check_ocr_limit", AsyncMock(return_value=(True, "OK")))
     monkeypatch.setattr(ocr_usage_repository, "reserve_ocr_usage", AsyncMock(return_value=(True, "OK", "reservation-1")))
@@ -250,7 +250,7 @@ async def test_photo_rejected_when_ocr_not_configured_before_download(monkeypatc
     context.bot.get_file اصلاً نباید صدا زده شود."""
     update, message = _make_update_with_photo()
     context = _make_context(user_data={"awaiting_ocr_image": True})
-    monkeypatch.setattr(ocr_service, "is_configured", lambda: False)
+    monkeypatch.setattr(ocr_service, "is_configured", AsyncMock(return_value=False))
 
     await ocr.handle_photo_message(update, context)
 

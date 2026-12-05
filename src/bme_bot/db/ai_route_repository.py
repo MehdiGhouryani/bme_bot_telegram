@@ -67,11 +67,19 @@ async def set_route_options(
         return cursor.rowcount > 0
 
 
-async def list_route_models(route_key: str, *, include_disabled: bool = True) -> list[dict]:
+async def list_route_models(
+    route_key: str,
+    *,
+    include_disabled: bool = True,
+    capability: str = "chat",
+) -> list[dict]:
+    capability_column = {"chat": "supports_chat", "vision": "supports_vision"}.get(capability)
+    if capability_column is None:
+        raise ValueError("capability must be 'chat' or 'vision'")
     sql = """SELECT
                  arm.route_key, arm.model_id, arm.priority, arm.enabled AS route_model_enabled,
                  m.external_model_id, m.display_name AS model_display_name,
-                 m.enabled AS model_enabled, m.supports_chat,
+                 m.enabled AS model_enabled, m.supports_chat, m.supports_vision,
                  p.id AS provider_id, p.display_name AS provider_display_name,
                  p.enabled AS provider_enabled
              FROM ai_route_models arm
@@ -80,19 +88,19 @@ async def list_route_models(route_key: str, *, include_disabled: bool = True) ->
              WHERE arm.route_key = ?"""
     params: list = [route_key]
     if not include_disabled:
-        sql += " AND arm.enabled = 1 AND m.enabled = 1 AND p.enabled = 1 AND m.supports_chat = 1"
+        sql += f" AND arm.enabled = 1 AND m.enabled = 1 AND p.enabled = 1 AND m.{capability_column} = 1"
     sql += " ORDER BY arm.priority ASC"
     async with app_connection.get_connection() as conn:
         async with conn.execute(sql, tuple(params)) as cursor:
             rows = await cursor.fetchall()
     columns = (
         "route_key", "model_id", "priority", "route_model_enabled",
-        "external_model_id", "model_display_name", "model_enabled", "supports_chat",
+        "external_model_id", "model_display_name", "model_enabled", "supports_chat", "supports_vision",
         "provider_id", "provider_display_name", "provider_enabled",
     )
     items = [dict(zip(columns, row)) for row in rows]
     for item in items:
-        for key in ("route_model_enabled", "model_enabled", "supports_chat", "provider_enabled"):
+        for key in ("route_model_enabled", "model_enabled", "supports_chat", "supports_vision", "provider_enabled"):
             item[key] = bool(item[key])
     return items
 

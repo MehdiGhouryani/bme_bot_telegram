@@ -34,6 +34,7 @@ _ROUTE_LABELS = {
     "general": "پرسش عمومی",
     "quiz": "کوییز",
     "jozve": "جزوه‌ساز",
+    "vision": "OCR / Vision",
 }
 _PROVIDER_KINDS = (
     ("OpenAI", "openai"),
@@ -58,6 +59,10 @@ def _is_main_admin(update: Update) -> bool:
 
 def _status(value: bool) -> str:
     return "✅ فعال" if value else "⏸ غیرفعال"
+
+
+def _route_capability_field(route_key: str) -> str:
+    return "supports_vision" if route_key == "vision" else "supports_chat"
 
 
 def _provider_has_secret(provider: dict) -> bool:
@@ -305,7 +310,8 @@ def _route_markup(route: dict, route_models: list[dict]) -> InlineKeyboardMarkup
     ]
     for item in route_models:
         state = "✅" if item["route_model_enabled"] else "⏸"
-        readiness = "آماده" if item["provider_enabled"] and item["model_enabled"] and item["supports_chat"] else "غیرفعال/ناسازگار"
+        capability_ready = item.get(_route_capability_field(key), False)
+        readiness = "آماده" if item["provider_enabled"] and item["model_enabled"] and capability_ready else "غیرفعال/ناسازگار"
         rows.append([InlineKeyboardButton(
             f"{item['priority'] + 1}. {state} {item['provider_display_name']} / {item['model_display_name']} · {readiness}"[:60],
             callback_data=f"ai_admin:route:item:{key}:{item['model_id']}",
@@ -357,7 +363,7 @@ async def _show_route_add_models(query, route_key: str) -> None:
     models = await ai_model_repository.list_models()
     rows = []
     for model in models:
-        if model["id"] in assigned or not model["supports_chat"]:
+        if model["id"] in assigned or not model[_route_capability_field(route_key)]:
             continue
         provider = await ai_provider_repository.get_provider(model["provider_id"])
         if provider is None:
@@ -416,7 +422,7 @@ async def _show_route_item(query, route_key: str, model_id: str) -> None:
         f"وضعیت عضویت در Route: {_status(item['route_model_enabled'])}\n"
         f"وضعیت Provider: {_status(item['provider_enabled'])}\n"
         f"وضعیت Model: {_status(item['model_enabled'])}\n"
-        f"پشتیبانی Chat: {'بله' if item['supports_chat'] else 'خیر'}",
+        f"قابلیت لازم Route: {'بله' if item.get(_route_capability_field(route_key)) else 'خیر'}",
         reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -428,8 +434,9 @@ async def _route_mutate(query, route_key: str, *, action: str, model_id: str | N
             await _show_route(query, route_key, "Model از قبل متصل است یا شناسه معتبر نیست.")
             return
         model = await ai_model_repository.get_model(model_id)
-        if model is None or not model["supports_chat"]:
-            await _show_route(query, route_key, "فقط Modelهای دارای قابلیت Chat به این Route افزوده می‌شوند.")
+        if model is None or not model[_route_capability_field(route_key)]:
+            capability_label = "Vision" if route_key == "vision" else "Chat"
+            await _show_route(query, route_key, f"فقط Modelهای دارای قابلیت {capability_label} به این Route افزوده می‌شوند.")
             return
         items.append({"model_id": model_id, "route_model_enabled": True})
     elif action == "remove":

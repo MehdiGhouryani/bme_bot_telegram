@@ -10,11 +10,11 @@ Runtime Router، مسیر درخواست‌های متنی سه Route رجیست
 
 برچسب مصرف/گزارش (usage_label) از Route جداست. مقدارهای ask و admin هر دو به general می‌روند، اما در گزارش مصرف به‌صورت جدا ثبت می‌شوند.
 
-OCR و STT در این مرحله مهاجرت نمی‌کنند. سرویس OCR همچنان مسیر Vision مستقل خود را دارد و سرویس STT همچنان مسیر transcription مستقل خود را.
+OCR/Vision از Route مستقل vision در Registry استفاده می‌کند و هنوز Google Vision/Azure و مدل‌های Legacy environment-based را به‌عنوان fallback حفظ می‌کند. مسیر STT همچنان مسیر transcription مستقل خود را دارد.
 
 ## چرخهٔ یک درخواست
 
-1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال و Chat-compatible خوانده می‌شوند. در مرحلهٔ پیش‌بررسی handler فقط metadata رجیستری خوانده می‌شود و DNS یا Secret رمزگشایی نمی‌شود؛ مقصد شبکه فقط یک‌بار در Snapshot همان درخواست بررسی می‌شود.
+1. در ابتدای درخواست، تنظیمات Route و Modelهای فعال بر اساس capability همان Route خوانده می‌شوند؛ general/quiz/jozve از Chat و vision از Vision استفاده می‌کند. در مرحلهٔ پیش‌بررسی handler فقط metadata رجیستری خوانده می‌شود و DNS یا Secret رمزگشایی نمی‌شود؛ مقصد شبکه فقط یک‌بار در Snapshot همان درخواست بررسی می‌شود.
 2. از این داده‌ها یک Snapshot محلی و تغییرناپذیر ساخته می‌شود. Snapshot فقط شناسه‌ها و metadata عمومی Provider/Model را دارد؛ API Key در آن نگه‌داری نمی‌شود.
 3. مدل‌های Registry به‌ترتیب priority امتحان می‌شوند. برای هر مدل، Secret Store همان لحظه Credential مربوط به Provider را رمزگشایی می‌کند.
 4. شناسهٔ مدل و Credential فقط در همان فراخوانی LiteLLM استفاده می‌شوند؛ هیچ مقدار سراسری مثل litellm.api_key یا mutable global برای کلید Provider تغییر نمی‌کند.
@@ -61,8 +61,17 @@ Runtime هیچ API Key را به پنل تلگرام، log یا telemetry نمی
 
 - اتصال آزمون واقعی Provider از UI و ثبت نتیجه در ai_provider_test_runs
 - Circuit-breaker tuning، retry/backoff اختصاصی per provider و دسته‌بندی دقیق خطاها
-- OCR/Vision و STT/Audio migration
+- STT/Audio migration
 - policy مدیریت Providerهای فاقد credential یا مدل‌های Vision/Audio
 - reverse proxy، DNS، egress gateway و firewall عملیاتی VPS
 
-پنل Provider/Model، فعال‌سازی، اولویت و fallback را در Registry ذخیره می‌کند؛ Runtime Router اکنون تنظیمات سه Route متنی را مصرف می‌کند. OCR و STT همچنان مسیر مستقل خود را دارند.
+پنل Provider/Model، فعال‌سازی، اولویت و fallback را در Registry ذخیره می‌کند؛ Runtime Router تنظیمات general/quiz/jozve و Route مستقل vision را مصرف می‌کند. STT همچنان مسیر مستقل خود را دارد.
+
+
+## OCR/Vision Registry Route
+
+Route با کلید `vision` فقط Modelهای دارای capability برابر `supports_vision` را می‌پذیرد؛ داشتن قابلیت Chat الزامی نیست. ادمین اصلی این مدل‌ها را از پنل Routeها اضافه و اولویتشان را مستقل تنظیم می‌کند.
+
+در زنجیرهٔ پیش‌فرض OCR، ترتیب Google Vision و Azure حفظ شده و سپس `registry_vision` قبل از Groq/Gemini قدیمی اجرا می‌شود. `OCR_PROVIDER_ORDER` همچنان ترتیب را کنترل می‌کند. خاموش‌کردن Legacy fallback در Route vision، فقط fallback مدل‌های environment-based قدیمی Groq/Gemini را متوقف می‌کند؛ Google Vision و Azure چون APIهای اختصاصی OCR هستند همچنان تابع ترتیب OCR باقی می‌مانند.
+
+برای Registry models، Credential درست پیش از فراخوانی از Secret Store رمزگشایی می‌شود و فقط در همان درخواست LiteLLM با api_key/api_base استفاده می‌شود. خروجی توکن با سقف عمومی و سقف مدل محدود است و usage با برچسب مستقل `ocr_vision` ثبت می‌شود. OCR/Vision از Routeهای Chat یا STT جدا می‌ماند.

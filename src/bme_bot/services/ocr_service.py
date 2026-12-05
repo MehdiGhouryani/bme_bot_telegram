@@ -1,5 +1,5 @@
 # src/bme_bot/services/ocr_service.py
-# زنجیره OCR: Google Vision → Azure → Groq Vision (ترتیب از config).
+# زنجیره OCR: Google Vision → Azure → Registry Vision → Legacy Groq/Gemini (ترتیب از config).
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import litellm
 from .. import config
 from ..db import ai_token_usage_repository
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
+from . import ai_runtime_router, ai_secret_store
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +52,27 @@ class OcrProviderError(Exception):
     """حداقل یک لایه پیکربندی‌شده خطای واقعی داد و متنی پیدا نشد."""
 
 
-def is_configured() -> bool:
+async def is_configured() -> bool:
+    """Return readiness for direct OCR APIs and the dedicated Vision Registry route.
+
+    This is metadata-only: route_preflight performs no DNS lookup and decrypts
+    no credentials. Runtime destination validation happens per OCR request.
+    """
+    has_registry_vision = False
+    legacy_fallback_enabled = True
+    if "registry_vision" in config.OCR_PROVIDER_ORDER:
+        has_registry_vision, legacy_fallback_enabled = await ai_runtime_router.route_preflight(
+            "vision",
+            required_capability="vision",
+        )
     return bool(
         config.GOOGLE_VISION_API_KEY
         or config.AZURE_VISION_KEY
-        or config.GROQ_API_KEY
-        or config.GEMINI_API_KEY
+        or has_registry_vision
+        or (
+            legacy_fallback_enabled
+            and (config.GROQ_API_KEY or config.GEMINI_API_KEY)
+        )
     )
 
 
@@ -255,6 +271,109 @@ _PROVIDER_FUNCS = {
 }
 
 
+async def _try_registry_vision(
+    image_bytes: bytes,
+    snapshot: ai_runtime_router.RuntimeRouteSnapshot | None = None,
+) -> str:
+    """Try enabled Vision-capable Registry models in their configured priority order."""
+    if snapshot is None:
+        snapshot = await ai_runtime_router.load_route_snapshot(
+            "vision",
+            required_capability="vision",
+        )
+    if not snapshot.has_registry_models:
+        raise OcrProviderNotConfigured("registry_vision")
+
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    last_error: Exception | None = None
+    default_tokens = min(4096, config.AI_MAX_OUTPUT_TOKENS_CAP)
+
+    for candidate in snapshot.models:
+        try:
+            # Vision-only Models are valid here; Chat capability is not required.
+            credential = await ai_secret_store.load_provider_credential(candidate.provider_id)
+            if not isinstance(credential, str) or not credential:
+                raise ai_secret_store.SecretStoreCredentialNotFound(
+                    "provider credential is not available"
+                )
+
+            output_tokens = default_tokens
+            if candidate.max_output_tokens is not None:
+                output_tokens = min(output_tokens, candidate.max_output_tokens)
+            timeout_seconds = min(
+                config.OCR_REQUEST_TIMEOUT_SECONDS,
+                snapshot.timeout_seconds,
+            )
+            call_kwargs = {
+                "model": candidate.litellm_model,
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": _OCR_VISION_PROMPT},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                }],
+                "api_key": credential,
+                "max_tokens": output_tokens,
+                "timeout": timeout_seconds,
+            }
+            if candidate.api_base:
+                call_kwargs["api_base"] = candidate.api_base
+
+            breaker = get_breaker(
+                f"ocr:registry:{candidate.provider_id}:{candidate.model_id}",
+                failure_threshold=3,
+                cooldown_seconds=60.0,
+            )
+
+            async def _call_model():
+                return await asyncio.wait_for(
+                    litellm.acompletion(**call_kwargs),
+                    timeout=timeout_seconds,
+                )
+
+            response = await call_with_breaker(breaker, _call_model)
+            choices = getattr(response, "choices", None)
+            if not choices:
+                raise RuntimeError("empty vision response")
+            choice = choices[0]
+            text = _strip_reasoning(getattr(getattr(choice, "message", None), "content", "") or "")
+
+            canonical_model = f"registry:{candidate.provider_id}:{candidate.model_id}"
+            try:
+                await ai_token_usage_repository.record_daily_usage(
+                    feature="ocr_vision",
+                    model=canonical_model,
+                    usage=getattr(response, "usage", None),
+                    finish_reason=getattr(choice, "finish_reason", None),
+                )
+            except Exception as usage_error:
+                # A telemetry outage must not discard a valid OCR result or
+                # trigger another paid Provider attempt.
+                logger.warning(
+                    "OCR Registry usage record failed error_type=%s",
+                    type(usage_error).__name__,
+                )
+            if text:
+                return text
+        except Exception as exc:
+            # LiteLLM exceptions can include endpoint and request details. Keep
+            # logs limited to internal IDs and exception type, never its text.
+            last_error = exc
+            logger.warning(
+                "OCR Registry Vision candidate failed provider_id=%s model_id=%s error_type=%s",
+                candidate.provider_id,
+                candidate.model_id,
+                type(exc).__name__,
+            )
+
+    if last_error is not None:
+        raise OcrProviderError(
+            "مدل‌های Vision رجیستری در پردازش تصویر ناموفق بودند."
+        ) from last_error
+    return ""
+
+
 async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
     """اولین متن غیرخالی از زنجیره را برمی‌گرداند.
 
@@ -265,9 +384,23 @@ async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
     """
     attempted_any = False
     last_error: Exception | None = None
+    vision_snapshot = None
+    legacy_vision_fallback_enabled = True
+    if "registry_vision" in config.OCR_PROVIDER_ORDER:
+        vision_snapshot = await ai_runtime_router.load_route_snapshot(
+            "vision",
+            required_capability="vision",
+        )
+        legacy_vision_fallback_enabled = vision_snapshot.include_legacy_fallback
 
     for name in config.OCR_PROVIDER_ORDER:
-        func = _PROVIDER_FUNCS.get(name)
+        if name in {"groq_vision", "gemini"} and not legacy_vision_fallback_enabled:
+            logger.debug("OCR [%s] skipped because Vision Route legacy fallback is disabled", name)
+            continue
+        if name == "registry_vision":
+            func = lambda data: _try_registry_vision(data, vision_snapshot)
+        else:
+            func = _PROVIDER_FUNCS.get(name)
         if func is None:
             logger.warning("OCR unknown provider in order: %r", name)
             continue

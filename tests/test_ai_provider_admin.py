@@ -373,3 +373,60 @@ async def test_non_main_admin_cannot_confirm_provider_connection_test(registry_d
     query.answer.assert_awaited_once_with(ai_provider_admin._DENIED, show_alert=True)
 
 
+
+
+@pytest.mark.asyncio
+async def test_vision_route_add_model_picker_accepts_vision_only_models(registry_db):
+    provider = await _provider("Vision Route")
+    vision_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="vision-id",
+        display_name="Vision Only",
+        supports_chat=False,
+        supports_vision=True,
+    )
+    chat_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="chat-id",
+        display_name="Chat Only",
+        supports_chat=True,
+        supports_vision=False,
+    )
+
+    update, query = _callback("ai_admin:route:add:vision")
+    await ai_provider_admin._show_route_add_models(query, "vision")
+    markup = query.edit_message_text.await_args.kwargs["reply_markup"]
+    callbacks = [
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+    ]
+
+    assert f"ai_admin:route:addmodel:vision:{vision_model['id']}" in callbacks
+    assert f"ai_admin:route:addmodel:vision:{chat_model['id']}" not in callbacks
+
+
+@pytest.mark.asyncio
+async def test_vision_route_rejects_chat_only_models(registry_db):
+    provider = await _provider("Vision Route Guard")
+    chat_model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="chat-only",
+        display_name="Chat Only",
+        supports_chat=True,
+        supports_vision=False,
+    )
+
+    update, query = _callback("ai_admin:route:addmodel:vision:" + chat_model["id"])
+    await ai_provider_admin._route_mutate(
+        query,
+        "vision",
+        action="add",
+        model_id=chat_model["id"],
+    )
+
+    route_items = await ai_route_repository.list_route_models("vision")
+    assert route_items == []
+    assert "قابلیت Vision" in query.edit_message_text.await_args.args[0]
+
+

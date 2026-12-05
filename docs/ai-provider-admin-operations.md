@@ -51,21 +51,21 @@ Routeهای seedشدهٔ فعلی:
 - general — پرسش عمومی
 - quiz — کوییز
 - jozve — جزوه‌ساز
+- vision — OCR و استخراج متن از تصویر
 
-برای هر Route، پنل امکان تغییر وضعیت ذخیره‌شدهٔ Route، Legacy fallback، timeout و فهرست Modelهای Chat-compatible را می‌دهد. Modelها را می‌توان اضافه/حذف کرد، در همان Route فعال/غیرفعال کرد و با دکمه‌های بالا/پایین اولویتشان را تغییر داد. بازچینی اولویت با یک تراکنش اتمیک در SQLite ذخیره می‌شود.
+برای Routeهای general/quiz/jozve فقط Modelهای Chat-compatible قابل افزودن‌اند؛ Route مستقل vision فقط Modelهای دارای قابلیت Vision را می‌پذیرد. وضعیت و ترتیب این Route مستقل از مسیرهای متنی است. بازچینی اولویت با یک تراکنش اتمیک در SQLite ذخیره می‌شود.
 
 ## مرز این مرحله
 
-این PR لایهٔ مدیریت و ذخیرهٔ تنظیمات را فراهم می‌کند؛ هنوز Runtime Router به این Registry متصل نشده است. بنابراین تغییر Enabled/Route/Priority در این مرحله به‌تنهایی زنجیرهٔ درخواست‌های فعلی AI را تغییر نمی‌دهد.
+پنل Provider/Model، Runtime Router را برای Routeهای متنی و Route مستقل vision در OCR/Vision پیکربندی می‌کند. ترتیب مدل‌ها و Legacy fallback برای هر Route جداگانه ذخیره می‌شوند.
 
-همچنین در این مرحله هنوز موارد زیر پیاده نشده‌اند:
+موارد باقی‌مانده خارج از این مرحله:
 
-- تزریق امن Credential به درخواست LiteLLM در Runtime
-- اعمال اولویت Routeها روی ترافیک واقعی
-- مهاجرت ترافیک OCR و STT
-- اعتبارسنجی DNS/SSRF در زمان اتصال شبکه‌ای
+- مهاجرت STT/Audio به Registry؛ مسیر فعلی transcription دست‌نخورده است.
+- نصب و آزمون egress proxy/firewall و کنترل redirect در محیط Production؛ DNS validation در برنامه به‌تنهایی جلوی DNS rebinding را نمی‌گیرد.
+- آماده‌سازی و آزمون reverse proxy واقعی TLS برای Secret Intake؛ تا آن زمان intake باید خاموش بماند.
 
-این موارد باید در مرحلهٔ Runtime Router و اتصال تست Provider پیاده و جداگانه تست شوند.
+OCR/Vision از Routeهای متنی جداست و تنها Modelهای دارای قابلیت Vision را می‌پذیرد.
 
 
 ## آزمون کنترل‌شدهٔ اتصال Provider
