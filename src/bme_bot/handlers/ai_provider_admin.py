@@ -21,7 +21,7 @@ from ..db import (
     ai_provider_repository,
     ai_route_repository,
 )
-from ..services import ai_secret_intake, ai_provider_connection_test
+from ..services import ai_secret_intake, ai_provider_connection_test, ai_runtime_router
 from ..services.ai_secret_intake_web import build_secret_intake_url
 from ..services.ai_secret_store import SecretStoreError
 from ..utils.admin import is_main_admin
@@ -313,7 +313,18 @@ def _route_markup(route: dict, route_models: list[dict]) -> InlineKeyboardMarkup
     for item in route_models:
         state = "✅" if item["route_model_enabled"] else "⏸"
         capability_ready = item.get(_route_capability_field(key), False)
-        readiness = "آماده" if item["provider_enabled"] and item["model_enabled"] and capability_ready else "غیرفعال/ناسازگار"
+        adapter_ready = (
+            key != "audio"
+            or ai_runtime_router.supports_audio_transcription_adapter(
+                item["protocol"], item["provider_kind"],
+            )
+        )
+        readiness = (
+            "آماده"
+            if item["provider_enabled"] and item["model_enabled"]
+            and capability_ready and adapter_ready
+            else "غیرفعال/ناسازگار"
+        )
         rows.append([InlineKeyboardButton(
             f"{item['priority'] + 1}. {state} {item['provider_display_name']} / {item['model_display_name']} · {readiness}"[:60],
             callback_data=f"ai_admin:route:item:{key}:{item['model_id']}",

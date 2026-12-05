@@ -81,7 +81,7 @@ async def list_route_models(
                  m.external_model_id, m.display_name AS model_display_name,
                  m.enabled AS model_enabled, m.supports_chat, m.supports_vision, m.supports_audio_input,
                  p.id AS provider_id, p.display_name AS provider_display_name,
-                 p.enabled AS provider_enabled
+                 p.enabled AS provider_enabled, p.provider_kind, p.protocol
              FROM ai_route_models arm
              JOIN ai_models m ON m.id = arm.model_id
              JOIN ai_providers p ON p.id = m.provider_id
@@ -96,7 +96,7 @@ async def list_route_models(
     columns = (
         "route_key", "model_id", "priority", "route_model_enabled",
         "external_model_id", "model_display_name", "model_enabled", "supports_chat", "supports_vision", "supports_audio_input",
-        "provider_id", "provider_display_name", "provider_enabled",
+        "provider_id", "provider_display_name", "provider_enabled", "provider_kind", "protocol",
     )
     items = [dict(zip(columns, row)) for row in rows]
     for item in items:

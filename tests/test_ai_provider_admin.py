@@ -489,3 +489,81 @@ async def test_audio_route_rejects_models_without_audio_capability(registry_db):
     assert "قابلیت Audio" in query.edit_message_text.await_args.args[0]
 
 
+
+
+
+@pytest.mark.asyncio
+async def test_audio_route_readiness_requires_a_supported_transcription_adapter(registry_db):
+    from bme_bot.services import ai_secret_store
+
+    provider = await ai_provider_repository.create_provider(
+        display_name="Unsupported Audio Adapter",
+        provider_kind="gemini",
+        protocol="litellm",
+        api_base=None,
+        created_by=999,
+    )
+    await ai_secret_store.store_provider_credential(
+        provider["id"], "unsupported-audio-secret", updated_by=999,
+    )
+    assert await ai_provider_repository.set_provider_enabled(
+        provider["id"], True, updated_by=999,
+    )
+    model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="audio-capable-chat-model",
+        display_name="Audio capability but no STT adapter",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    assert await ai_model_repository.set_model_enabled(model["id"], True)
+    await ai_route_repository.replace_route_models("audio", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+
+    route = await ai_route_repository.get_route("audio")
+    items = await ai_route_repository.list_route_models("audio")
+    markup = ai_provider_admin._route_markup(route, items)
+    label = markup.inline_keyboard[3][0].text
+
+    assert "غیرفعال/ناسازگار" in label
+
+
+@pytest.mark.asyncio
+async def test_audio_route_readiness_accepts_deepgram_litellm_adapter(registry_db):
+    from bme_bot.services import ai_secret_store
+
+    provider = await ai_provider_repository.create_provider(
+        display_name="Deepgram Audio Adapter",
+        provider_kind="deepgram",
+        protocol="litellm",
+        api_base=None,
+        created_by=999,
+    )
+    await ai_secret_store.store_provider_credential(
+        provider["id"], "deepgram-audio-secret", updated_by=999,
+    )
+    assert await ai_provider_repository.set_provider_enabled(
+        provider["id"], True, updated_by=999,
+    )
+    model = await ai_model_repository.create_model(
+        provider["id"],
+        external_model_id="nova-3",
+        display_name="Deepgram Nova",
+        supports_chat=False,
+        supports_audio_input=True,
+    )
+    assert await ai_model_repository.set_model_enabled(model["id"], True)
+    await ai_route_repository.replace_route_models("audio", [
+        {"model_id": model["id"], "priority": 0, "enabled": True},
+    ])
+
+    route = await ai_route_repository.get_route("audio")
+    items = await ai_route_repository.list_route_models("audio")
+    markup = ai_provider_admin._route_markup(route, items)
+    label = markup.inline_keyboard[3][0].text
+
+    assert "آماده" in label
+    assert "غیرفعال/ناسازگار" not in label
+
+
