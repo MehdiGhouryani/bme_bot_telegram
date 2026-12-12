@@ -1311,8 +1311,7 @@ async def test_format_usage_summary_reflects_todays_real_usage(temp_users_db):
 
 @pytest.mark.asyncio
 async def test_format_usage_summary_ignores_stale_count_from_a_previous_day(temp_users_db):
-    """رگرسیون: request_count خودش خودکار صفر نمی‌شه — فقط وقتی
-    check_limit/check_stt_limit صدا زده بشه. اگه _format_usage_summary
+    """رگرسیون: request_count در مرز روز خودکار صفر نمی‌شه. اگه _format_usage_summary
     صرفاً request_count خام رو نشون بده (بدون چک last_date == امروز)،
     عدد دیروز به‌اشتباه «مصرف امروز» جا زده می‌شه."""
     from bme_bot.db import app_connection as ac

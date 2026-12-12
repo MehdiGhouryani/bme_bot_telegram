@@ -71,6 +71,26 @@ async def test_check_limit_uses_feature_limits_value(temp_users_db):
 
 
 @pytest.mark.asyncio
+async def test_concurrent_first_time_count_limit_checks_are_read_only(temp_users_db):
+    import asyncio
+    import aiosqlite
+
+    user_id = 24680
+    results = await asyncio.gather(*[
+        usage_limit_helper.check_limit("quiz_usage", "quiz", user_id)
+        for _ in range(12)
+    ])
+
+    assert all(allowed for allowed, _message in results)
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT COUNT(*) FROM quiz_usage WHERE user_id = ?", (user_id,)
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 0
+
+
+@pytest.mark.asyncio
 async def test_daily_limit_enforced_via_shared_helper(temp_users_db):
     user_id = 222
     import aiosqlite

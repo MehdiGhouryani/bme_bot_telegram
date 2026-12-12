@@ -233,6 +233,9 @@ async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple
     today = get_usage_date()
     current_time = int(time.time())
 
+    # Advisory pre-check before expensive input downloads. Keep it read-only:
+    # reserve_usage() performs the authoritative decision atomically afterward.
+    # SELECT-then-INSERT here races when first-time requests arrive together.
     async with app_connection.get_connection() as conn:
         async with conn.execute(
             f"SELECT request_count, last_request_date, last_request_timestamp "
@@ -241,35 +244,24 @@ async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple
         ) as cursor:
             result = await cursor.fetchone()
 
-        if result:
-            count, last_date, last_timestamp = result
+    used_count = 0
+    last_timestamp = 0
+    if result:
+        stored_count, last_date, stored_timestamp = result
+        last_timestamp = int(stored_timestamp or 0)
+        if last_date == today:
+            used_count = int(stored_count or 0)
 
-            if current_time - last_timestamp < cooldown_seconds:
-                remaining_time = cooldown_seconds - (current_time - last_timestamp)
-                return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."
+    elapsed = current_time - last_timestamp
+    if elapsed < cooldown_seconds:
+        remaining_time = cooldown_seconds - elapsed
+        return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."
 
-            if last_date != today:
-                await conn.execute(
-                    f"UPDATE {table_name} SET request_count = 0 WHERE user_id = ?", (user_id,)
-                )
-                count = 0
-
-            if count >= daily_limit:
-                await conn.commit()
-                # تاریخ سهمیه در همه‌ی مسیرها از منطقه‌ی زمانی ثابت تهران
-                # گرفته می‌شود؛ اختلاف timezone سیستم‌عامل روی reset اثر ندارد.
-                return False, (
-                    f"شما از تمام {daily_limit} استفاده‌ی روزانه‌ی خود استفاده کرده‌اید. "
-                    "دوباره از فردا در دسترس خواهد بود."
-                )
-        else:
-            await conn.execute(
-                f"INSERT INTO {table_name} (user_id, last_request_date, last_request_timestamp) "
-                f"VALUES (?, ?, ?)",
-                (user_id, today, 0),
-            )
-
-        await conn.commit()
+    if used_count >= daily_limit:
+        return False, (
+            f"شما از تمام {daily_limit} استفاده‌ی روزانه‌ی خود استفاده کرده‌اید. "
+            "دوباره از فردا در دسترس خواهد بود."
+        )
 
     return True, "OK"
 
