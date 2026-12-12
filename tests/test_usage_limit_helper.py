@@ -146,6 +146,28 @@ async def full_users_db(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_reservation_maintenance_queries_use_age_index(full_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        async with conn.execute("PRAGMA index_list(usage_reservations)") as cursor:
+            indexes = {row[1] for row in await cursor.fetchall()}
+
+        assert "idx_usage_reservations_reserved_at" in indexes
+
+        async with conn.execute(
+            """EXPLAIN QUERY PLAN
+               SELECT reservation_id, table_name, user_id, usage_date, amount
+               FROM usage_reservations
+               WHERE status = 'reserved' AND reserved_at <= ?""",
+            (1,),
+        ) as cursor:
+            plan = " ".join(str(row[3]) for row in await cursor.fetchall())
+
+    assert "idx_usage_reservations_reserved_at" in plan
+
+
+@pytest.mark.asyncio
 async def test_get_usage_for_user_returns_none_when_never_used(full_users_db):
     assert await usage_limit_helper.get_usage_for_user("ai_usage", 42) is None
 

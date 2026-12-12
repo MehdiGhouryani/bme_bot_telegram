@@ -98,6 +98,13 @@ async def setup_users_database():
             "CREATE INDEX IF NOT EXISTS idx_usage_reservations_lookup "
             "ON usage_reservations(feature_name, user_id, usage_date, status)"
         )
+        # reserve_usage sweeps stale reservations and prunes old settled rows
+        # on every admission. Index the age column so those maintenance queries
+        # do not scan the full ledger as its retained history grows.
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_usage_reservations_reserved_at "
+            "ON usage_reservations(reserved_at)"
+        )
 
         # منبع واحد سقف روزانه/کول‌داون هر فیچر، قابل‌تغییر از پنل ادمین
         # (db/feature_limits_repository.py). unit فقط برای stt برابر
