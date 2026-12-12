@@ -94,8 +94,16 @@ def make_connection_getter(
                     # may have completed WAL initialization while we waited.
                     if path not in _wal_enabled_paths:
                         try:
-                            await conn.execute("PRAGMA journal_mode=WAL")
-                            _wal_enabled_paths.add(path)
+                            async with conn.execute("PRAGMA journal_mode=WAL") as cursor:
+                                row = await cursor.fetchone()
+                            actual_mode = str(row[0]).casefold() if row else ""
+                            if actual_mode == "wal":
+                                _wal_enabled_paths.add(path)
+                            else:
+                                logger.warning(
+                                    "could not enable WAL for %s: SQLite kept journal_mode=%s",
+                                    path, actual_mode or "unknown",
+                                )
                         except Exception as e:
                             logger.warning("could not enable WAL for %s: %s", path, e)
             yield conn

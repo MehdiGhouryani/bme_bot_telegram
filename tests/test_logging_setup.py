@@ -97,6 +97,38 @@ def test_max_bytes_constant_is_five_megabytes():
 
 
 
+def test_configure_logging_is_idempotent(tmp_path, monkeypatch):
+    from bme_bot import config, logging_setup
+
+    monkeypatch.setattr(config, "LOG_DIR", str(tmp_path / "logs"))
+    root_logger = logging.getLogger()
+
+    try:
+        logging_setup.configure_logging()
+        first_handlers = {
+            handler for handler in root_logger.handlers
+            if getattr(handler, logging_setup._MANAGED_HANDLER_ATTRIBUTE, False)
+        }
+        assert len(first_handlers) == 3
+
+        logging_setup.configure_logging()
+        second_handlers = {
+            handler for handler in root_logger.handlers
+            if getattr(handler, logging_setup._MANAGED_HANDLER_ATTRIBUTE, False)
+        }
+
+        assert len(second_handlers) == 3
+        assert first_handlers.isdisjoint(second_handlers)
+        assert sum(isinstance(h, logging_setup._TruncatingRotatingFileHandler) for h in second_handlers) == 1
+        assert sum(type(h) is logging.StreamHandler for h in second_handlers) == 1
+        assert sum(isinstance(h, logging_setup.TelegramAdminErrorHandler) for h in second_handlers) == 1
+    finally:
+        for handler in tuple(root_logger.handlers):
+            if getattr(handler, logging_setup._MANAGED_HANDLER_ATTRIBUTE, False):
+                root_logger.removeHandler(handler)
+                handler.close()
+
+
 def test_configure_logging_uses_private_directory_and_file(tmp_path, monkeypatch):
     import os
     import stat

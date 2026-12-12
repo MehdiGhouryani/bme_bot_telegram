@@ -54,6 +54,7 @@ _MAX_BYTES_PER_FILE = 5 * 1024 * 1024  # سقف قطعی ۵MB - بدون تار�
 
 # کتابخانه‌های ثالثی که در سطح INFO بیش‌ازحد پرحرف‌اند.
 _NOISY_LOGGER_NAMES = ("httpx", "httpcore", "telegram", "LiteLLM")
+_MANAGED_HANDLER_ATTRIBUTE = "_bme_bot_logging_managed"
 
 
 class _TruncatingRotatingFileHandler(RotatingFileHandler):
@@ -91,6 +92,15 @@ def configure_logging() -> None:
 
     formatter = logging.Formatter(fmt=_LOG_FORMAT, datefmt=_DATE_FORMAT)
 
+    root_logger = logging.getLogger()
+    # main() may be invoked more than once in tests or embedded deployments.
+    # Replace only handlers owned by this module to prevent duplicate output
+    # and duplicate Telegram alerts while preserving unrelated application handlers.
+    for existing_handler in tuple(root_logger.handlers):
+        if getattr(existing_handler, _MANAGED_HANDLER_ATTRIBUTE, False):
+            root_logger.removeHandler(existing_handler)
+            existing_handler.close()
+
     file_handler = _TruncatingRotatingFileHandler(
         filename=log_path,
         maxBytes=_MAX_BYTES_PER_FILE,
@@ -107,12 +117,10 @@ def configure_logging() -> None:
 
     for handler in (file_handler, console_handler, telegram_handler):
         handler.addFilter(CorrelationIdFilter())
+        setattr(handler, _MANAGED_HANDLER_ATTRIBUTE, True)
+        root_logger.addHandler(handler)
 
-    root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
-    root_logger.addHandler(file_handler)
-    root_logger.addHandler(console_handler)
-    root_logger.addHandler(telegram_handler)
 
     for noisy_logger_name in _NOISY_LOGGER_NAMES:
         logging.getLogger(noisy_logger_name).setLevel(logging.WARNING)

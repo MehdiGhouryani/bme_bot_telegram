@@ -217,6 +217,47 @@ async def test_wal_failure_is_swallowed_and_connection_still_works(tmp_path, mon
 
 
 @pytest.mark.asyncio
+async def test_wal_refusal_without_exception_is_not_marked_enabled(tmp_path, monkeypatch):
+    from bme_bot.db import _connection_factory as factory
+
+    monkeypatch.setattr(factory, "_wal_enabled_paths", set())
+    db_path = tmp_path / "refused-wal.db"
+    real_connect = aiosqlite.connect
+
+    class RefusedJournalModeCursor:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc_info):
+            return None
+
+        async def fetchone(self):
+            return ("delete",)
+
+    async def refused_connect(*args, **kwargs):
+        conn = await real_connect(*args, **kwargs)
+        real_execute = conn.execute
+
+        def execute(sql, *a, **k):
+            if sql == "PRAGMA journal_mode=WAL":
+                return RefusedJournalModeCursor()
+            return real_execute(sql, *a, **k)
+
+        conn.execute = execute
+        return conn
+
+    monkeypatch.setattr(factory.aiosqlite, "connect", refused_connect)
+    get_connection = make_connection_getter(lambda: str(db_path), wal=True)
+
+    async with get_connection() as conn:
+        await conn.execute("CREATE TABLE t (x INTEGER)")
+        await conn.commit()
+
+    assert str(db_path) not in factory._wal_enabled_paths
+    assert await _journal_mode(db_path) == "delete"
+
+
+@pytest.mark.asyncio
 async def test_users_db_and_equipment_db_use_wal(tmp_path, monkeypatch):
     from bme_bot.db import _connection_factory as factory
 

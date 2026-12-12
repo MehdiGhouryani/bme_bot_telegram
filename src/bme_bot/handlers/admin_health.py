@@ -11,19 +11,13 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from ..db import error_log_repository, feature_usage_repository
 from ..services import ai_service, ocr_service, stt_service
+from .admin_common import _FEATURE_DISPLAY_NAMES
 
 logger = logging.getLogger(__name__)
 
 
-# اسم نمایشی فارسی هر فیچر تو پنل، تا متن خام feature_name (مثلاً "stt")
-# مستقیم به ادمین نشون داده نشه.
-_FEATURE_DISPLAY_NAMES = {
-    "ai": "🤖 پرسش از AI",
-    "ocr": "📸 تبدیل عکس به متن",
-    "stt": "🎙 تبدیل ویس به متن",
-    "quiz": "🧠 کوییز از متن",
-    "jozve": "🎓 ویس استاد به جزوه",
-}
+# quiz_random عمداً برچسب quota ندارد چون سقف مصرف روزانه ندارد؛
+# در گزارش تعاملات با نام خام خودش نمایش داده می‌شود.
 # «quiz_random» عمداً به این دیکشنری اضافه نشده: این دیکشنری هم برای نام
 # نمایشی «پربازدیدترین بخش‌ها» و هم — مهم‌تر — برای _format_usage_summary
 # پایین‌تر استفاده می‌شود که فرض می‌کند هر کلید اینجا یک سقف روزانه‌ی

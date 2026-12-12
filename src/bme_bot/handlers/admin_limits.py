@@ -22,8 +22,8 @@ from ..utils.operation_manager import cancel_managed_user_operation
 from .admin_common import (
     CONVERSATION_TIMEOUT_SECONDS as _CONVERSATION_TIMEOUT_SECONDS,
     NOT_ADMIN_MESSAGE as _NOT_ADMIN_MESSAGE,
+    _FEATURE_DISPLAY_NAMES,
 )
-from .admin_health import _FEATURE_DISPLAY_NAMES
 
 logger = logging.getLogger(__name__)
 
