@@ -122,9 +122,6 @@ _ACTION_DISPLAY_NAMES = {
     "reset_user_usage": "🔄 ریست محدودیت مصرف کاربر",
 }
 
-# --- states (رشته، نه عدد، برای خوانایی لاگ‌ها) ---
-
-
 # ============================== منوی اصلی ==============================
 
 def _main_menu_markup(is_main: bool = False) -> InlineKeyboardMarkup:
@@ -313,10 +310,9 @@ async def _format_stats_message() -> str:
 
 
 async def handle_admin_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """دیسپچر بخش‌های *بدون حالت* منوی ادمین (آمار، زیرمنوی کاربران، بازگشت).
-    از callback_handler عمومی (app.py) صدا زده می‌شود — برخلاف جستجو/Broadcast
-    که ConversationHandler جدای خودشان را دارند و هرگز به این تابع نمی‌رسند
-    (چون آن دو زودتر، پیش از callback_handler، ثبت شده‌اند)."""
+    """دیسپچر بخش‌های بدون state منوی ادمین (آمار، سلامت، زیرمنوها و بازگشت).
+    از callback_handler عمومی app.py صدا زده می‌شود؛ workflowهای چندمرحله‌ای
+    پیش از آن با ConversationHandlerهای مستقل خودشان ثبت می‌شوند."""
     query = update.callback_query
     user = update.effective_user
     if not user or not is_admin(user.id):
