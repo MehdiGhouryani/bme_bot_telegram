@@ -254,7 +254,17 @@ async def test_wal_refusal_without_exception_is_not_marked_enabled(tmp_path, mon
         await conn.commit()
 
     assert str(db_path) not in factory._wal_enabled_paths
-    assert await _journal_mode(db_path) == "delete"
+
+    # aiosqlite.connect itself is patched above; use the original connector
+    # for verification because _journal_mode uses its async-context-manager form.
+    verification_conn = await real_connect(str(db_path))
+    try:
+        async with verification_conn.execute("PRAGMA journal_mode") as cursor:
+            row = await cursor.fetchone()
+    finally:
+        await verification_conn.close()
+
+    assert row[0] == "delete"
 
 
 @pytest.mark.asyncio
