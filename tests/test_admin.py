@@ -24,6 +24,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config  # noqa: E402
 from bme_bot.db import admin_actions_repository, admins_repository, app_connection, feature_usage_repository, users_repository  # noqa: E402
 from bme_bot.handlers import admin  # noqa: E402
+from bme_bot.handlers import admin_users  # noqa: E402
 from bme_bot.services import ai_service, ocr_service, stt_service  # noqa: E402
 from bme_bot.utils import admin as admin_utils  # noqa: E402
 from telegram.error import Forbidden  # noqa: E402
@@ -413,7 +414,7 @@ async def test_receive_search_query_single_result_shows_profile(monkeypatch):
         "is_banned": 0, "joined_at": "2026-01-01", "last_seen_at": "2026-01-02",
     }
     monkeypatch.setattr(users_repository, "search_user", AsyncMock(return_value=[profile]))
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
     update, replies, _ = _admin_update(text="42")
     context = _context()
 
@@ -431,7 +432,7 @@ async def test_format_profile_builds_date_time_entities_for_valid_utc_strings(mo
     """joined_at/last_seen_at با همون فرمتی که users_repository.py واقعاً
     ذخیره می‌کنه (%Y-%m-%d %H:%M:%S، UTC) — باید دو تا entity واقعی
     date_time بسازه، نه فقط متن خام."""
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
     profile = {
         "user_id": 42, "username": "alice", "chat_id": "42", "is_banned": 0,
         "joined_at": "2026-01-01 10:00:00", "last_seen_at": "2026-08-20 15:30:00",
@@ -457,7 +458,7 @@ async def test_format_profile_builds_date_time_entities_for_valid_utc_strings(mo
 async def test_format_profile_falls_back_to_plain_text_for_unparseable_date(monkeypatch):
     """فرمت غیرمنتظره (مثلاً داده‌ی قدیمی/فقط-تاریخ) نباید کل پیام پروفایل
     رو بشکنه — فقط entity ساخته نمی‌شه، متن خام همچنان نمایش داده می‌شه."""
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
     profile = {
         "user_id": 42, "username": "alice", "chat_id": "42", "is_banned": 0,
         "joined_at": "2026-01-01", "last_seen_at": None,
@@ -477,7 +478,7 @@ async def test_receive_search_query_passes_entities_to_reply_text(monkeypatch):
         "is_banned": 0, "joined_at": "2026-01-01 10:00:00", "last_seen_at": "2026-08-20 15:30:00",
     }
     monkeypatch.setattr(users_repository, "search_user", AsyncMock(return_value=[profile]))
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
     captured_kwargs = {}
 
     class FakeMessage:
@@ -521,7 +522,7 @@ async def test_toggle_ban_bans_user_and_logs_action(monkeypatch):
         "user_id": 42, "username": "alice", "chat_id": "42",
         "is_banned": 1, "joined_at": "2026-01-01", "last_seen_at": "2026-01-02",
     }]))
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
 
     update, _, edits = _admin_update(callback_data="admin_toggle_ban:42:ban")
     context = _context()
@@ -543,7 +544,7 @@ async def test_toggle_ban_unban_logs_correct_action(monkeypatch):
         "user_id": 42, "username": "alice", "chat_id": "42",
         "is_banned": 0, "joined_at": None, "last_seen_at": None,
     }]))
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
 
     update, _, _ = _admin_update(callback_data="admin_toggle_ban:42:unban")
     context = _context()
@@ -588,7 +589,7 @@ async def test_toggle_ban_allows_unbanning_an_admin(monkeypatch):
         "user_id": 777, "username": "other_admin", "chat_id": "777",
         "is_banned": 1, "joined_at": None, "last_seen_at": None,
     }]))
-    monkeypatch.setattr(admin, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
+    monkeypatch.setattr(admin_users, "_format_usage_summary", AsyncMock(return_value="📊 مصرف امروز:"))
 
     update, _, _ = _admin_update(callback_data="admin_toggle_ban:777:unban")
     context = _context()
