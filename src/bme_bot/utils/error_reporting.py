@@ -93,6 +93,7 @@ async def report_error(
     context_label: str = "نامشخص",
     failure_feature: str | None = None,
     user_id: int | None = None,
+    notify_admin: bool = True,
 ):
     """لاگ + گزارش traceback به ادمین. کاربر عادی هیچ پیامی نمی‌گیرد.
 
@@ -130,6 +131,10 @@ async def report_error(
         logger.warning(
             "DEDUP repeat #%d fp=%s ctx=%s err=%s", occurrence_count, fingerprint, context_label, error,
         )
+
+    if not notify_admin:
+        logger.debug("admin alert suppressed for %s|%s", context_label, type(error).__name__)
+        return
 
     if not _should_send_alert(f"{context_label}|{type(error).__name__}"):
         logger.debug("admin alert throttled for %s|%s", context_label, type(error).__name__)
