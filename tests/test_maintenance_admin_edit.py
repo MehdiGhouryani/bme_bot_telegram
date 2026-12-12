@@ -19,6 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.db import admin_actions_repository, maintenance_repository as mr  # noqa: E402
 from bme_bot.handlers import maintenance_admin_edit as mae  # noqa: E402
+from bme_bot.handlers import maintenance_admin_sections as mas  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -1101,7 +1102,7 @@ async def test_revoked_admin_cannot_confirm_single_item_delete(temp_equipment_db
 @pytest.mark.asyncio
 async def test_admin_can_create_custom_section_with_preview_and_confirmation(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(
-        mae, "flush_pending_admin_audits",
+        mas, "flush_pending_admin_audits",
         AsyncMock(return_value={"logged": 1, "pending": 0}),
     )
     context = _context()
