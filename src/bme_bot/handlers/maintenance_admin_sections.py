@@ -20,6 +20,7 @@ from .maintenance_admin_views import (
     _render_item_menu_text,
 )
 
+MENU = "maint_admin_menu"
 AWAITING_SECTION_LABEL = "maint_admin_awaiting_section_label"
 AWAITING_SECTION_CONFIRM = "maint_admin_awaiting_section_confirm"
 AWAITING_SECTION_DELETE_CONFIRM = "maint_admin_awaiting_section_delete_confirm"
