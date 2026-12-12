@@ -124,7 +124,7 @@ async def test_daily_limit_enforced_after_seed_requests(temp_users_db):
 @pytest.mark.asyncio
 async def test_increment_then_check_reflects_new_count(temp_users_db):
     user_id = 777
-    await ocr_usage_repository.check_ocr_limit(user_id)  # ایجاد ردیف اولیه
+    await ocr_usage_repository.check_ocr_limit(user_id)  # بررسی اولیه فقط خواندنی است
     await ocr_usage_repository.increment_ocr_usage(user_id)
 
     import aiosqlite

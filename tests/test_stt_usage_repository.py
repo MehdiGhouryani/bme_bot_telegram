@@ -166,6 +166,25 @@ async def test_single_file_longer_than_daily_limit_rejected_for_new_user(temp_us
 
 
 @pytest.mark.asyncio
+async def test_increment_resets_stale_previous_day_seconds(temp_users_db, monkeypatch):
+    import aiosqlite
+
+    user_id = 889
+    monkeypatch.setattr(usage_limit_helper, "get_usage_date", lambda: "2026-12-13")
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "INSERT INTO stt_usage (user_id, request_count, last_request_date) VALUES (?, 250, ?)",
+            (user_id, "2026-12-12"),
+        )
+        await conn.commit()
+
+    await stt_usage_repository.increment_stt_usage(user_id, duration_seconds=45)
+    result = await stt_usage_repository.get_usage_for_user(user_id)
+
+    assert result == {"seconds": 45, "last_date": "2026-12-13"}
+
+
+@pytest.mark.asyncio
 async def test_increment_then_check_reflects_cumulative_seconds(temp_users_db):
     user_id = 888
     await stt_usage_repository.check_stt_limit(user_id, duration_seconds=30)

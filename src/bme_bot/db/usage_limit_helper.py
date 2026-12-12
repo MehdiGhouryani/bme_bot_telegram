@@ -291,10 +291,13 @@ async def increment_usage(table_name: str, user_id: int) -> None:
             INSERT INTO {table_name} (user_id, request_count, last_request_date)
             VALUES (?, 1, ?)
             ON CONFLICT(user_id) DO UPDATE SET
-            request_count = request_count + 1,
+            request_count = CASE
+                WHEN last_request_date = ? THEN COALESCE(request_count, 0) + 1
+                ELSE 1
+            END,
             last_request_date = ?
             """,
-            (user_id, today, today),
+            (user_id, today, today, today),
         )
         await conn.commit()
 
@@ -304,7 +307,8 @@ async def get_usage_for_user(table_name: str, user_id: int) -> dict | None:
     بخش «📊 مصرف امروز» تو پروفایل جستجوی ادمین (admin.py). None یعنی این
     کاربر تا الان اصلاً این فیچر رو امتحان نکرده. توجه: last_date را
     فراخواننده باید با امروز مقایسه کند — عدد count خودش خودکار صفر
-    نمی‌شود مگر check_limit صدا زده شود (رجوع به منطق مشابه در آن تابع)."""
+    نمی‌شود؛ check_limit فقط خواندنی است و reserve/complete هنگام ثبت
+    مصرف، مرز روز را اعمال می‌کند."""
     _validate_table(table_name)
     async with app_connection.get_connection() as conn:
         async with conn.execute(

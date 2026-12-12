@@ -127,7 +127,7 @@ async def test_daily_limit_enforced_after_seed_requests(temp_users_db):
 @pytest.mark.asyncio
 async def test_increment_then_check_reflects_new_count(temp_users_db):
     user_id = 777
-    await ai_usage_repository.check_ai_limit(user_id)  # ایجاد ردیف اولیه
+    await ai_usage_repository.check_ai_limit(user_id)  # بررسی اولیه فقط خواندنی است
     await ai_usage_repository.increment_ai_usage(user_id)
 
     import aiosqlite

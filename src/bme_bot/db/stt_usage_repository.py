@@ -95,10 +95,16 @@ async def increment_stt_usage(user_id: int, duration_seconds: int) -> None:
             INSERT INTO stt_usage (user_id, request_count, last_request_date)
             VALUES (?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
-            request_count = request_count + ?,
+            request_count = CASE
+                WHEN last_request_date = ? THEN COALESCE(request_count, 0) + ?
+                ELSE ?
+            END,
             last_request_date = ?
             """,
-            (user_id, duration_seconds, today, duration_seconds, today),
+            (
+                user_id, duration_seconds, today,
+                today, duration_seconds, duration_seconds, today,
+            ),
         )
         await conn.commit()
 

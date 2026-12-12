@@ -137,6 +137,25 @@ async def test_record_attempt_and_increment_rejects_disallowed_table(temp_users_
 
 
 @pytest.mark.asyncio
+async def test_increment_usage_resets_stale_previous_day_count(temp_users_db, monkeypatch):
+    import aiosqlite
+
+    user_id = 24682
+    monkeypatch.setattr(usage_limit_helper, "get_usage_date", lambda: "2026-12-13")
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "INSERT INTO quiz_usage (user_id, request_count, last_request_date) VALUES (?, 3, ?)",
+            (user_id, "2026-12-12"),
+        )
+        await conn.commit()
+
+    await usage_limit_helper.increment_usage("quiz_usage", user_id)
+    result = await usage_limit_helper.get_usage_for_user("quiz_usage", user_id)
+
+    assert result == {"count": 1, "last_date": "2026-12-13"}
+
+
+@pytest.mark.asyncio
 async def test_increment_usage_via_shared_helper(temp_users_db):
     user_id = 333
     await usage_limit_helper.check_limit("quiz_usage", "quiz", user_id)
