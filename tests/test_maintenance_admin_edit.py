@@ -1259,7 +1259,7 @@ async def test_replacement_video_uses_effective_message_when_message_is_none(tem
     assert state == mae.AWAITING_MEDIA_CONFIRM
     token = context.user_data["maint_admin_pending"]["confirmation_token"]
 
-    confirm_query = FakeQuery(f"maint_admin_media_confirm:{token}")
+    confirm_query = FakeQuery(f"maint_admin_media_confirm:{token}", message_id=890)
     assert await mae.confirm_replace_media(_callback_update(confirm_query), context) == mae.MENU
 
     snapshot = await mr.get_item_snapshot(item_id)
