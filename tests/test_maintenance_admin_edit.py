@@ -1239,6 +1239,35 @@ async def test_admin_can_confirm_media_replacement_without_losing_existing_capti
     assert "✅ فایل رسانه جایگزین شد." in (confirm_query.answers[-1][0] or "")
 
 
+
+@pytest.mark.asyncio
+async def test_replacement_video_uses_effective_message_when_message_is_none(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "video", "کپشن اصلی", "video-old")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    context = _context()
+    start_query = FakeQuery(f"maint_admin_replace_media:{item_id}:{revision}")
+    assert await mae.start_replace_media(_callback_update(start_query), context) == mae.AWAITING_MEDIA
+
+    update = _message_update(video=SimpleNamespace(file_id="video-new"), caption=None)
+    effective_message = update.effective_message
+    update.message = None
+    effective_message.reply_text.return_value = SimpleNamespace(message_id=890)
+
+    state = await mae.receive_replacement_video(update, context)
+    assert state == mae.AWAITING_MEDIA_CONFIRM
+    token = context.user_data["maint_admin_pending"]["confirmation_token"]
+
+    confirm_query = FakeQuery(f"maint_admin_media_confirm:{token}")
+    assert await mae.confirm_replace_media(_callback_update(confirm_query), context) == mae.MENU
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert snapshot[3] == "کپشن اصلی"
+    assert snapshot[4] == "video-new"
+    assert snapshot[6] == revision + 1
+
+
 @pytest.mark.asyncio
 async def test_section_delete_pending_isolated_between_chats(temp_equipment_db):
     context = _context(user_data={
