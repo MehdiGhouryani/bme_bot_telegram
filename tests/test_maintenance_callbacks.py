@@ -571,5 +571,5 @@ async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
     bot.release_send.set()
     await task
     await asyncio.sleep(0)
-    assert len(bot.sent_messages) == 2  # item + final summary
+    assert bot.sent_messages == [(111, "محتوای طولانی تعمیرات", None)]
     assert manager.active_count == 0
