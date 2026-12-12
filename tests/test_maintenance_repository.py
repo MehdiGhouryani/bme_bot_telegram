@@ -491,6 +491,34 @@ async def test_replace_maintenance_media_can_update_caption_and_reject_stale_rev
     assert snapshot[6] == revision + 1
 
 
+
+@pytest.mark.asyncio
+async def test_replace_maintenance_media_enforces_telegram_caption_limit(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "video", "کپشن اولیه", "video-old")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+
+    accepted = await mr.update_item_media(
+        "xray", "common_failures", item_id, "video", "video-valid",
+        expected_revision=revision, caption="😀" * 512, update_caption=True,
+        operation_id="replace-video-caption-at-limit", admin_id=42,
+    )
+    assert accepted is True
+
+    with pytest.raises(ValueError, match="1024 UTF-16"):
+        await mr.update_item_media(
+            "xray", "common_failures", item_id, "video", "video-too-long",
+            expected_revision=revision + 1, caption="😀" * 513, update_caption=True,
+            operation_id="replace-video-caption-over-limit", admin_id=42,
+        )
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert snapshot[3] == "😀" * 512
+    assert snapshot[4] == "video-valid"
+    assert snapshot[6] == revision + 1
+
+
 @pytest.mark.asyncio
 async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
