@@ -310,6 +310,12 @@ async def _describe_update(update: object, error: Exception | None = None) -> st
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """شبکه ایمنی سراسری: گزارش به ادمین + پیام نرم به کاربر (بدون جزئیات فنی)."""
     error = context.error
+    if update is None and telegram_error_handler.is_transient_network_error(error):
+        # Updater already retries these failures. The logging handler aggregates
+        # repeated polling errors and sends one actionable alert after a threshold.
+        logger.debug("transient_telegram_polling_network_error type=%s", type(error).__name__)
+        return
+
     label = await _describe_update(update, error)
     await error_reporting.report_error(context, error, context_label=label)
 
