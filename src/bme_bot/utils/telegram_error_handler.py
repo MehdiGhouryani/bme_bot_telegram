@@ -57,12 +57,18 @@ def _is_transient_updater_network_retry(record: logging.LogRecord) -> bool:
     """Identify PTB's retry-loop network errors without hiding other updater failures."""
     if record.name not in _UPDATER_LOGGER_NAMES:
         return False
-    if "Error while getting Updates" not in record.getMessage():
+    message = record.getMessage()
+    if "Error while getting Updates" not in message:
         return False
 
     exc_info = record.exc_info
     error = exc_info[1] if exc_info and len(exc_info) > 1 else None
-    return is_transient_network_error(error)
+    if is_transient_network_error(error):
+        return True
+
+    # PTB 21.4 logs retry-loop TelegramError instances with logger.error(),
+    # not logger.exception(), so the LogRecord commonly has no exc_info.
+    return any(name in message for name in _NETWORK_EXCEPTION_NAMES)
 
 _application = None  # با set_application() در app.main() پس از build تنظیم می‌شود
 
