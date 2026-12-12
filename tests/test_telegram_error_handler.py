@@ -11,7 +11,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
-from telegram.error import NetworkError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -127,11 +126,10 @@ async def test_updater_network_retries_are_aggregated_before_alerting(_reset_han
     fake_bot = _reset_handler_state
     handler = telegram_error_handler.TelegramAdminErrorHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))
-    error = NetworkError("httpx.ReadError")
+    # PTB 21.4 emits this retry-loop log without exc_info.
     record = _make_record(
-        name="telegram.ext.Updater",
+        name="telegram.ext._updater",
         msg="Error while getting Updates: httpx.ReadError",
-        exc_info=(NetworkError, error, None),
     )
 
     handler.emit(record)
