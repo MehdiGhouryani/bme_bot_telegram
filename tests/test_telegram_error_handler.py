@@ -60,6 +60,29 @@ def _reset_handler_state(monkeypatch):
     telegram_error_handler.set_application(None)
 
 
+
+def test_transient_network_error_detects_nested_httpx_read_error():
+    import httpx
+
+    wrapper = RuntimeError("telegram polling failed")
+    wrapper.__cause__ = httpx.ReadError("connection reset")
+    assert telegram_error_handler.is_transient_network_error(wrapper) is True
+
+
+def test_updater_record_with_exception_chain_is_classified_as_network_retry():
+    import httpx
+
+    wrapper = RuntimeError("telegram polling failed")
+    wrapper.__cause__ = httpx.ReadError("connection reset")
+    record = _make_record(
+        name="telegram.ext.Updater",
+        msg="Error while getting Updates",
+        exc_info=(RuntimeError, wrapper, None),
+    )
+
+    assert telegram_error_handler._is_transient_updater_network_retry(record) is True
+
+
 @pytest.mark.asyncio
 async def test_excluded_logger_names_are_never_forwarded(_reset_handler_state):
     fake_bot = _reset_handler_state
