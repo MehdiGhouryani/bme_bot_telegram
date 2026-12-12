@@ -200,13 +200,13 @@ async def test_handle_admin_menu_callback_health_shows_all_five_features_compact
     و دکمه‌ی «جزئیات کامل» رو داشته باشه."""
     calls = []
 
-    async def fake_breakdown(feature, days=None):
-        calls.append((feature, days))
-        if feature == "ai":
-            return {"gemini/gemini-3.6-flash": 3, "groq/some-model": 1}
-        return {}
+    async def fake_breakdowns(features, days=None):
+        calls.append((features, days))
+        return {
+            "ai": {"gemini/gemini-3.6-flash": 3, "groq/some-model": 1},
+        }
 
-    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdown", fake_breakdown)
+    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdowns", fake_breakdowns)
 
     update, _, edits = _admin_update(callback_data="admin_menu:health")
     context = _context()
@@ -221,8 +221,10 @@ async def test_handle_admin_menu_callback_health_shows_all_five_features_compact
     for display in admin._FEATURE_DISPLAY_NAMES.values():
         assert display in text
     # فقط ۷ روز؛ ۳۰ روز پشت دکمه‌ی جزئیاته، نه تو نمای پیش‌فرض
-    assert all(days == 7 for _, days in calls)
-    assert not any("_failure" in feature for feature, _ in calls)
+    assert len(calls) == 1
+    requested_features, days = calls[0]
+    assert days == 7
+    assert requested_features == list(admin._FEATURE_DISPLAY_NAMES)
 
     markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
     labels = [btn.text for row in markup.inline_keyboard for btn in row]
@@ -233,14 +235,16 @@ async def test_handle_admin_menu_callback_health_shows_all_five_features_compact
 async def test_handle_admin_menu_callback_health_details_shows_30d_and_failures(monkeypatch):
     """پشت دکمه‌ی «جزئیات کامل»: هم ۳۰ روز هم بخش شکست‌ها (وقتی شکستی
     ثبت شده باشه) باید باشن."""
-    async def fake_breakdown(feature, days=None):
-        if feature == "ai":
-            return {"gemini/gemini-3.6-flash": 10}
-        if feature == "ai_failure":
-            return {"AIServiceUnavailable": 2}
-        return {}
+    calls = []
 
-    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdown", fake_breakdown)
+    async def fake_breakdowns(features, days=None):
+        calls.append((features, days))
+        return {
+            "ai": {"gemini/gemini-3.6-flash": 10},
+            "ai_failure": {"AIServiceUnavailable": 2},
+        }
+
+    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdowns", fake_breakdowns)
 
     update, _, edits = _admin_update(callback_data="admin_menu:health_details")
     context = _context()
@@ -256,6 +260,13 @@ async def test_handle_admin_menu_callback_health_details_shows_30d_and_failures(
     assert "AIServiceUnavailable: 2 (100%)" in text
     # فیچری که هیچ شکستی نداشته نباید بخش «شکست‌ها»ی خالی داشته باشه
     assert "📸 تبدیل عکس به متن — شکست‌ها" not in text
+    assert [days for _, days in calls] == [7, 30]
+    expected_features = [
+        feature_name
+        for feature in admin._FEATURE_DISPLAY_NAMES
+        for feature_name in (feature, f"{feature}_failure")
+    ]
+    assert all(features == expected_features for features, _ in calls)
 
     markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
     labels = [btn.text for row in markup.inline_keyboard for btn in row]
@@ -307,17 +318,15 @@ async def test_send_daily_summary_covers_all_five_features_and_failures(monkeypa
     async def fake_feature_counts(days=None):
         return {"equipment": 40, "ai": 12, "ai_failure": 2}
 
-    async def fake_breakdown(feature, days=None):
-        if feature == "ai":
-            return {"gemini/gemini-3.6-flash": 10, "groq/some-model": 2}
-        if feature == "ai_failure":
-            return {"AIServiceUnavailable": 2}
-        if feature == "stt":
-            return {"elevenlabs": 5}
-        return {}
+    async def fake_breakdowns(features, days=None):
+        return {
+            "ai": {"gemini/gemini-3.6-flash": 10, "groq/some-model": 2},
+            "ai_failure": {"AIServiceUnavailable": 2},
+            "stt": {"elevenlabs": 5},
+        }
 
     monkeypatch.setattr(feature_usage_repository, "get_feature_counts", fake_feature_counts)
-    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdown", fake_breakdown)
+    monkeypatch.setattr(feature_usage_repository, "get_detail_breakdowns", fake_breakdowns)
 
     bot = SimpleNamespace(send_message=AsyncMock())
     context = SimpleNamespace(bot=bot)
