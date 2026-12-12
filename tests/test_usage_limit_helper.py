@@ -301,6 +301,43 @@ async def test_stt_reservation_counts_audio_seconds_not_file_count(temp_users_db
     assert row[0] == 60
 
 @pytest.mark.asyncio
+async def test_stt_reservations_enforce_audio_seconds_atomically_under_concurrency(full_users_db):
+    import asyncio
+    import aiosqlite
+
+    user_id = 9191
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        await conn.execute(
+            "UPDATE feature_limits SET daily_limit = 90, cooldown_seconds = 0 WHERE feature_name = 'stt'"
+        )
+        await conn.commit()
+
+    results = await asyncio.gather(*[
+        stt_usage_repository.reserve_stt_usage(user_id, 20)
+        for _ in range(12)
+    ])
+    accepted = [result for result in results if result[0]]
+    rejected = [result for result in results if not result[0]]
+
+    assert len(accepted) == 4
+    assert len(rejected) == 8
+    assert all(result[2] for result in accepted)
+
+    settled = await asyncio.gather(*[
+        stt_usage_repository.complete_stt_reservation(result[2])
+        for result in accepted
+    ])
+    assert all(settled)
+
+    async with aiosqlite.connect(str(full_users_db)) as conn:
+        async with conn.execute(
+            "SELECT request_count FROM stt_usage WHERE user_id = ?", (user_id,)
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 80
+
+
+@pytest.mark.asyncio
 async def test_stale_reservation_is_charged_instead_of_releasing_daily_capacity(temp_users_db, monkeypatch):
     import aiosqlite
 
