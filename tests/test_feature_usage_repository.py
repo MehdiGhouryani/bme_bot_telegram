@@ -72,6 +72,62 @@ async def test_get_detail_breakdown_for_provider_stats(temp_users_db):
     assert breakdown == {"gemini": 2, "groq": 1}
 
 
+
+@pytest.mark.asyncio
+async def test_get_detail_breakdowns_batches_features_and_preserves_empty_groups(temp_users_db):
+    import aiosqlite
+
+    await feature_usage_repository.log_usage(1, "ai", detail="gemini")
+    await feature_usage_repository.log_usage(2, "ai", detail="gemini")
+    await feature_usage_repository.log_usage(3, "ai", detail="groq")
+    await feature_usage_repository.log_usage(4, "ocr", detail="google")
+    await feature_usage_repository.log_usage(5, "ai_failure", detail="Timeout")
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        await conn.execute(
+            "INSERT INTO feature_usage (user_id, feature, detail, timestamp) "
+            "VALUES (?, ?, ?, datetime('now', '-10 days'))",
+            (6, "ai", "old-provider"),
+        )
+        await conn.commit()
+
+    breakdowns = await feature_usage_repository.get_detail_breakdowns(
+        ["ai", "ocr", "ai_failure", "empty", "ai"], days=7,
+    )
+
+    assert breakdowns == {
+        "ai": {"gemini": 2, "groq": 1},
+        "ocr": {"google": 1},
+        "ai_failure": {"Timeout": 1},
+        "empty": {},
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_detail_breakdowns_handles_empty_and_validates_inputs(temp_users_db):
+    assert await feature_usage_repository.get_detail_breakdowns([]) == {}
+
+    with pytest.raises(ValueError, match="non-empty strings"):
+        await feature_usage_repository.get_detail_breakdowns(["ai", ""])
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        await feature_usage_repository.get_detail_breakdowns(["ai"], days=-1)
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        await feature_usage_repository.get_detail_breakdowns(["ai"], days=True)
+
+
+@pytest.mark.asyncio
+async def test_setup_users_database_creates_covering_feature_usage_index(temp_users_db):
+    import aiosqlite
+
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute("PRAGMA index_list(feature_usage)") as cursor:
+            indexes = {row[1] for row in await cursor.fetchall()}
+
+    assert "idx_feature_usage_feature_timestamp_detail" in indexes
+
+
 @pytest.mark.asyncio
 async def test_stored_timestamp_format_is_sqlite_comparable(temp_users_db):
     """رگرسیون — همان باگ/تست users_repository.py، اینجا برای log_usage.
