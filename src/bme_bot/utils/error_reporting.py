@@ -95,7 +95,7 @@ async def report_error(
     user_id: int | None = None,
     notify_admin: bool = True,
 ):
-    """لاگ + گزارش traceback به ادمین. کاربر عادی هیچ پیامی نمی‌گیرد.
+    """ثبت خطا و در صورت notify_admin=True ارسال گزارش به ادمین؛ کاربر عادی پیام فنی نمی‌گیرد.
 
     از این نسخه به بعد، هر رخداد (چه alert واقعی فرستاده بشه چه throttle
     بشه) در error_log ثبت می‌شه — رجوع به db/error_log_repository.py و
