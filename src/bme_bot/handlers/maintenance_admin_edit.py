@@ -75,9 +75,6 @@ from .maintenance_admin_sections import (
     cancel_delete_section,
 )
 from .maintenance_admin_views import (
-    _ITEMS_PER_PAGE,
-    _checked_callback,
-    _enabled_callback,
     _render_device_menu_text,
     _render_item_menu_text,
     _render_selected_item_menu_text,
