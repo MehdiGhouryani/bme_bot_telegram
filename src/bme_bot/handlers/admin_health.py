@@ -16,14 +16,7 @@ from .admin_common import _FEATURE_DISPLAY_NAMES
 logger = logging.getLogger(__name__)
 
 
-# «quiz_random» عمداً به این دیکشنری اضافه نشده: این دیکشنری هم برای نام
-# نمایشی «پربازدیدترین بخش‌ها» و هم — مهم‌تر — برای _format_usage_summary
-# پایین‌تر استفاده می‌شود که فرض می‌کند هر کلید اینجا یک سقف روزانه‌ی
-# متناظر در _USAGE_TABLE_BY_FEATURE دارد. چون «کوییز تصادفی» عمداً هیچ
-# سقفی ندارد، اضافه‌کردنش اینجا (بدون افزودن به _USAGE_TABLE_BY_FEATURE هم)
-# باعث AssertionError در تست‌های آن تابع می‌شد. در «پربازدیدترین بخش‌ها»،
-# این فیچر مثل «faq»/«sensors»/«components» (که از قبل هم در این دیکشنری
-# نیستند) با نام خام «quiz_random» نمایش داده می‌شود.
+# quiz_random سقف روزانه ندارد؛ گزارش تعاملات سلامت آن را با نام خام نمایش می‌دهد.
 
 
 def _format_breakdown_section(title: str, breakdown: dict) -> list:

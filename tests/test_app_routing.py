@@ -20,6 +20,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import app  # noqa: E402
 from bme_bot.handlers import admin  # noqa: E402
+from bme_bot.handlers import admin_health  # noqa: E402
 from bme_bot.keyboards import reply_keyboards  # noqa: E402
 
 
@@ -349,7 +350,7 @@ async def test_admin_service_health_test_runs_as_managed_operation(monkeypatch):
         await blocker.wait()
         return "نتیجهٔ تست"
 
-    monkeypatch.setattr(admin, "_format_service_test_message", format_result)
+    monkeypatch.setattr(admin_health, "_format_service_test_message", format_result)
 
     await admin.handle_admin_menu_callback(update, context)
 
@@ -397,7 +398,7 @@ async def test_admin_service_health_test_cancellation_clears_progress(monkeypatc
         await blocker.wait()
         return "نتیجهٔ تست"
 
-    monkeypatch.setattr(admin, "_format_service_test_message", blocked_test)
+    monkeypatch.setattr(admin_health, "_format_service_test_message", blocked_test)
 
     await admin.handle_admin_menu_callback(update, context)
     await started.wait()
