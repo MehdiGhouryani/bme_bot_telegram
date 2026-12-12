@@ -42,6 +42,17 @@ _UPDATER_LOGGER_NAMES = {"telegram.ext.Updater", "telegram.ext._updater"}
 _EXCLUDED_LOGGER_NAMES = ("bme_bot.utils.error_reporting", __name__)
 
 
+def is_transient_network_error(error: BaseException | None) -> bool:
+    """Return whether an exception chain contains a retryable network failure."""
+    seen: set[int] = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if type(error).__name__ in _NETWORK_EXCEPTION_NAMES:
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
 def _is_transient_updater_network_retry(record: logging.LogRecord) -> bool:
     """Identify PTB's retry-loop network errors without hiding other updater failures."""
     if record.name not in _UPDATER_LOGGER_NAMES:
@@ -51,13 +62,7 @@ def _is_transient_updater_network_retry(record: logging.LogRecord) -> bool:
 
     exc_info = record.exc_info
     error = exc_info[1] if exc_info and len(exc_info) > 1 else None
-    seen: set[int] = set()
-    while error is not None and id(error) not in seen:
-        seen.add(id(error))
-        if type(error).__name__ in _NETWORK_EXCEPTION_NAMES:
-            return True
-        error = error.__cause__ or error.__context__
-    return False
+    return is_transient_network_error(error)
 
 _application = None  # با set_application() در app.main() پس از build تنظیم می‌شود
 
