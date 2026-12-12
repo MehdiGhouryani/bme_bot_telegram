@@ -50,13 +50,20 @@ async def with_maintenance_button(
 ) -> InlineKeyboardMarkup:
     """نمایش مسیر کاربر برای همه؛ ادمین علاوه بر آن دکمه‌ی ویرایش را می‌بیند."""
     rows = []
-    if (
-        await maintenance_repository.is_enabled(device)
-        and await maintenance_repository.has_any_content(device)
-    ):
-        rows.append([InlineKeyboardButton(
-            "🛠 تعمیرات و نگهداری", callback_data=f"maint_view_open:{device}",
-        )])
+    try:
+        if (
+            await maintenance_repository.is_enabled(device)
+            and await maintenance_repository.has_any_content(device)
+        ):
+            rows.append([InlineKeyboardButton(
+                "🛠 تعمیرات و نگهداری", callback_data=f"maint_view_open:{device}",
+            )])
+    except Exception as lookup_error:
+        # A temporary DB issue must not hide the admin's management entry point.
+        logger.warning(
+            "maintenance button visibility lookup failed device=%s error_type=%s",
+            device, type(lookup_error).__name__,
+        )
 
     if is_admin(user_id):
         rows.append([InlineKeyboardButton(
