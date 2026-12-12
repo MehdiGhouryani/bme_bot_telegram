@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from telegram import Update
+from telegram.error import NetworkError
 
 import pytest
 
@@ -175,6 +176,17 @@ async def test_describe_update_identifies_telegram_network_cause():
 
     assert label == "telegram_network:NetworkError:ReadError"
 
+
+
+@pytest.mark.asyncio
+async def test_global_error_handler_skips_retryable_polling_network_errors(monkeypatch):
+    error = NetworkError("httpx.ReadError")
+    report_error = AsyncMock()
+    monkeypatch.setattr(app.error_reporting, "report_error", report_error)
+
+    await app.global_error_handler(None, SimpleNamespace(error=error))
+
+    report_error.assert_not_awaited()
 
 
 @pytest.mark.asyncio
