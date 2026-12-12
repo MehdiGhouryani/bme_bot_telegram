@@ -19,6 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.db import admin_actions_repository, maintenance_repository as mr  # noqa: E402
 from bme_bot.handlers import maintenance_admin_edit as mae  # noqa: E402
+from bme_bot.handlers import maintenance_admin_media as mam  # noqa: E402
 from bme_bot.handlers import maintenance_admin_sections as mas  # noqa: E402
 
 
@@ -1209,7 +1210,7 @@ async def test_custom_section_callbacks_stay_within_telegram_limit_for_long_devi
 @pytest.mark.asyncio
 async def test_admin_can_confirm_media_replacement_without_losing_existing_caption(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(
-        mae, "flush_pending_admin_audits",
+        mam, "flush_pending_admin_audits",
         AsyncMock(return_value={"logged": 1, "pending": 0}),
     )
     await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-old")
