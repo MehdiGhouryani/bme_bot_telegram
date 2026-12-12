@@ -24,6 +24,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from bme_bot import config  # noqa: E402
 from bme_bot.db import admin_actions_repository, admins_repository, app_connection, feature_usage_repository, users_repository  # noqa: E402
 from bme_bot.handlers import admin  # noqa: E402
+from bme_bot.handlers import admin_broadcast  # noqa: E402
 from bme_bot.handlers import admin_users  # noqa: E402
 from bme_bot.services import ai_service, ocr_service, stt_service  # noqa: E402
 from bme_bot.utils import admin as admin_utils  # noqa: E402
