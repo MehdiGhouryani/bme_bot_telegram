@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from telegram.error import NetworkError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -19,10 +20,10 @@ from bme_bot import config  # noqa: E402
 from bme_bot.utils import telegram_error_handler  # noqa: E402
 
 
-def _make_record(name="some.module", msg="something broke", level=logging.ERROR):
+def _make_record(name="some.module", msg="something broke", level=logging.ERROR, exc_info=None):
     return logging.LogRecord(
         name=name, level=level, pathname=__file__, lineno=1,
-        msg=msg, args=(), exc_info=None,
+        msg=msg, args=(), exc_info=exc_info,
     )
 
 
@@ -122,7 +123,52 @@ async def test_throttle_blocks_duplicate_within_window(_reset_handler_state):
 
 
 @pytest.mark.asyncio
-async def test_different_messages_are_not_throttled_together(_reset_handler_state):
+async def test_updater_network_retries_are_aggregated_before_alerting(_reset_handler_state):
+    fake_bot = _reset_handler_state
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    error = NetworkError("httpx.ReadError")
+    record = _make_record(
+        name="telegram.ext.Updater",
+        msg="Error while getting Updates: httpx.ReadError",
+        exc_info=(NetworkError, error, None),
+    )
+
+    handler.emit(record)
+    handler.emit(record)
+    await _drain_pending_tasks()
+    fake_bot.send_message.assert_not_called()
+
+    handler.emit(record)
+    await _drain_pending_tasks()
+    fake_bot.send_message.assert_awaited_once()
+    alert = fake_bot.send_message.call_args.kwargs["text"]
+    assert "اختلال تکرارشونده" in alert
+    assert "تلاش خودکار" in alert
+
+    handler.emit(record)
+    await _drain_pending_tasks()
+    fake_bot.send_message.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_non_network_updater_error_is_forwarded_immediately(_reset_handler_state):
+    fake_bot = _reset_handler_state
+    handler = telegram_error_handler.TelegramAdminErrorHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    error = ValueError("invalid updater configuration")
+    handler.emit(_make_record(
+        name="telegram.ext.Updater",
+        msg="Error while getting Updates: invalid updater configuration",
+        exc_info=(ValueError, error, None),
+    ))
+    await _drain_pending_tasks()
+
+    fake_bot.send_message.assert_awaited_once()
+    assert "خطای خودکار" in fake_bot.send_message.call_args.kwargs["text"]
+
+
+
     fake_bot = _reset_handler_state
     handler = telegram_error_handler.TelegramAdminErrorHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))

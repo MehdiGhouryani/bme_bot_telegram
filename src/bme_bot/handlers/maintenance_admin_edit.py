@@ -519,16 +519,16 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
 
     pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") != "edit":
-        await update.message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
+        await update.effective_message.reply_text("درخواست ویرایش منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید.")
         return ConversationHandler.END
 
     new_text = entities_to_markdown(
-        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+        update.effective_message.text, getattr(update.effective_message, "entities", None), flavor=FLAVOR_RICH,
     )
     if new_text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         await _clear_pending_preview_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
-        await update.message.reply_text("ویرایش تعمیرات به‌خاطر انتخاب دکمهٔ منو لغو شد؛ تغییری ذخیره نشد.")
+        await update.effective_message.reply_text("ویرایش تعمیرات به‌خاطر انتخاب دکمهٔ منو لغو شد؛ تغییری ذخیره نشد.")
         text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
         try:
             await context.bot.edit_message_text(
@@ -551,7 +551,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
                 )
         return MENU
     if not isinstance(new_text, str) or not new_text.strip():
-        await update.message.reply_text("متن خالی قابل ثبت نیست؛ متن جدید را بفرستید یا /cancel کنید.")
+        await update.effective_message.reply_text("متن خالی قابل ثبت نیست؛ متن جدید را بفرستید یا /cancel کنید.")
         return AWAITING_EDIT_TEXT
 
     token = uuid.uuid4().hex
@@ -560,7 +560,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
         preview_body = preview_body[:1700] + "\n\n… ادامهٔ متن در پیش‌نمایش کوتاه شده است."
     preview = f"پیش‌نمایش ویرایش آیتم #{pending['item_id']}:\n\n{preview_body}\n\nتغییر هنوز ذخیره نشده است."
     try:
-        reply = await update.message.reply_text(
+        reply = await update.effective_message.reply_text(
             preview,
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("✅ تأیید و ذخیره", callback_data=f"maint_admin_edit_confirm:{token}")],
@@ -572,7 +572,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
             "maintenance edit preview failed item_id=%s error_type=%s",
             pending.get("item_id"), type(preview_error).__name__,
         )
-        await update.message.reply_text("پیش‌نمایش ارسال نشد؛ هیچ تغییری ذخیره نشده است. دوباره تلاش کنید.")
+        await update.effective_message.reply_text("پیش‌نمایش ارسال نشد؛ هیچ تغییری ذخیره نشده است. دوباره تلاش کنید.")
         return AWAITING_EDIT_TEXT
 
     old_confirmation = pending.get("confirmation_message_id")
@@ -915,7 +915,7 @@ async def _cancel_add_on_menu_button(
 
     await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
-    await update.message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
+    await update.effective_message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
     text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
     try:
         await context.bot.edit_message_text(
@@ -954,14 +954,14 @@ async def _preview_add_item(
 
     pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") != "add":
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "درخواست افزودن منقضی شده است؛ از منوی تعمیرات دوباره شروع کنید."
         )
         return ConversationHandler.END
 
     expected_type = pending.get("content_type")
     if content_type != expected_type:
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "نوع محتوای ارسالی با نوع انتخاب‌شده یکی نیست. برای تغییر نوع، /cancel بزنید "
             "و افزودن را دوباره شروع کنید."
         )
@@ -971,15 +971,15 @@ async def _preview_add_item(
 
     if content_type == "text":
         if not isinstance(text_content, str) or not text_content.strip():
-            await update.message.reply_text("متن خالی قابل ثبت نیست؛ متن را دوباره بفرستید.")
+            await update.effective_message.reply_text("متن خالی قابل ثبت نیست؛ متن را دوباره بفرستید.")
             return AWAITING_TEXT
         file_id = None
     else:
         if not isinstance(file_id, str) or not file_id.strip():
-            await update.message.reply_text("شناسهٔ رسانه دریافت نشد؛ فایل را دوباره ارسال کنید.")
+            await update.effective_message.reply_text("شناسهٔ رسانه دریافت نشد؛ فایل را دوباره ارسال کنید.")
             return AWAITING_PHOTO if content_type == "photo" else AWAITING_VIDEO
         if text_content is not None and not isinstance(text_content, str):
-            await update.message.reply_text("کپشن معتبر نیست؛ رسانه را دوباره ارسال کنید.")
+            await update.effective_message.reply_text("کپشن معتبر نیست؛ رسانه را دوباره ارسال کنید.")
             return AWAITING_PHOTO if content_type == "photo" else AWAITING_VIDEO
 
     device, item_key = pending["device"], pending["item_key"]
@@ -1006,7 +1006,7 @@ async def _preview_add_item(
     )
     token = uuid.uuid4().hex
     try:
-        confirmation_message = await update.message.reply_text(
+        confirmation_message = await update.effective_message.reply_text(
             preview, reply_markup=_add_confirmation_markup(token),
         )
     except Exception as preview_error:
@@ -1014,7 +1014,7 @@ async def _preview_add_item(
             "maintenance add preview failed device=%s item_key=%s error_type=%s",
             device, item_key, type(preview_error).__name__,
         )
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "پیش‌نمایش ارسال نشد؛ هیچ محتوایی ذخیره نشده است. دوباره ارسال کنید."
         )
         if pending.get("confirmation_token"):
@@ -1045,7 +1045,7 @@ async def _preview_add_item(
 
 async def receive_text_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     text_content = entities_to_markdown(
-        update.message.text, getattr(update.message, "entities", None), flavor=FLAVOR_RICH,
+        update.effective_message.text, getattr(update.effective_message, "entities", None), flavor=FLAVOR_RICH,
     )
     return await _preview_add_item(
         update, context, content_type="text", text_content=text_content, file_id=None,
@@ -1053,9 +1053,9 @@ async def receive_text_item(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def receive_photo_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    photos = getattr(update.message, "photo", None) or []
+    photos = getattr(update.effective_message, "photo", None) or []
     if not photos:
-        await update.message.reply_text("لطفاً عکس را به‌صورت Photo ارسال کنید.")
+        await update.effective_message.reply_text("لطفاً عکس را به‌صورت Photo ارسال کنید.")
         return AWAITING_PHOTO
     photo = max(
         photos,
@@ -1068,20 +1068,20 @@ async def receive_photo_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
         update, context, content_type="photo",
         text_content=(
             entities_to_markdown(
-                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
-            ) if update.message.caption is not None else None
+                update.effective_message.caption, getattr(update.effective_message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.effective_message.caption is not None else None
         ), file_id=getattr(photo, "file_id", None),
     )
 
 
 async def receive_video_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    video = getattr(update.message, "video", None)
+    video = getattr(update.effective_message, "video", None)
     return await _preview_add_item(
         update, context, content_type="video",
         text_content=(
             entities_to_markdown(
-                update.message.caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH,
-            ) if update.message.caption is not None else None
+                update.effective_message.caption, getattr(update.effective_message, "caption_entities", None), flavor=FLAVOR_RICH,
+            ) if update.effective_message.caption is not None else None
         ),
         file_id=getattr(video, "file_id", None) if video else None,
     )
@@ -1217,31 +1217,31 @@ async def cancel_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def remind_add_confirmation_needed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         "پیش‌نمایش منتظر تأیید است. برای اصلاح، همان نوع محتوا را دوباره بفرستید؛ "
         "برای ثبت، دکمهٔ تأیید و برای انصراف، لغو را بزنید."
     )
 
 
 async def remind_text_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("لطفاً متن مدنظرتون رو بفرستید، یا /cancel بزنید.")
+    await update.effective_message.reply_text("لطفاً متن مدنظرتون رو بفرستید، یا /cancel بزنید.")
 
 
 async def remind_photo_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await _cancel_add_on_menu_button(
-        update, context, content_type="text", text_content=update.message.text,
+        update, context, content_type="text", text_content=update.effective_message.text,
     ):
         return MENU
-    await update.message.reply_text("لطفاً یه عکس بفرستید، یا /cancel بزنید.")
+    await update.effective_message.reply_text("لطفاً یه عکس بفرستید، یا /cancel بزنید.")
     return AWAITING_PHOTO
 
 
 async def remind_video_needed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await _cancel_add_on_menu_button(
-        update, context, content_type="text", text_content=update.message.text,
+        update, context, content_type="text", text_content=update.effective_message.text,
     ):
         return MENU
-    await update.message.reply_text("لطفاً یه ویدیو بفرستید، یا /cancel بزنید.")
+    await update.effective_message.reply_text("لطفاً یه ویدیو بفرستید، یا /cancel بزنید.")
     return AWAITING_VIDEO
 
 
@@ -1461,22 +1461,22 @@ async def receive_section_label(update: Update, context: ContextTypes.DEFAULT_TY
         return ConversationHandler.END
     pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") not in {"section_add", "section_rename"}:
-        await update.message.reply_text("درخواست مدیریت زیربخش منقضی شده است؛ دوباره شروع کنید.")
+        await update.effective_message.reply_text("درخواست مدیریت زیربخش منقضی شده است؛ دوباره شروع کنید.")
         return ConversationHandler.END
-    label = " ".join((update.message.text or "").split()).strip()
+    label = " ".join((update.effective_message.text or "").split()).strip()
     if label in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
         context.user_data.pop("maint_admin_pending", None)
-        await update.message.reply_text("عملیات زیربخش لغو شد؛ تغییری ذخیره نشد.")
+        await update.effective_message.reply_text("عملیات زیربخش لغو شد؛ تغییری ذخیره نشد.")
         return MENU
     if not label or utf16_len(label) > 64 or any(ord(ch) < 32 or ord(ch) == 127 for ch in label):
-        await update.message.reply_text("نام باید بین ۱ تا ۶۴ واحد UTF-16 و بدون نویسهٔ کنترلی باشد.")
+        await update.effective_message.reply_text("نام باید بین ۱ تا ۶۴ واحد UTF-16 و بدون نویسهٔ کنترلی باشد.")
         return AWAITING_SECTION_LABEL
     token = uuid.uuid4().hex
     action = "ایجاد" if pending["kind"] == "section_add" else "تغییر نام"
     preview = f"پیش‌نمایش {action} زیربخش\nدستگاه: {pending['device']}\nنام جدید: {label}\n\nهنوز ذخیره نشده است."
     if pending["kind"] == "section_rename":
         preview = f"پیش‌نمایش تغییر نام زیربخش\nنام فعلی: {pending['old_label']}\nنام جدید: {label}\n\nهنوز ذخیره نشده است."
-    reply = await update.message.reply_text(
+    reply = await update.effective_message.reply_text(
         preview,
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("✅ تأیید", callback_data=f"maint_admin_section_confirm:{token}")],
@@ -1695,14 +1695,14 @@ async def _preview_media_replacement(update: Update, context: ContextTypes.DEFAU
         return ConversationHandler.END
     pending = context.user_data.get("maint_admin_pending")
     if not isinstance(pending, dict) or pending.get("kind") != "replace_media":
-        await update.message.reply_text("درخواست جایگزینی رسانه منقضی شده است؛ دوباره شروع کنید.")
+        await update.effective_message.reply_text("درخواست جایگزینی رسانه منقضی شده است؛ دوباره شروع کنید.")
         return ConversationHandler.END
     if content_type != pending["content_type"] or not isinstance(file_id, str) or not file_id.strip():
-        await update.message.reply_text("نوع رسانه با آیتم انتخاب‌شده مطابقت ندارد؛ فایل درست را بفرستید.")
+        await update.effective_message.reply_text("نوع رسانه با آیتم انتخاب‌شده مطابقت ندارد؛ فایل درست را بفرستید.")
         return AWAITING_MEDIA
     new_caption = caption if caption is not None else pending.get("old_caption")
     if new_caption is not None and utf16_len(new_caption) > 1024:
-        await update.message.reply_text("کپشن بیش از ۱۰۲۴ واحد UTF-16 است.")
+        await update.effective_message.reply_text("کپشن بیش از ۱۰۲۴ واحد UTF-16 است.")
         return AWAITING_MEDIA
     token = uuid.uuid4().hex
     preview = (
@@ -1710,7 +1710,7 @@ async def _preview_media_replacement(update: Update, context: ContextTypes.DEFAU
         f"نوع: {'عکس' if content_type == 'photo' else 'ویدیو'}\n"
         f"کپشن: {(new_caption or 'بدون کپشن')[:500]}\n\nفایل قبلی هنوز دست‌نخورده است."
     )
-    reply = await update.message.reply_text(
+    reply = await update.effective_message.reply_text(
         preview,
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("✅ تأیید جایگزینی فایل", callback_data=f"maint_admin_media_confirm:{token}")],
@@ -1727,20 +1727,20 @@ async def _preview_media_replacement(update: Update, context: ContextTypes.DEFAU
 
 
 async def receive_replacement_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    photos = getattr(update.message, "photo", None) or []
+    photos = getattr(update.effective_message, "photo", None) or []
     if not photos:
-        await update.message.reply_text("لطفاً عکس را به‌شکل Photo بفرستید.")
+        await update.effective_message.reply_text("لطفاً عکس را به‌شکل Photo بفرستید.")
         return AWAITING_MEDIA
     photo = max(photos, key=lambda p: int(getattr(p, "width", 0) or 0) * int(getattr(p, "height", 0) or 0))
-    caption = update.message.caption
-    caption = entities_to_markdown(caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
+    caption = update.effective_message.caption
+    caption = entities_to_markdown(caption, getattr(update.effective_message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
     return await _preview_media_replacement(update, context, content_type="photo", file_id=getattr(photo, "file_id", None), caption=caption)
 
 
 async def receive_replacement_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    video = getattr(update.message, "video", None)
-    caption = update.message.caption
-    caption = entities_to_markdown(caption, getattr(update.message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
+    video = getattr(update.effective_message, "video", None)
+    caption = update.effective_message.caption
+    caption = entities_to_markdown(caption, getattr(update.effective_message, "caption_entities", None), flavor=FLAVOR_RICH) if caption is not None else None
     return await _preview_media_replacement(update, context, content_type="video", file_id=getattr(video, "file_id", None) if video else None, caption=caption)
 
 
@@ -1820,12 +1820,12 @@ async def cancel_replace_media(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def remind_media_needed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.message.reply_text("این مرحله منتظر رسانه از همان نوع آیتم است؛ برای لغو /cancel.")
+    await update.effective_message.reply_text("این مرحله منتظر رسانه از همان نوع آیتم است؛ برای لغو /cancel.")
     return AWAITING_MEDIA
 
 
 async def remind_media_confirmation_needed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.message.reply_text("پیش‌نمایش منتظر تأیید است؛ دوباره فایل را بفرستید یا تأیید/لغو را بزنید.")
+    await update.effective_message.reply_text("پیش‌نمایش منتظر تأیید است؛ دوباره فایل را بفرستید یا تأیید/لغو را بزنید.")
     return AWAITING_MEDIA_CONFIRM
 
 
@@ -1843,7 +1843,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         and pending["chat_id"] != current_chat_id
         for pending in pending_states
     ):
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "یک عملیات تعمیرات در گفت‌وگوی دیگری باز است؛ این لغو روی آن تأثیری ندارد."
         )
         return ConversationHandler.END
@@ -1873,7 +1873,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         except Exception as cleanup_error:
             logger.debug("maintenance section delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
     context.user_data.pop("maint_admin_section_delete_pending", None)
-    await update.message.reply_text("لغو شد.")
+    await update.effective_message.reply_text("لغو شد.")
     return ConversationHandler.END
 
 

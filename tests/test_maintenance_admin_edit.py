@@ -93,7 +93,8 @@ def _callback_update(query, user_id=42):
 def _message_update(user_id=42, chat_id=111, text=None, photo=None, video=None, caption=None, entities=None, caption_entities=None):
     message = SimpleNamespace(text=text, photo=photo, video=video, caption=caption, entities=entities or [], caption_entities=caption_entities or [], reply_text=AsyncMock())
     return SimpleNamespace(
-        message=message, effective_user=SimpleNamespace(id=user_id), effective_chat=SimpleNamespace(id=chat_id),
+        message=message, effective_message=message,
+        effective_user=SimpleNamespace(id=user_id), effective_chat=SimpleNamespace(id=chat_id),
     )
 
 
@@ -675,6 +676,24 @@ async def test_receive_video_item_waits_for_confirmation_and_saves_file_id_and_c
 
     items = await mr.get_items("xray", "spare_parts")
     assert items == [("video", None, "vid123")]
+
+
+@pytest.mark.asyncio
+async def test_receive_video_item_uses_effective_message_when_message_is_none(temp_equipment_db):
+    context = _context(user_data={
+        "maint_admin_pending": {"kind": "add", "device": "xray", "item_key": "spare_parts",
+                                "content_type": "video", "chat_id": 111, "message_id": 555},
+    })
+    update = _message_update(video=SimpleNamespace(file_id="vid-effective"), caption=None)
+    effective_message = update.effective_message
+    update.message = None
+    effective_message.reply_text.return_value = SimpleNamespace(message_id=780)
+
+    result = await mae.receive_video_item(update, context)
+
+    assert result == mae.AWAITING_ADD_CONFIRM
+    assert context.user_data["maint_admin_pending"]["pending_file_id"] == "vid-effective"
+    assert await mr.get_items("xray", "spare_parts") == []
 
 
 @pytest.mark.asyncio

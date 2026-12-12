@@ -24,14 +24,40 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 from .. import config
 
 _ALERT_THROTTLE_SECONDS = 600  # هم‌راستا با error_reporting._should_send_alert
 _MAX_MESSAGE_LENGTH = 3500  # حاشیه‌ی امن زیر سقف ۴۰۹۶ کاراکتر تلگرام
 _ALERT_CACHE_MAX_ENTRIES = 512
+_NETWORK_RETRY_THRESHOLD = 3
+_NETWORK_RETRY_WINDOW_SECONDS = 300
+_NETWORK_EXCEPTION_NAMES = {
+    "NetworkError", "TimedOut", "ConnectTimeout", "ReadTimeout",
+    "WriteTimeout", "PoolTimeout", "ConnectError", "ReadError",
+    "WriteError", "RemoteProtocolError", "ProtocolError",
+}
+_UPDATER_LOGGER_NAMES = {"telegram.ext.Updater", "telegram.ext._updater"}
 _EXCLUDED_LOGGER_NAMES = ("bme_bot.utils.error_reporting", __name__)
+
+
+def _is_transient_updater_network_retry(record: logging.LogRecord) -> bool:
+    """Identify PTB's retry-loop network errors without hiding other updater failures."""
+    if record.name not in _UPDATER_LOGGER_NAMES:
+        return False
+    if "Error while getting Updates" not in record.getMessage():
+        return False
+
+    exc_info = record.exc_info
+    error = exc_info[1] if exc_info and len(exc_info) > 1 else None
+    seen: set[int] = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if type(error).__name__ in _NETWORK_EXCEPTION_NAMES:
+            return True
+        error = error.__cause__ or error.__context__
+    return False
 
 _application = None  # با set_application() در app.main() پس از build تنظیم می‌شود
 
@@ -46,6 +72,7 @@ class TelegramAdminErrorHandler(logging.Handler):
     def __init__(self, level: int = logging.ERROR):
         super().__init__(level=level)
         self._last_sent_at: OrderedDict[str, float] = OrderedDict()
+        self._network_retry_events: deque[float] = deque(maxlen=256)
 
     def _should_send(self, key: str) -> bool:
         """Throttle repeated alerts with bounded memory for unique error keys."""
@@ -69,6 +96,19 @@ class TelegramAdminErrorHandler(logging.Handler):
             self._last_sent_at.popitem(last=False)
         return True
 
+    def _should_alert_network_retry(self) -> bool:
+        """Aggregate transient polling failures before alerting the admin."""
+        now = time.monotonic()
+        while (
+            self._network_retry_events
+            and now - self._network_retry_events[0] >= _NETWORK_RETRY_WINDOW_SECONDS
+        ):
+            self._network_retry_events.popleft()
+        self._network_retry_events.append(now)
+        if len(self._network_retry_events) < _NETWORK_RETRY_THRESHOLD:
+            return False
+        return self._should_send("telegram.ext.Updater|network-retry")
+
     def emit(self, record: logging.LogRecord) -> None:
         if record.name in _EXCLUDED_LOGGER_NAMES:
             return
@@ -76,16 +116,30 @@ class TelegramAdminErrorHandler(logging.Handler):
         if application is None or not config.MAIN_ADMIN_CHAT_ID or not application.running:
             return
 
-        key = f"{record.name}|{record.getMessage()[:80]}"
-        if not self._should_send(key):
-            return
+        network_retry = _is_transient_updater_network_retry(record)
+        if network_retry:
+            if not self._should_alert_network_retry():
+                return
+        else:
+            key = f"{record.name}|{record.getMessage()[:80]}"
+            if not self._should_send(key):
+                return
 
         try:
             formatted = self.format(record)
         except Exception:
             formatted = record.getMessage()
 
-        text = f"🚨 خطای خودکار در {record.name}\n\n{formatted[:_MAX_MESSAGE_LENGTH]}"
+        if network_retry:
+            text = (
+                "⚠️ اختلال تکرارشونده در ارتباط دریافت پیام‌های تلگرام\n\n"
+                "در ۵ دقیقهٔ اخیر دست‌کم ۳ خطای شبکه رخ داده است. کتابخانهٔ تلگرام "
+                "تلاش خودکار برای اتصال مجدد را ادامه می‌دهد؛ اگر اختلال پایدار ماند، "
+                "اتصال شبکه و DNS سرور را بررسی کنید.\n\n"
+                f"{formatted[:_MAX_MESSAGE_LENGTH - 500]}"
+            )
+        else:
+            text = f"🚨 خطای خودکار در {record.name}\n\n{formatted[:_MAX_MESSAGE_LENGTH]}"
 
         try:
             asyncio.get_running_loop()
@@ -102,7 +156,6 @@ class TelegramAdminErrorHandler(logging.Handler):
             )
         except Exception:
             coroutine.close()  # Logging must never fail because alert scheduling failed.
-
     async def _send(self, bot, text: str) -> None:
         try:
             await bot.send_message(chat_id=config.MAIN_ADMIN_CHAT_ID, text=text)

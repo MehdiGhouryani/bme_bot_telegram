@@ -113,6 +113,28 @@ async def test_admin_always_gets_manage_button_even_if_disabled(temp_equipment_d
 
 
 @pytest.mark.asyncio
+async def test_admin_gets_view_and_manage_buttons_when_enabled_and_populated(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "spare_parts", "text", "x", None)
+
+    result = await mc.with_maintenance_button(_BASE_MARKUP, "xray", user_id=42)
+
+    callback_datas = _flatten(result)
+    assert callback_datas[-2:] == ["maint_view_open:xray", "maint_admin_open:xray"]
+
+
+@pytest.mark.asyncio
+async def test_admin_gets_only_manage_button_when_enabled_but_empty(temp_equipment_db):
+    await mr.set_enabled("xray", True)
+
+    result = await mc.with_maintenance_button(_BASE_MARKUP, "xray", user_id=42)
+
+    callback_datas = _flatten(result)
+    assert callback_datas[-1] == "maint_admin_open:xray"
+    assert "maint_view_open:xray" not in callback_datas
+
+
+@pytest.mark.asyncio
 async def test_regular_user_gets_no_button_when_disabled(temp_equipment_db):
     await mr.add_item("xray", "spare_parts", "text", "x", None)  # محتوا هست ولی enabled نیست
     result = await mc.with_maintenance_button(_BASE_MARKUP, "xray", user_id=1)
@@ -241,7 +263,7 @@ async def test_view_item_sends_each_item_as_separate_message(temp_equipment_db):
 
 
 @pytest.mark.asyncio
-async def test_view_item_sends_trailing_back_button(temp_equipment_db):
+async def test_view_item_does_not_send_success_summary_or_extra_back_message(temp_equipment_db):
     await mr.set_enabled("xray", True)
     await mr.add_item("xray", "common_failures", "text", "متن", None)
     bot = FakeBot()
@@ -249,9 +271,7 @@ async def test_view_item_sends_trailing_back_button(temp_equipment_db):
 
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
-    last_message = bot.sent_messages[-1]
-    assert last_message[0] == 111
-    assert _flatten(last_message[2]) == ["xray"]
+    assert bot.sent_messages == [(111, "متن", None)]
 
 
 
@@ -271,8 +291,11 @@ async def test_bad_maintenance_photo_does_not_block_later_items_and_reports_part
 
     assert bot.sent_videos == [(111, "video-ok", None)]
     assert any(text == "ویدیوی بعدی" for _, text, _ in bot.sent_messages)
-    assert any("1 مورد از 2 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
-    assert any(_flatten(markup) == ["xray"] for _, _, markup in bot.sent_messages if markup)
+    assert any(
+        text == "⚠️ بخشی از محتوای این زیربخش نمایش داده نشد. لطفاً کمی بعد دوباره تلاش کنید."
+        for _, text, _ in bot.sent_messages
+    )
+    assert all(markup is None for _, _, markup in bot.sent_messages)
 
 
 @pytest.mark.asyncio

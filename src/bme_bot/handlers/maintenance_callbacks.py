@@ -48,23 +48,24 @@ def _view_section_callback(device: str, item_key: str) -> str:
 async def with_maintenance_button(
     reply_markup: InlineKeyboardMarkup, device: str, user_id: int,
 ) -> InlineKeyboardMarkup:
-    """صفحه‌ی ۸-دکمه‌ای دستگاه: ادمین همیشه دکمه‌ی «مدیریت» می‌بیند؛ کاربر
-    عادی فقط اگر تعمیرات این دستگاه فعال *و* حداقل یک آیتم داشته باشد
-    (تصمیم: زیربخش/فیچر خالی اصلاً نشان داده نمی‌شود)."""
-    if is_admin(user_id):
-        row = [InlineKeyboardButton(
-            "🔧 مدیریت تعمیرات و نگهداری", callback_data=f"maint_admin_open:{device}",
-        )]
-    else:
-        if not await maintenance_repository.is_enabled(device):
-            return reply_markup
-        if not await maintenance_repository.has_any_content(device):
-            return reply_markup
-        row = [InlineKeyboardButton(
+    """نمایش مسیر کاربر برای همه؛ ادمین علاوه بر آن دکمه‌ی ویرایش را می‌بیند."""
+    rows = []
+    if (
+        await maintenance_repository.is_enabled(device)
+        and await maintenance_repository.has_any_content(device)
+    ):
+        rows.append([InlineKeyboardButton(
             "🛠 تعمیرات و نگهداری", callback_data=f"maint_view_open:{device}",
-        )]
+        )])
 
-    return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [row])
+    if is_admin(user_id):
+        rows.append([InlineKeyboardButton(
+            "🔧 مدیریت تعمیرات و نگهداری", callback_data=f"maint_admin_open:{device}",
+        )])
+
+    if not rows:
+        return reply_markup
+    return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + rows)
 
 
 async def _show_sub_item_list(update: Update, context: ContextTypes.DEFAULT_TYPE, device: str) -> None:
@@ -354,32 +355,25 @@ async def _show_items(
                 "maintenance partial-delivery report failed type=%s",
                 type(report_error).__name__,
             )
-        summary = (
-            f"⚠️ {delivered} مورد از {len(items)} مورد نمایش داده شد؛ "
-            f"{failed} مورد به‌دلیل مشکل موقت یا محتوای نامعتبر نمایش داده نشد."
-        )
-    else:
-        summary = f"✅ همه‌ی {delivered} مورد نمایش داده شد."
 
-    back_markup = InlineKeyboardMarkup([[
-        InlineKeyboardButton("⬅️ بازگشت به دستگاه", callback_data=device)
-    ]])
-    await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
-    notice = await call_telegram_once(
-        lambda: context.bot.send_message(
-            chat_id=chat_id, text=summary + "\n\n⬅️ برای بازگشت بزنید:",
-            reply_markup=back_markup,
-        ),
-        label=f"maintenance_summary:{device}:{item_key}",
-    )
-    if notice.status is DeliveryStatus.RATE_LIMITED:
-        await defer_equipment_chat_sends(chat_id, notice.retry_after, min_interval_seconds)
-    if notice.status is not DeliveryStatus.SENT:
-        logger.warning(
-            "maintenance summary delivery failed device=%s item_key=%s status=%s",
-            device, item_key, notice.status.value,
+        # Successful delivery needs no extra confirmation message. The
+        # section-selection message (including its back button) remains usable.
+        # Only notify the user when at least one item could not be delivered.
+        await wait_for_equipment_chat_send(chat_id, min_interval_seconds)
+        notice = await call_telegram_once(
+            lambda: context.bot.send_message(
+                chat_id=chat_id,
+                text="⚠️ بخشی از محتوای این زیربخش نمایش داده نشد. لطفاً کمی بعد دوباره تلاش کنید.",
+            ),
+            label=f"maintenance_partial_notice:{device}:{item_key}",
         )
-
+        if notice.status is DeliveryStatus.RATE_LIMITED:
+            await defer_equipment_chat_sends(chat_id, notice.retry_after, min_interval_seconds)
+        if notice.status is not DeliveryStatus.SENT:
+            logger.warning(
+                "maintenance partial notice delivery failed device=%s item_key=%s status=%s",
+                device, item_key, notice.status.value,
+            )
 
 async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     query = update.callback_query
