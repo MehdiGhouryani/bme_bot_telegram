@@ -218,6 +218,14 @@ async def send_daily_summary(context: ContextTypes.DEFAULT_TYPE):
     می‌کند — عمداً یک منبع مشترک (_FEATURE_DISPLAY_NAMES) دارند تا خلاصه‌ی
     فشرده‌ی push‌شده با نمای کامل داخل پنل ناهماهنگ نشود."""
     feature_counts = await feature_usage_repository.get_feature_counts(days=1)
+    detail_features = [
+        feature_name
+        for feature in _FEATURE_DISPLAY_NAMES
+        for feature_name in (feature, f"{feature}_failure")
+    ]
+    detail_breakdowns = await feature_usage_repository.get_detail_breakdowns(
+        detail_features, days=1,
+    )
 
     lines = ["📅 خلاصه‌ی روزانه‌ی ربات (۲۴ ساعت اخیر)", "", "📈 تعامل بر اساس فیچر"]
     if feature_counts:
@@ -228,8 +236,8 @@ async def send_daily_summary(context: ContextTypes.DEFAULT_TYPE):
     lines.append("")
 
     for feature, display in _FEATURE_DISPLAY_NAMES.items():
-        breakdown = await feature_usage_repository.get_detail_breakdown(feature, days=1)
-        failure = await feature_usage_repository.get_detail_breakdown(f"{feature}_failure", days=1)
+        breakdown = detail_breakdowns.get(feature, {})
+        failure = detail_breakdowns.get(f"{feature}_failure", {})
         lines += _format_breakdown_section(f"{display} — کدام لایه پاسخ داد", breakdown)
         if failure:
             lines += _format_breakdown_section(f"{display} — شکست‌ها", failure)
@@ -359,9 +367,12 @@ async def _format_health_message() -> str:
     برای STT/کوییز/جزوه‌ساز هم از قبل فعال بود، خرابی کامل مدل
     gemini-2.5-flash رو (سهم ۰٪ از لایه‌ی اول، ۱۰۰٪ افتادن رو fallback)
     همون لحظه لو می‌داد — نه فقط از راه خوندن دستی لاگ production."""
+    detail_breakdowns = await feature_usage_repository.get_detail_breakdowns(
+        list(_FEATURE_DISPLAY_NAMES), days=7,
+    )
     lines = ["🩺 سلامت سیستم (۷ روز اخیر)", ""]
     for feature, display in _FEATURE_DISPLAY_NAMES.items():
-        breakdown = await feature_usage_repository.get_detail_breakdown(feature, days=7)
+        breakdown = detail_breakdowns.get(feature, {})
         lines += _format_breakdown_section(display, breakdown)
         lines.append("")
     return "\n".join(lines).rstrip()
@@ -375,12 +386,21 @@ async def _format_health_details_message() -> str:
     این پیام رو با «بدون داده» های تکراری شلوغ نکنه."""
     lines = ["📈 جزئیات کامل سلامت سیستم", ""]
     _PERSIAN_DAYS = {7: "۷", 30: "۳۰"}  # همون قرارداد بقیه‌ی پیام‌های این فایل (اعداد فارسی برای بازه‌های ثابت)
+    detail_features = [
+        feature_name
+        for feature in _FEATURE_DISPLAY_NAMES
+        for feature_name in (feature, f"{feature}_failure")
+    ]
+    breakdowns_by_days = {
+        days: await feature_usage_repository.get_detail_breakdowns(detail_features, days=days)
+        for days in (7, 30)
+    }
     for feature, display in _FEATURE_DISPLAY_NAMES.items():
         for days in (7, 30):
             days_fa = _PERSIAN_DAYS[days]
-            success = await feature_usage_repository.get_detail_breakdown(feature, days=days)
+            success = breakdowns_by_days[days].get(feature, {})
             lines += _format_breakdown_section(f"{display} — {days_fa} روز اخیر", success)
-            failure = await feature_usage_repository.get_detail_breakdown(f"{feature}_failure", days=days)
+            failure = breakdowns_by_days[days].get(f"{feature}_failure", {})
             if failure:
                 lines.append("")
                 lines += _format_breakdown_section(f"{display} — شکست‌ها ({days_fa} روز اخیر)", failure)
