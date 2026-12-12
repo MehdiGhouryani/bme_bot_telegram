@@ -138,6 +138,24 @@ async def test_report_error_skips_persistent_failure_without_feature(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_report_error_can_record_without_notifying_admin(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    record_mock = AsyncMock(return_value=1)
+    monkeypatch.setattr(error_reporting.error_log_repository, "record_error", record_mock)
+    bot = FakeBot()
+    context = SimpleNamespace(bot=bot)
+
+    await error_reporting.report_error(
+        context, RuntimeError("transient polling failure"),
+        context_label="telegram_network:NetworkError:ReadError",
+        notify_admin=False,
+    )
+
+    record_mock.assert_awaited_once()
+    assert bot.sent_messages == []
+
+
+@pytest.mark.asyncio
 async def test_report_error_throttles_repeated_alerts_in_same_window(monkeypatch):
     """بند ۱.۱-ب: دومین رخداد همان (context_label, نوع خطا) در همان پنجره
     نباید پیام تلگرام دوم بفرستد — فقط اولین رخداد پیام کامل می‌فرستد.
