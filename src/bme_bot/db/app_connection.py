@@ -139,6 +139,12 @@ async def setup_users_database():
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_feature_usage_timestamp ON feature_usage(timestamp)"
         )
+        # The admin health view filters by feature + time window and groups by detail.
+        # This covering index avoids a full feature-history scan for each dashboard refresh.
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_feature_usage_feature_timestamp_detail "
+            "ON feature_usage(feature, timestamp, detail)"
+        )
 
         # admin_actions — لاگ اقدامات حساس ادمین (بن/آنبن، ارسال Broadcast) —
         # محافظت در برابر خطای انسانی (نه فقط ردیابی) است.
