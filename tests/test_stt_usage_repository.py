@@ -74,6 +74,26 @@ async def test_first_time_user_is_allowed(temp_users_db):
 
 
 @pytest.mark.asyncio
+async def test_concurrent_first_time_limit_checks_are_read_only(temp_users_db):
+    import asyncio
+    import aiosqlite
+
+    user_id = 13579
+    results = await asyncio.gather(*[
+        stt_usage_repository.check_stt_limit(user_id, duration_seconds=30)
+        for _ in range(12)
+    ])
+
+    assert all(allowed for allowed, _message in results)
+    async with aiosqlite.connect(str(temp_users_db)) as conn:
+        async with conn.execute(
+            "SELECT COUNT(*) FROM stt_usage WHERE user_id = ?", (user_id,)
+        ) as cursor:
+            row = await cursor.fetchone()
+    assert row[0] == 0
+
+
+@pytest.mark.asyncio
 async def test_cooldown_blocks_immediate_second_request(temp_users_db):
     user_id = 999
     can_process, _ = await stt_usage_repository.check_stt_limit(user_id, duration_seconds=30)

@@ -27,6 +27,11 @@ async def check_stt_limit(user_id: int, duration_seconds: int) -> Tuple[bool, st
     today = usage_limit_helper.get_usage_date()
     current_time = int(time.time())
 
+    # This is an early, advisory check before the file is downloaded.
+    # Keep it read-only: the authoritative reservation below the download is
+    # serialized by BEGIN IMMEDIATE in usage_limit_helper.reserve_usage().
+    # Inserting a first-use row here creates a SELECT-then-INSERT race when
+    # two voice updates for the same user arrive concurrently.
     async with app_connection.get_connection() as conn:
         async with conn.execute(
             "SELECT request_count, last_request_date, last_request_timestamp "
@@ -35,38 +40,28 @@ async def check_stt_limit(user_id: int, duration_seconds: int) -> Tuple[bool, st
         ) as cursor:
             result = await cursor.fetchone()
 
-        if result:
-            used_seconds, last_date, last_timestamp = result
+    used_seconds = 0
+    last_timestamp = 0
+    if result:
+        stored_seconds, last_date, stored_timestamp = result
+        last_timestamp = int(stored_timestamp or 0)
+        if last_date == today:
+            used_seconds = int(stored_seconds or 0)
 
-            if current_time - last_timestamp < cooldown_seconds:
-                remaining_time = cooldown_seconds - (current_time - last_timestamp)
-                return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."
+    elapsed = current_time - last_timestamp
+    if elapsed < cooldown_seconds:
+        remaining_time = cooldown_seconds - elapsed
+        return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."
 
-            if last_date != today:
-                await conn.execute(
-                    "UPDATE stt_usage SET request_count = 0 WHERE user_id = ?", (user_id,)
-                )
-                used_seconds = 0
-
-            if used_seconds + duration_seconds > daily_limit_seconds:
-                await conn.commit()
-                remaining_minutes = max(0, daily_limit_seconds - used_seconds) // 60
-                return False, (
-                    f"سقف روزانه‌ی {daily_limit_seconds // 60} دقیقه صدا پر شده "
-                    f"(این فایل جا نمی‌شه؛ حدود {remaining_minutes} دقیقه برای یه فایل کوتاه‌تر باقی مونده). "
-                    "سقف کامل از فردا دوباره در دسترسه."
-                )
-        else:
-            await conn.execute(
-                "INSERT INTO stt_usage (user_id, last_request_date, last_request_timestamp) "
-                "VALUES (?, ?, ?)",
-                (user_id, today, 0),
-            )
-            if duration_seconds > daily_limit_seconds:
-                await conn.commit()
-                return False, f"این فایل از سقف روزانه‌ی {daily_limit_seconds // 60} دقیقه بیشتره."
-
-        await conn.commit()
+    if used_seconds + duration_seconds > daily_limit_seconds:
+        remaining_minutes = max(0, daily_limit_seconds - used_seconds) // 60
+        if used_seconds == 0 and duration_seconds > daily_limit_seconds:
+            return False, f"این فایل از سقف روزانه‌ی {daily_limit_seconds // 60} دقیقه بیشتره."
+        return False, (
+            f"سقف روزانه‌ی {daily_limit_seconds // 60} دقیقه صدا پر شده "
+            f"(این فایل جا نمی‌شه؛ حدود {remaining_minutes} دقیقه برای یه فایل کوتاه‌تر باقی مونده). "
+            "سقف کامل از فردا دوباره در دسترسه."
+        )
 
     return True, "OK"
 
