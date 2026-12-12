@@ -51,10 +51,9 @@ from telegram.ext import (
 
 from ..db import maintenance_repository
 from ..db.equipment_operation_ledger import flush_pending_admin_audits, operation_exists
-from ..keyboards import menu_builder, reply_keyboards
+from ..keyboards import menu_builder
 from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
-from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from . import maintenance_callbacks
 from .maintenance_admin_common import (
     _clear_pending_preview_keyboard,
@@ -118,7 +117,6 @@ from .maintenance_admin_views import (
     _render_selected_item_menu_text,
     _section_callback,
 )
-from ..utils.text_chunking import utf16_len
 from ..utils.operation_manager import cancel_managed_user_operation
 
 logger = logging.getLogger(__name__)
