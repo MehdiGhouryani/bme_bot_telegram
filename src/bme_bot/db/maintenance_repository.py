@@ -80,13 +80,21 @@ async def _ensure_sections_table(conn) -> None:
 async def _ensure_device_sections(conn, device_name: str) -> None:
     """Idempotently migrate the four legacy sections for one device."""
     await _ensure_sections_table(conn)
-    for order, (item_key, label) in enumerate(maintenance_catalog.MAINTENANCE_ITEMS):
-        await conn.execute(
-            "INSERT OR IGNORE INTO device_maintenance_sections "
-            "(device_name, item_key, label, display_order, is_custom, version) "
-            "VALUES (?, ?, ?, ?, 0, 1)",
-            (device_name, item_key, label, order),
-        )
+    catalog_sections = maintenance_catalog.MAINTENANCE_ITEMS
+    if not catalog_sections:
+        return
+    placeholders = ", ".join("(?, ?, ?, ?, 0, 1)" for _ in catalog_sections)
+    parameters = tuple(
+        value
+        for order, (item_key, label) in enumerate(catalog_sections)
+        for value in (device_name, item_key, label, order)
+    )
+    await conn.execute(
+        "INSERT OR IGNORE INTO device_maintenance_sections "
+        "(device_name, item_key, label, display_order, is_custom, version) "
+        f"VALUES {placeholders}",
+        parameters,
+    )
 
 
 async def _assert_section_exists(conn, device_name: str, item_key: str) -> None:
@@ -525,7 +533,7 @@ async def get_items(device_name: str, item_key: str) -> list:
     async with equipment_connection.get_connection() as conn:
         async with conn.execute(
             "SELECT content_type, text_content, file_id FROM device_maintenance_items "
-            "WHERE device_name = ? AND item_key = ? ORDER BY display_order",
+            "WHERE device_name = ? AND item_key = ? ORDER BY display_order, id",
             (device_name, item_key),
         ) as cursor:
             return await cursor.fetchall()
@@ -663,7 +671,7 @@ async def update_item_media(
     if update_caption:
         if caption is not None and not isinstance(caption, str):
             raise ValueError("caption must be text or None")
-        if caption is not None and utf16_len(caption) > 4096:
+        if caption is not None and utf16_len(caption) > 1024:
             raise ValueError("media captions must not exceed Telegram's 1024 UTF-16-unit limit")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
