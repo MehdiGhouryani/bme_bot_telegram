@@ -23,7 +23,10 @@ from ..db import admin_actions_repository, users_repository
 from ..utils.admin import is_admin
 from ..utils.button_style import SUCCESS, styled_button
 from ..utils.operation_manager import cancel_managed_user_operation
-from .admin_common import CONVERSATION_TIMEOUT_SECONDS, NOT_ADMIN_MESSAGE
+from .admin_common import (
+    CONVERSATION_TIMEOUT_SECONDS as _CONVERSATION_TIMEOUT_SECONDS,
+    NOT_ADMIN_MESSAGE as _NOT_ADMIN_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
