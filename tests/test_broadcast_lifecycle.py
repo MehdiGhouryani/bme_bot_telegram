@@ -5,8 +5,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from telegram.ext import ConversationHandler
 
-from bme_bot.handlers import admin
+from bme_bot.handlers import admin, admin_broadcast
 
 
 @pytest.mark.asyncio
@@ -29,7 +30,7 @@ async def test_confirm_broadcast_schedules_worker_through_application(monkeypatc
         scheduled.append(task)
         return task
 
-    monkeypatch.setattr(admin, "_broadcast_worker", fake_worker)
+    monkeypatch.setattr(admin_broadcast, "_broadcast_worker", fake_worker)
 
     query = SimpleNamespace(
         answer=AsyncMock(),
@@ -49,7 +50,7 @@ async def test_confirm_broadcast_schedules_worker_through_application(monkeypatc
 
     result = await admin.confirm_and_send_broadcast(update, context)
 
-    assert result == admin.ConversationHandler.END
+    assert result == ConversationHandler.END
     query.answer.assert_awaited_once()
     query.edit_message_caption.assert_awaited_once()
     assert "broadcast_photo_file_id" not in context.user_data
