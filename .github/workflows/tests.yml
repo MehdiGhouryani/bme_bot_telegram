@@ -58,4 +58,4 @@ jobs:
       - name: Run test suite
         env:
           PYTHONPATH: src
-        run: python -m pytest -q tests
+        run: python -m pytest -vv --tb=short tests

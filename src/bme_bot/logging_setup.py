@@ -73,10 +73,11 @@ class _TruncatingRotatingFileHandler(RotatingFileHandler):
 
 
 def configure_logging() -> None:
-    """جایگزین logging.basicConfig قدیمی. باید یک‌بار، در ابتدای main()، پیش
-    از هر فراخوانی logging.getLogger(__name__) واقعی دیگر صدا زده شود
-    (خودِ getLogger مشکلی ندارد، فقط handler ها تا این تابع صدا زده نشوند
-    ثبت نمی‌شوند)."""
+    """تنظیم لاگ‌های برنامه؛ فراخوانی مجدد، handlerهای متعلق به این ماژول را جایگزین می‌کند.
+
+    باید در ابتدای main() و پیش از شروع پردازش updateها فراخوانی شود.
+    handlerهای نامرتبط root logger دست‌نخورده باقی می‌مانند.
+    """
     log_dir = os.path.abspath(config.LOG_DIR)
     if os.path.islink(log_dir):
         raise ValueError("log directory must not be a symlink")

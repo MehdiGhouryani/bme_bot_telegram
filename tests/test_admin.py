@@ -713,7 +713,7 @@ async def test_confirm_and_send_broadcast_launches_background_task(monkeypatch):
         worker_called_with["photo_file_id"] = photo_file_id
         worker_called_with["caption"] = caption
 
-    monkeypatch.setattr(admin, "_broadcast_worker", fake_worker)
+    monkeypatch.setattr(admin_broadcast, "_broadcast_worker", fake_worker)
 
     update, _, edits = _admin_update(callback_data="admin_broadcast_confirm")
     context = _context(user_data={"broadcast_photo_file_id": "photo123", "broadcast_caption": "سلام"})
@@ -732,7 +732,7 @@ async def test_confirm_and_send_broadcast_launches_background_task(monkeypatch):
 async def test_broadcast_worker_tallies_success_and_forbidden(monkeypatch):
     monkeypatch.setattr(users_repository, "get_all_active_chat_ids", AsyncMock(return_value=["c1", "c2", "c3"]))
     monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
-    monkeypatch.setattr(admin, "_BROADCAST_THROTTLE_SECONDS", 0)  # تست را سریع نگه می‌دارد
+    monkeypatch.setattr(admin_broadcast, "_BROADCAST_THROTTLE_SECONDS", 0)  # تست را سریع نگه می‌دارد
 
     async def fake_send_photo(chat_id, photo, caption=None):
         if chat_id == "c2":
@@ -741,7 +741,7 @@ async def test_broadcast_worker_tallies_success_and_forbidden(monkeypatch):
     context = _context()
     context.bot.send_photo = AsyncMock(side_effect=fake_send_photo)
 
-    await admin._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
+    await admin_broadcast._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
 
     assert context.bot.send_photo.await_count == 3
     admin_actions_repository.log_action.assert_awaited_once_with(
@@ -761,11 +761,11 @@ async def test_broadcast_worker_still_notifies_admin_when_fetching_recipients_fa
         users_repository, "get_all_active_chat_ids", AsyncMock(side_effect=RuntimeError("db locked"))
     )
     monkeypatch.setattr(admin_actions_repository, "log_action", AsyncMock())
-    monkeypatch.setattr(admin, "_BROADCAST_THROTTLE_SECONDS", 0)
+    monkeypatch.setattr(admin_broadcast, "_BROADCAST_THROTTLE_SECONDS", 0)
 
     context = _context()
 
-    await admin._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
+    await admin_broadcast._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
 
     context.bot.send_photo.assert_not_called()
     context.bot.send_message.assert_awaited_once()
@@ -782,11 +782,11 @@ async def test_broadcast_worker_still_notifies_admin_when_log_action_fails(monke
     monkeypatch.setattr(
         admin_actions_repository, "log_action", AsyncMock(side_effect=RuntimeError("db locked"))
     )
-    monkeypatch.setattr(admin, "_BROADCAST_THROTTLE_SECONDS", 0)
+    monkeypatch.setattr(admin_broadcast, "_BROADCAST_THROTTLE_SECONDS", 0)
 
     context = _context()
 
-    await admin._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
+    await admin_broadcast._broadcast_worker(context, admin_id=999, photo_file_id="p1", caption="سلام")
 
     context.bot.send_message.assert_awaited_once()
     summary_text = context.bot.send_message.await_args.kwargs["text"]
