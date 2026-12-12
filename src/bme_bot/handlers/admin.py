@@ -17,15 +17,7 @@
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import (
-    CallbackQueryHandler,
-    CommandHandler,
-    ContextTypes,
-    ConversationHandler,
-    MessageHandler,
-    TypeHandler,
-    filters,
-)
+from telegram.ext import ContextTypes
 
 from .. import config
 from ..db import (
@@ -37,10 +29,7 @@ from ..db import (
 )
 from ..utils import admin as admin_utils
 from ..utils.admin import is_admin, is_main_admin, notify_admins
-from ..utils.operation_manager import (
-    cancel_managed_user_operation,
-    dispatch_user_operation,
-)
+from ..utils.operation_manager import dispatch_user_operation
 from ..utils.date_time_entity import date_time_entity
 from .admin_common import (
     CONVERSATION_TIMEOUT_SECONDS as _CONVERSATION_TIMEOUT_SECONDS,
