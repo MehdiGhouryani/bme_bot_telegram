@@ -5,16 +5,14 @@
 # فارسی تایپی فعال می‌شدند و Broadcast هرگز واقعاً کار نمی‌کرد). نقطه‌ی ورود
 # واحد: دستور /admin.
 #
-# جریان‌های چندمرحله‌ای (جستجوی کاربر+بن، Broadcast عکس+کپشن+تایید) با
-# ConversationHandler رسمی PTB پیاده شده‌اند، نه پرچم دستی (که بقیه‌ی پروژه
-# استفاده می‌کند) — این یک انحراف آگاهانه از سبک غالب پروژه است.
+# جریان‌های چندمرحله‌ای پنل (جستجوی کاربر، Broadcast، ویرایش محدودیت و
+# مدیریت ادمین) با ConversationHandler رسمی PTB پیاده شده‌اند؛ هر workflow
+# در ماژول مسئول خودش نگهداری می‌شود.
 #
 # *** نکته‌ی حیاتی برای ثبت در app.py ***
-# دو ConversationHandler پایین (user_search_conversation, broadcast_conversation)
-# باید در app.py *قبل* از CallbackQueryHandler(callback_handler) عمومی و *قبل*
-# از MessageHandler(filters.PHOTO, ocr.handle_photo_message) ثبت شوند — وگرنه
-# آن دو handler عمومی (که فیلترشان محدود نیست) زودتر آپدیت را می‌قاپند و
-# entry point های این‌جا هرگز اجرا نمی‌شوند.
+# همه‌ی ConversationHandlerهای این پنل باید پیش از handlerهای عمومی پیام و
+# callback ثبت شوند؛ وگرنه handlerهای عمومی زودتر آپدیت را می‌گیرند و
+# stateها و entry pointهای این workflowها اجرا نخواهند شد.
 
 import logging
 
