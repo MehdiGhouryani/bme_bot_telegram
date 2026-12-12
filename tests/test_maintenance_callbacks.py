@@ -313,7 +313,11 @@ async def test_rejected_media_with_caption_is_reported_as_partial_delivery(temp_
     await mc.route(_callback_update(query, bot=bot), _context(bot=bot), query.data)
 
     assert any(text == "کپشن مهم" for _, text, _ in bot.sent_messages)
-    assert any("0 مورد از 1 مورد نمایش داده شد" in text for _, text, _ in bot.sent_messages)
+    assert any(
+        text == "⚠️ بخشی از محتوای این زیربخش نمایش داده نشد. لطفاً کمی بعد دوباره تلاش کنید."
+        for _, text, _ in bot.sent_messages
+    )
+    assert all(markup is None for _, _, markup in bot.sent_messages)
 
 
 @pytest.mark.asyncio
