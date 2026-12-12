@@ -168,7 +168,8 @@ async def test_non_network_updater_error_is_forwarded_immediately(_reset_handler
     assert "خطای خودکار" in fake_bot.send_message.call_args.kwargs["text"]
 
 
-
+@pytest.mark.asyncio
+async def test_different_messages_are_not_throttled_together(_reset_handler_state):
     fake_bot = _reset_handler_state
     handler = telegram_error_handler.TelegramAdminErrorHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))
