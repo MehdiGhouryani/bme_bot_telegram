@@ -179,14 +179,19 @@ async def test_describe_update_identifies_telegram_network_cause():
 
 
 @pytest.mark.asyncio
-async def test_global_error_handler_skips_retryable_polling_network_errors(monkeypatch):
+async def test_global_error_handler_records_but_does_not_notify_for_polling_network_errors(monkeypatch):
     error = NetworkError("httpx.ReadError")
     report_error = AsyncMock()
     monkeypatch.setattr(app.error_reporting, "report_error", report_error)
 
-    await app.global_error_handler(None, SimpleNamespace(error=error))
+    context = SimpleNamespace(error=error)
+    await app.global_error_handler(None, context)
 
-    report_error.assert_not_awaited()
+    report_error.assert_awaited_once_with(
+        context, error,
+        context_label="telegram_network:NetworkError:unknown",
+        notify_admin=False,
+    )
 
 
 @pytest.mark.asyncio
