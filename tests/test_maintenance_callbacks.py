@@ -135,6 +135,22 @@ async def test_admin_gets_only_manage_button_when_enabled_but_empty(temp_equipme
 
 
 @pytest.mark.asyncio
+async def test_admin_manage_button_survives_maintenance_status_lookup_failure(
+    temp_equipment_db, monkeypatch,
+):
+    async def fail_lookup(_device):
+        raise RuntimeError("database temporarily unavailable")
+
+    monkeypatch.setattr(mc.maintenance_repository, "is_enabled", fail_lookup)
+
+    result = await mc.with_maintenance_button(_BASE_MARKUP, "xray", user_id=42)
+
+    callback_datas = _flatten(result)
+    assert callback_datas[-1] == "maint_admin_open:xray"
+    assert "maint_view_open:xray" not in callback_datas
+
+
+@pytest.mark.asyncio
 async def test_regular_user_gets_no_button_when_disabled(temp_equipment_db):
     await mr.add_item("xray", "spare_parts", "text", "x", None)  # محتوا هست ولی enabled نیست
     result = await mc.with_maintenance_button(_BASE_MARKUP, "xray", user_id=1)
