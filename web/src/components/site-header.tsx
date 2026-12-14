@@ -18,7 +18,7 @@ export function SiteHeader() {
   }, []);
 
   useEffect(() => {
-    void refreshSession();
+    void Promise.resolve().then(refreshSession);
     const onAuthChange = () => void refreshSession();
     window.addEventListener("studentsbme:auth-changed", onAuthChange);
     return () => window.removeEventListener("studentsbme:auth-changed", onAuthChange);
