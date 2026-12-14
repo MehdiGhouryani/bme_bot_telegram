@@ -610,7 +610,7 @@ async def confirm_photo_edit(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 type(notice_error).__name__,
             )
         return ConversationHandler.END
-    except Exception as exc:
+    except Exception:
         logger.exception(
             "equipment photo edit could not be committed device=%s operation_id=%s",
             device, operation_id,
@@ -763,7 +763,7 @@ async def confirm_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
                 type(notice_error).__name__,
             )
         return ConversationHandler.END
-    except Exception as e:
+    except Exception:
         logger.exception(
             "equipment edit could not be committed device=%s action=%s operation_id=%s",
             device, action, operation_id,
