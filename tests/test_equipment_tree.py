@@ -179,6 +179,17 @@ def test_callback_length_rejects_admin_edit_overflow():
         equipment_tree._validate_callback_lengths(_tree_with_device("d" * 40))
 
 
+def test_callback_length_rejects_oversized_menu_navigation_id():
+    tree = {
+        "main_menu": [[{"label": "منوی طولانی", "id": "m" * 65}]],
+        "menus": {},
+        "device_line": {},
+        "device_detail_template": [],
+    }
+    with pytest.raises(ValueError, match="بایت"):
+        equipment_tree._validate_callback_lengths(tree)
+
+
 
 def test_all_76_menu_devices_round_trip_all_seven_action_callbacks():
     devices = equipment_tree._load_tree()["device_line"]
