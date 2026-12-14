@@ -343,3 +343,17 @@ def test_ai_endpoint_rejects_conversation_ending_with_assistant_turn(tmp_path):
         )
 
     assert response.status_code == 422
+
+
+
+def test_ai_endpoint_rejects_cross_origin_cookie_requests(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    with TestClient(create_app(settings, ai_provider=FakeAIProvider())) as client:
+        login_web_client(client, settings)
+        response = client.post(
+            "/api/v1/ai/ask",
+            json={"messages": [{"role": "user", "content": "ECG چیست؟"}]},
+            headers={"Origin": "https://attacker.example"},
+        )
+
+    assert response.status_code == 403
