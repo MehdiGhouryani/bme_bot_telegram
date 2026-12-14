@@ -22,9 +22,14 @@ export function EquipmentDetailView({ deviceId }: { deviceId: string }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    apiRequest<EquipmentDetail>(`/equipment/${encodeURIComponent(deviceId)}`)
-      .then((data) => { if (active) setEquipment(data); })
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return undefined;
+        setLoading(true);
+        setError("");
+        return apiRequest<EquipmentDetail>(`/equipment/${encodeURIComponent(deviceId)}`);
+      })
+      .then((data) => { if (active && data) setEquipment(data); })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "دریافت اطلاعات تجهیز ممکن نشد.");
       })
