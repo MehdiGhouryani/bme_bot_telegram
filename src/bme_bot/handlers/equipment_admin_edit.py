@@ -79,6 +79,13 @@ _DEFINITION_CAPTION_MAX_LENGTH = 1024
 _MAX_TELEGRAM_PHOTO_BYTES = 10 * 1024 * 1024
 
 
+def _is_foreign_edit_chat(edit_state: object, chat_id: int | None) -> bool:
+    if not isinstance(edit_state, dict) or chat_id is None:
+        return False
+    expected_chat_id = edit_state.get("chat_id")
+    return expected_chat_id is not None and expected_chat_id != chat_id
+
+
 async def start_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """ورودی: تپ روی ✏️. callback_data به‌شکل admin_edit_field:device:action:line."""
     query = update.callback_query
@@ -222,12 +229,7 @@ async def receive_new_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return ConversationHandler.END
 
     edit_state = context.user_data.get("equipment_edit")
-    if (
-        isinstance(edit_state, dict)
-        and update.effective_chat
-        and edit_state.get("chat_id") is not None
-        and edit_state.get("chat_id") != update.effective_chat.id
-    ):
+    if _is_foreign_edit_chat(edit_state, getattr(update.effective_chat, "id", None)):
         await update.message.reply_text("این ویرایش در گفت‌وگوی دیگری باز است؛ برای جلوگیری از تغییر اشتباه، این پیام نادیده گرفته شد.")
         return ConversationHandler.END
 
@@ -385,12 +387,7 @@ async def receive_new_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("دسترسی ادمین شما برای این ویرایش معتبر نیست.")
         return ConversationHandler.END
     edit_state = context.user_data.get("equipment_edit")
-    if (
-        isinstance(edit_state, dict)
-        and update.effective_chat
-        and edit_state.get("chat_id") is not None
-        and edit_state.get("chat_id") != update.effective_chat.id
-    ):
+    if _is_foreign_edit_chat(edit_state, getattr(update.effective_chat, "id", None)):
         await update.message.reply_text("این ویرایش تصویر در گفت‌وگوی دیگری باز است؛ برای جلوگیری از تغییر اشتباه، این تصویر نادیده گرفته شد.")
         return ConversationHandler.END
     if not edit_state or edit_state.get("edit_mode") != "photo":
@@ -891,12 +888,7 @@ async def remind_confirmation_needed(update: Update, context: ContextTypes.DEFAU
 
 async def cancel_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     edit_state = context.user_data.get("equipment_edit")
-    if (
-        isinstance(edit_state, dict)
-        and update.effective_chat
-        and edit_state.get("chat_id") is not None
-        and edit_state.get("chat_id") != update.effective_chat.id
-    ):
+    if _is_foreign_edit_chat(edit_state, getattr(update.effective_chat, "id", None)):
         await update.message.reply_text("ویرایش در گفت‌وگوی دیگری باز است؛ این دستور آن را لغو نمی‌کند.")
         return ConversationHandler.END
     await cancel_managed_user_operation(update, context)
@@ -915,12 +907,7 @@ async def handle_edit_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE
     ۰.۴) — TypeHandler چون آخرین updateی که PTB اینجا پاس می‌دهد می‌تواند
     پیام متنی یا callback query باشد."""
     edit_state = context.user_data.get("equipment_edit")
-    if (
-        isinstance(edit_state, dict)
-        and update.effective_chat
-        and edit_state.get("chat_id") is not None
-        and edit_state.get("chat_id") != update.effective_chat.id
-    ):
+    if _is_foreign_edit_chat(edit_state, getattr(update.effective_chat, "id", None)):
         if update.effective_chat:
             await context.bot.send_message(
                 chat_id=update.effective_chat.id,

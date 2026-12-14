@@ -307,6 +307,31 @@ async def test_start_photo_edit_prompts_admin_and_keeps_text_state(temp_equipmen
 
 
 @pytest.mark.asyncio
+async def test_receive_new_photo_ignores_upload_from_another_chat():
+    edit_state = {
+        "device": "xray",
+        "action": "definition",
+        "chat_id": 222,
+        "message_id": 555,
+        "edit_mode": "photo",
+    }
+    context = _make_context(user_data={"equipment_edit": edit_state})
+    message = SimpleNamespace(photo=[], reply_text=AsyncMock())
+    update = SimpleNamespace(
+        message=message,
+        effective_chat=SimpleNamespace(id=111),
+        effective_user=SimpleNamespace(id=42),
+    )
+
+    result = await equipment_admin_edit.receive_new_photo(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["equipment_edit"] == edit_state
+    message.reply_text.assert_awaited_once()
+    assert "گفت‌وگوی دیگری" in message.reply_text.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_receive_new_photo_previews_largest_size_without_saving(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(equipment_admin_edit, "normalize_equipment_photo", lambda data: data)
     bot = FakeBot()
@@ -981,6 +1006,21 @@ async def test_tapping_menu_button_mid_edit_also_cancels_from_confirmation_state
     assert "equipment_edit" not in context.user_data
     stored = await equipment_repository.get_action_text("xray", "structure")
     assert stored == "ساختار قدیمی"
+
+
+@pytest.mark.asyncio
+async def test_handle_edit_timeout_preserves_state_for_another_chat():
+    edit_state = {"device": "xray", "chat_id": 222}
+    bot = SimpleNamespace(send_message=AsyncMock())
+    context = _make_context(bot=bot, user_data={"equipment_edit": edit_state})
+    update = SimpleNamespace(effective_chat=SimpleNamespace(id=111))
+
+    await equipment_admin_edit.handle_edit_timeout(update, context)
+
+    assert context.user_data["equipment_edit"] == edit_state
+    bot.send_message.assert_awaited_once()
+    assert bot.send_message.await_args.kwargs["chat_id"] == 111
+    assert "پیش‌نویسِ گفت‌وگوی دیگر" in bot.send_message.await_args.kwargs["text"]
 
 
 @pytest.mark.asyncio
