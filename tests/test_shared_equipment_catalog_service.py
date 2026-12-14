@@ -171,3 +171,4 @@ def test_catalogue_application_service_has_no_framework_imports():
         module.split(".", 1)[0] in forbidden_roots
         for module in imported_modules
     )
+    assert "studentsbme.infrastructure" not in imported_modules
