@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 
 type FaqContent = Record<string, string>;
@@ -39,7 +39,7 @@ export function EducationLibrary() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -54,9 +54,9 @@ export function EducationLibrary() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   if (loading) return <div className="state-panel"><span className="loading-spinner" /><p>در حال دریافت محتوای آموزشی...</p></div>;
   if (error || !faq || !content) {
