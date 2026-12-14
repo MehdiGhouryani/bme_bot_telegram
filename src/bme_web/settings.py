@@ -27,6 +27,25 @@ def _as_bool(value: str | None, *, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _as_int(
+    value: str | None,
+    *,
+    default: int,
+    minimum: int,
+    maximum: int,
+    name: str,
+) -> int:
+    if value is None:
+        return default
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if not minimum <= parsed <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return parsed
+
+
 @dataclass(frozen=True, slots=True)
 class WebSettings:
     project_root: Path
@@ -34,6 +53,10 @@ class WebSettings:
     equipment_db_path: Path
     users_db_path: Path
     docs_enabled: bool
+    telegram_bot_username: str | None
+    cookie_secure: bool
+    auth_link_ttl_seconds: int
+    session_ttl_seconds: int
 
     @classmethod
     def from_env(
@@ -70,6 +93,24 @@ class WebSettings:
             equipment_db_path=equipment_db_path,
             users_db_path=users_db_path,
             docs_enabled=_as_bool(source.get("WEB_DOCS_ENABLED"), default=True),
+            telegram_bot_username=(
+                source.get("WEB_TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or None
+            ),
+            cookie_secure=_as_bool(source.get("WEB_COOKIE_SECURE"), default=True),
+            auth_link_ttl_seconds=_as_int(
+                source.get("WEB_AUTH_LINK_TTL_SECONDS"),
+                default=300,
+                minimum=60,
+                maximum=900,
+                name="WEB_AUTH_LINK_TTL_SECONDS",
+            ),
+            session_ttl_seconds=_as_int(
+                source.get("WEB_SESSION_TTL_SECONDS"),
+                default=604800,
+                minimum=3600,
+                maximum=2592000,
+                name="WEB_SESSION_TTL_SECONDS",
+            ),
         )
 
 
