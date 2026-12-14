@@ -52,6 +52,8 @@ class WebSettings:
     data_dir: Path
     equipment_db_path: Path
     users_db_path: Path
+    equipment_backup_dir: Path
+    equipment_backup_keep: int = 5
     docs_enabled: bool
     telegram_bot_username: str | None = None
     cookie_secure: bool = True
@@ -102,6 +104,11 @@ class WebSettings:
             default=Path("users.db"),
             root=root,
         )
+        equipment_backup_dir = _resolve_path(
+            source.get("WEB_EQUIPMENT_BACKUP_DIR") or source.get("EQUIPMENT_BACKUP_DIR"),
+            default=Path("backups/equipment"),
+            root=root,
+        )
         fallback_models = tuple(
             model.strip()
             for model in source.get(
@@ -143,6 +150,14 @@ class WebSettings:
             data_dir=data_dir,
             equipment_db_path=equipment_db_path,
             users_db_path=users_db_path,
+            equipment_backup_dir=equipment_backup_dir,
+            equipment_backup_keep=_as_int(
+                source.get("WEB_EQUIPMENT_BACKUP_KEEP"),
+                default=5,
+                minimum=1,
+                maximum=100,
+                name="WEB_EQUIPMENT_BACKUP_KEEP",
+            ),
             docs_enabled=_as_bool(source.get("WEB_DOCS_ENABLED"), default=True),
             telegram_bot_username=(
                 source.get("WEB_TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or None
