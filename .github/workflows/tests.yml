@@ -93,6 +93,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frontend-package-lock
-          path: package-lock.json
+          path: web/package-lock.json
           if-no-files-found: error
           retention-days: 1
