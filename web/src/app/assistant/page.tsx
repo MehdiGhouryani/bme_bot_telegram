@@ -6,7 +6,14 @@ export const metadata: Metadata = {
   description: "پرسش و پاسخ آموزشی درباره مهندسی پزشکی و تجهیزات.",
 };
 
-export default function AssistantPage() {
+export default async function AssistantPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ equipment_id?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const equipmentId = typeof params.equipment_id === "string" ? params.equipment_id : "";
+
   return (
     <section className="page-section container">
       <div className="page-heading">
@@ -14,7 +21,7 @@ export default function AssistantPage() {
         <h1>دستیار هوشمند</h1>
         <p>سؤال خود را درباره مهندسی پزشکی یا یک تجهیز مشخص مطرح کن.</p>
       </div>
-      <AssistantChat />
+      <AssistantChat initialEquipmentId={equipmentId} />
     </section>
   );
 }
