@@ -506,14 +506,21 @@ import asyncio
 import json
 import sys
 import aiosqlite
-from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
 
 async def main():
-    path = sys.argv[1]
-    repository = SQLiteAIUsageRepository(
-        lambda: aiosqlite.connect(path, timeout=15)
-    )
-    print(json.dumps(await repository.reserve_ai_usage(42)))
+    path, adapter = sys.argv[1], sys.argv[2]
+    if adapter == "bot":
+        from bme_bot import config
+        from bme_bot.db import ai_usage_repository
+        config.USERS_DB_PATH = path
+        result = await ai_usage_repository.reserve_ai_usage(42)
+    else:
+        from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
+        repository = SQLiteAIUsageRepository(
+            lambda: aiosqlite.connect(path, timeout=15)
+        )
+        result = await repository.reserve_ai_usage(42)
+    print(json.dumps(result))
 
 asyncio.run(main())
 """
@@ -522,13 +529,19 @@ asyncio.run(main())
     environment["PYTHONPATH"] = source_path + os.pathsep + environment.get("PYTHONPATH", "")
     processes = [
         subprocess.Popen(
-            [sys.executable, "-c", worker_script, str(settings.users_db_path)],
+            [
+                sys.executable,
+                "-c",
+                worker_script,
+                str(settings.users_db_path),
+                adapter,
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
             env=environment,
         )
-        for _ in range(2)
+        for adapter in ("web", "bot")
     ]
 
     results = []
