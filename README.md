@@ -7,7 +7,8 @@
 - **Telegram bot:** کد و قابلیت‌های فعلی در src/bme_bot/ حفظ می‌شوند.
 - **Shared core:** کاتالوگ، JSON loader، repository خواندنی تجهیزات، use-case تجهیزات و AI با مدیریت سهمیه، و policy مشترک ادمین در `src/studentsbme/` پیاده‌سازی شده‌اند.
 - **Web API:** نسخه‌ی اولیه‌ی عمومی و فقط‌خواندنی با FastAPI برای تجهیزات، تصاویر و محتوای آموزشی پیاده‌سازی شده است.
-- **Web UI و احراز هویت:** هنوز ساخته نشده‌اند؛ اتصال حساب Telegram و نشست وب پس از migration نسخه‌دار پیاده‌سازی می‌شوند.
+- **Web UI:** هنوز ساخته نشده است.
+- **Telegram sign-in:** جریان لینک یک‌بارمصرف، نشست HttpOnly و خروج پیاده‌سازی شده؛ فقط پس از migration دیتابیس و تنظیم نام کاربری ربات فعال می‌شود.
 - **منبع برنامه‌ریزی:** [برنامه مادر MVP](docs/MVP_IMPLEMENTATION_PLAN_FA.md)
 
 ## قابلیت‌های فعلی ربات
@@ -43,14 +44,31 @@
 
     PYTHONPATH=src uvicorn bme_web.app:app --host 127.0.0.1 --port 8000
 
-مسیرهای عمومی فعلی:
+مسیرهای عمومی:
 
 - `/api/v1/health/live` و `/api/v1/health/ready`
 - `/api/v1/equipment/categories` و `/api/v1/equipment`
 - `/api/v1/equipment/{device_id}` و `/api/v1/equipment/{device_id}/image`
 - `/api/v1/education/faq` و `/api/v1/education/components`
 
-API فعلی فقط داده‌های عمومی را می‌خواند؛ هیچ endpoint نوشتن، ورود کاربر یا دسترسی به `users.db` ندارد. به‌صورت پیش‌فرض API و سایت باید روی یک origin از reverse proxy ارائه شوند؛ CORS عمداً باز نشده است.
+مسیرهای ورود Telegram (پس از فعال‌شدن auth):
+
+- `POST /api/v1/auth/telegram/link/start`
+- `GET /api/v1/auth/telegram/link/status`
+- `POST /api/v1/auth/telegram/link/complete`
+- `GET /api/v1/auth/me` و `POST /api/v1/auth/logout`
+
+مسیرهای تجهیزات و آموزش فقط‌خواندنی‌اند؛ ورود و نشست فقط در `users.db` می‌نویسند و هرگز دیتابیس مرجع تجهیزات را تغییر نمی‌دهند. API و سایت باید روی یک origin از reverse proxy ارائه شوند؛ CORS عمداً باز نشده است. قبل از انتشار عمومی، روی reverse proxy برای `POST /api/v1/auth/telegram/link/start` rate limit اعمال کنید.
+
+## مهاجرت schema وب
+
+پس از backup گرفتن از `users.db` و با توقف bot/API، migrationهای مختص وب را یک‌بار اجرا کنید:
+
+    PYTHONPATH=src python -m bme_web.migrate
+
+این فرمان فقط جدول‌های `web_auth_requests` و `web_sessions` و جدول تاریخچه `web_schema_migrations` را مدیریت می‌کند؛ schema اصلی ربات همچنان توسط bootstrap فعلی ربات مدیریت می‌شود. در نصب تازه، ابتدا یک‌بار bot را اجرا کنید تا جدول `users` ساخته شود، سپس backup و migration را انجام دهید.
+
+برای فعال‌شدن ورود، مقدار واقعی `WEB_TELEGRAM_BOT_USERNAME` را در محیط تنظیم کنید. کوکی در حالت production به‌صورت Secure، HttpOnly و SameSite=Lax است؛ برای توسعه محلی روی HTTP می‌توان `WEB_COOKIE_SECURE=false` تنظیم کرد. اگر migration یا نام کاربری ربات آماده نباشد، endpointهای auth با 503 غیرفعال می‌مانند و API عمومی همچنان کار می‌کند.
 
 ## تست
 
