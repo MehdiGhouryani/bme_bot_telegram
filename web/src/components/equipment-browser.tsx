@@ -17,7 +17,8 @@ export function EquipmentBrowser({
   initialResult,
   initialError,
 }: EquipmentBrowserProps) {
-  const categories = initialCategories;
+  const [categories, setCategories] = useState(initialCategories);
+  const categoriesLoaded = useRef(initialCategories.length > 0);
   const firstLoad = useRef(true);
   const activeRequest = useRef<AbortController | null>(null);
   const [categoryId, setCategoryId] = useState("");
@@ -40,11 +41,24 @@ export function EquipmentBrowser({
     if (categoryId) params.set("category_id", categoryId);
 
     try {
-      const data = await apiRequest<EquipmentPage>(
+      const equipmentRequest = apiRequest<EquipmentPage>(
         `/equipment?${params.toString()}`,
         { signal: controller.signal },
       );
-      if (!controller.signal.aborted) setResult(data);
+      const categoriesRequest = categoriesLoaded.current
+        ? Promise.resolve(null)
+        : apiRequest<{ items: EquipmentCategory[] }>(
+            "/equipment/categories",
+            { signal: controller.signal },
+          );
+      const [data, categoryData] = await Promise.all([equipmentRequest, categoriesRequest]);
+      if (!controller.signal.aborted) {
+        setResult(data);
+        if (categoryData) {
+          setCategories(categoryData.items);
+          categoriesLoaded.current = true;
+        }
+      }
     } catch {
       if (!controller.signal.aborted) {
         setError("بارگذاری فهرست تجهیزات با مشکل روبه‌رو شد. دوباره تلاش کن.");
