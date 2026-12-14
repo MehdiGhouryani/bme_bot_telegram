@@ -302,7 +302,7 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 
 **معیار پایان:** منطق کاتالوگ، AI و policy ادمین مستقل از framework باشد؛ adapter ربات از این لایه استفاده کند و adapter وب بتواند بدون import کردن `bme_bot` آن را مصرف کند. این معیار تکمیل شده است.
 
-### مرحله سه — Backend وب (در حال اجرا)
+### مرحله سه — Backend وب (در حال اجرا؛ قابلیت بکاپ هم اضافه شده است)
 
 - [x] آماده‌سازی repository و use-case مستقل برای فهرست، جست‌وجو، دسته‌بندی، جزئیات و دریافت تصویر تجهیزات
 - [x] ایجاد FastAPI مستقل و تنظیمات جدا از `bme_bot.config`
@@ -313,8 +313,10 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] احراز هویت deep-link، مصرف یک‌بار token در bot، polling وضعیت، session cookie امن، logout و رد کاربران banned
 - [ ] rate limit لبه شبکه برای ساخت لینک ورود و درخواست‌های AI (reverse proxy پیش از انتشار عمومی)
 - [x] AI API با نشست معتبر، conversation turns محدود، policy آموزشی، سهمیه و cooldown مشترک با ربات، bypass مجاز ادمین و telemetry بدون متن گفتگو
+- [x] بکاپ فوری دیتابیس تجهیزات از endpoint ادمین: SQLite Backup API، integrity check، gzip round-trip، فایل/پوشه خصوصی، rotation و عدم ارسال داده به مرورگر
 - [x] تست مسیرهای عمومی API، اعتبارسنجی query/pagination و enforce شدن read-only بودن دیتابیس تجهیزات
 - [x] تست‌های auth برای replay، مصرف هم‌زمان، Origin، cookie، session revocation، banned user و AI quota
+- [x] تست واحد بکاپ فوری، سازگاری WAL، سطح دسترسی فایل، rotation و کنترل نقش ادمین
 - [ ] تست نهایی هم‌زمانی چندفرایندی bot/API و rate limit در محیط استقرار
 
 **معیار پایان:** API مستقل و قابل آزمون باشد و هیچ Handler تلگرامی را import نکند.
@@ -339,8 +341,9 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [ ] reverse proxy، TLS و same-origin API
 - [ ] اجرای bot/API/frontend به‌عنوان فرایندهای مستقل
 - [ ] مدیریت secretها و دسترسی فایل‌ها
-- [ ] log rotation، health check و backup
-- [ ] migration و restore drill
+- [x] بکاپ محلی هفتگی و ماهانهٔ دیتابیس تجهیزات؛ endpoint بکاپ فوری ادمین و تست بازیابی آرشیو
+- [ ] log rotation، health check و تنظیم/تأیید مسیر پایدار ذخیره بکاپ در محیط production
+- [ ] migration و restore drill در محیط استقرار واقعی
 - [ ] smoke test پس از deploy و برنامه rollback
 
 **معیار پایان:** استقرار قابل تکرار، پایدار و قابل بازگشت باشد.
