@@ -23,6 +23,11 @@ from telegram.ext import ContextTypes
 
 from .. import config
 from ..db import admins_repository
+from studentsbme.application.admin_policy import (
+    combine_admin_ids,
+    is_admin_user,
+    is_main_admin_user,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +47,12 @@ async def load_dynamic_admins() -> None:
 
 
 def is_admin(user_id) -> bool:
-    return str(user_id) in config.ADMIN_CHAT_ID or str(user_id) in _dynamic_admin_ids
+    return is_admin_user(user_id, config.ADMIN_CHAT_ID, _dynamic_admin_ids)
 
 
 def is_main_admin(user_id) -> bool:
-    """فقط ادمین اصلی (config.MAIN_ADMIN_CHAT_ID) — تنها کسی که مجاز است
-    ادمین اضافه/حذف کند. یک ادمین دینامیک یا حتی یک ردیف دیگر از فهرست
-    استاتیک ADMIN_CHAT_ID، is_main_admin نیست."""
-    return config.MAIN_ADMIN_CHAT_ID is not None and str(user_id) == str(config.MAIN_ADMIN_CHAT_ID)
+    """فقط ادمین اصلی اجازه افزودن یا حذف ادمین را دارد."""
+    return is_main_admin_user(user_id, config.MAIN_ADMIN_CHAT_ID)
 
 
 async def add_dynamic_admin(user_id: int, added_by: int) -> None:
@@ -66,7 +69,7 @@ async def remove_dynamic_admin(user_id: int) -> bool:
 def get_all_admin_ids() -> list:
     """همه‌ی ادمین‌ها (استاتیک .env + دینامیک)، بدون تکرار و با حفظ ترتیب."""
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    return list(dict.fromkeys([*static_ids, *_dynamic_admin_ids]))
+    return combine_admin_ids(static_ids, _dynamic_admin_ids)
 
 
 async def notify_admins(context: ContextTypes.DEFAULT_TYPE, text: str, parse_mode=None) -> None:
