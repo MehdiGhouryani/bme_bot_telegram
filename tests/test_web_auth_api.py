@@ -283,6 +283,7 @@ def test_ai_endpoint_requires_a_valid_web_session(tmp_path):
         response = client.post(
             "/api/v1/ai/ask",
             json={"messages": [{"role": "user", "content": "دستگاه ECG چیست؟"}]},
+            headers={"Origin": "http://testserver"},
         )
 
     assert response.status_code == 401
@@ -308,7 +309,11 @@ def test_ai_endpoint_uses_shared_quota_and_returns_educational_answer(tmp_path):
                 {"role": "user", "content": "الکترودها کجا قرار می‌گیرند؟"},
             ]
         }
-        response = client.post("/api/v1/ai/ask", json=payload)
+        response = client.post(
+            "/api/v1/ai/ask",
+            json=payload,
+            headers={"Origin": "http://testserver"},
+        )
 
         assert response.status_code == 200
         assert response.json() == {
@@ -319,7 +324,11 @@ def test_ai_endpoint_uses_shared_quota_and_returns_educational_answer(tmp_path):
         assert "الکترودها کجا قرار می‌گیرند؟" in provider.calls[0][0]
         assert "جایگزین دفترچه سازنده" in provider.calls[0][1]
 
-        limited = client.post("/api/v1/ai/ask", json=payload)
+        limited = client.post(
+            "/api/v1/ai/ask",
+            json=payload,
+            headers={"Origin": "http://testserver"},
+        )
         assert limited.status_code == 429
 
     connection = sqlite3.connect(settings.users_db_path)
@@ -341,6 +350,7 @@ def test_ai_endpoint_rejects_conversation_ending_with_assistant_turn(tmp_path):
         response = client.post(
             "/api/v1/ai/ask",
             json={"messages": [{"role": "assistant", "content": "سلام"}]},
+            headers={"Origin": "http://testserver"},
         )
 
     assert response.status_code == 422
