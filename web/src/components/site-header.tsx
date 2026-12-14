@@ -1,0 +1,86 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest, type AuthSession } from "@/lib/api";
+
+export function SiteHeader() {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const refreshSession = useCallback(async () => {
+    try {
+      setSession(await apiRequest<AuthSession>("/auth/me"));
+    } catch {
+      setSession(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSession();
+    const onAuthChange = () => void refreshSession();
+    window.addEventListener("studentsbme:auth-changed", onAuthChange);
+    return () => window.removeEventListener("studentsbme:auth-changed", onAuthChange);
+  }, [refreshSession]);
+
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" });
+      setSession(null);
+      window.dispatchEvent(new Event("studentsbme:auth-changed"));
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  return (
+    <header className="site-header">
+      <div className="container header-inner">
+        <Link className="brand" href="/" aria-label="StudentsBME، صفحه اصلی">
+          <span className="brand-mark">
+            {/* Existing repository logo; keep the source asset unchanged. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand-logo.jpg" alt="" width="54" height="54" />
+          </span>
+          <span className="brand-copy">
+            <strong>StudentsBME</strong>
+            <small>دانش مهندسی پزشکی</small>
+          </span>
+        </Link>
+
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-expanded={menuOpen}
+          aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+
+        <nav className={`main-nav ${menuOpen ? "is-open" : ""}`} aria-label="ناوبری اصلی">
+          <Link href="/equipment" onClick={() => setMenuOpen(false)}>کتابخانه تجهیزات</Link>
+          <Link href="/education" onClick={() => setMenuOpen(false)}>آموزش</Link>
+          <Link href="/assistant" onClick={() => setMenuOpen(false)}>دستیار هوشمند</Link>
+        </nav>
+
+        <div className="header-actions">
+          {session ? (
+            <>
+              <span className="user-chip">حساب کاربری · {session.user_id}</span>
+              <button className="button button-quiet button-small" type="button" onClick={logout} disabled={loggingOut}>
+                {loggingOut ? "..." : "خروج"}
+              </button>
+            </>
+          ) : (
+            <Link className="button button-outline button-small" href="/sign-in">ورود با تلگرام</Link>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
