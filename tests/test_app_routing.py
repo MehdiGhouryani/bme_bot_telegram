@@ -87,7 +87,7 @@ async def test_post_init_schedules_daily_summary_job(monkeypatch):
     monkeypatch.setattr(app, "setup_users_database", AsyncMock())
 
     run_daily_mock = Mock()
-    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
+    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock, run_monthly=Mock()))
 
     await app._post_init(fake_application)
 
@@ -103,7 +103,7 @@ async def test_post_init_schedules_weekly_backup_job(monkeypatch):
     monkeypatch.setattr(app.config, "BACKUP_ENABLED", True)
 
     run_daily_mock = Mock()
-    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
+    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock, run_monthly=Mock()))
 
     await app._post_init(fake_application)
 
@@ -120,7 +120,7 @@ async def test_post_init_skips_weekly_backup_when_disabled(monkeypatch):
     monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
 
     run_daily_mock = Mock()
-    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
+    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock, run_monthly=Mock()))
 
     await app._post_init(fake_application)
 
@@ -205,7 +205,7 @@ async def test_post_init_schedules_weekly_equipment_backup_job(monkeypatch):
     monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_HOUR", 4)
 
     run_daily_mock = Mock()
-    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock))
+    fake_application = SimpleNamespace(job_queue=SimpleNamespace(run_daily=run_daily_mock, run_monthly=Mock()))
     await app._post_init(fake_application)
 
     calls = {call.args[0]: call for call in run_daily_mock.call_args_list}
@@ -668,3 +668,32 @@ async def test_unknown_callback_is_answered_exactly_once(monkeypatch):
         "این بخش هنوز آماده نشده است.",
         show_alert=True,
     )
+
+
+
+@pytest.mark.asyncio
+async def test_post_init_schedules_monthly_equipment_backup_job(monkeypatch):
+    monkeypatch.setattr(app, "setup_users_database", AsyncMock())
+    monkeypatch.setattr(app, "setup_maintenance_tables", AsyncMock())
+    monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
+    monkeypatch.setattr(app.config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", True)
+    monkeypatch.setattr(app.config, "EQUIPMENT_MONTHLY_BACKUP_DAY", 1)
+    monkeypatch.setattr(app.config, "EQUIPMENT_MONTHLY_BACKUP_HOUR", 4)
+
+    run_monthly_mock = Mock()
+    fake_application = SimpleNamespace(
+        job_queue=SimpleNamespace(
+            run_daily=Mock(),
+            run_monthly=run_monthly_mock,
+        )
+    )
+    await app._post_init(fake_application)
+
+    run_monthly_mock.assert_called_once()
+    call = run_monthly_mock.call_args
+    assert call.args[0] is app.db_backup.run_monthly_equipment_backup
+    assert call.kwargs["day"] == 1
+    assert call.kwargs["when"].hour == 4
+    assert call.kwargs["when"].minute == 0
+    assert str(call.kwargs["when"].tzinfo) == "Asia/Tehran"
+    assert call.kwargs["name"] == "monthly_equipment_backup"
