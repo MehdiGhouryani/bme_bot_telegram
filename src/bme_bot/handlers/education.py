@@ -10,8 +10,6 @@
 # روی همین داده می‌سازد — به‌جای دو لیست دکمه‌ی هاردکد و تقریباً تکراری.
 
 import logging
-import json
-import logging
 from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
