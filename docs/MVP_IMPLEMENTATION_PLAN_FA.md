@@ -3,9 +3,9 @@
 > **وضعیت فعلی:** مرحله صفر تکمیل شده؛ مرحله اول در جریان است. لایه مشترک کاتالوگ، محتوای آموزشی، repository خواندنی تجهیزات و use-case فهرست/جزئیات پیاده‌سازی شده‌اند؛ API و رابط وب هنوز ساخته نشده‌اند.  
 > **شاخه:** `main`  
 > **مبنای بررسی کد:** `74ba3875f439516b0f4989f4935ed054af05c6ef`  
-> **آخرین commit بررسی‌شده:** `a7b22c21b7d116a9ddbbaf376bc0c08d52916bb0`  
+> **آخرین commit بررسی‌شده:** `1c52d7713874462f91d90f6735797a211e272751`  
 > **تاریخ بازبینی:** ۱۴۰۵/۰۹/۲۳  
-> **CI آخرین commit:** موفق — ۱۱۲۵ تست — [مشاهده GitHub Actions](https://github.com/MehdiGhouryani/bme_bot_telegram/actions/runs/49189564638)
+> **CI آخرین commit:** موفق — ۱۱۳۷ تست — [مشاهده GitHub Actions](https://github.com/MehdiGhouryani/bme_bot_telegram/actions/runs/49190274583)
 
 این سند تنها برنامه اجرایی وب‌اپ است. README فقط برای معرفی و اجرای ربات نگه داشته می‌شود. سند یا فایل Markdown جدید نسازید مگر نیاز فنی واقعی و مشخصی وجود داشته باشد.
 
@@ -69,6 +69,7 @@
 - `src/studentsbme/catalog/models.py`: مدل دامنه `EquipmentRecord` که application و infrastructure هر دو به آن وابسته‌اند؛ جهت وابستگی برعکس نشده است.
 - `src/studentsbme/infrastructure/sqlite_equipment_repository.py`: repository خواندنی با اتصال تزریق‌شده، allow-list ستون‌ها، query پارامتری، جست‌وجوی escape‌شده، تشخیص ردیف تکراری و دریافت مستقل تصویر فقط از BLOBهای شناخته‌شده؛ file_id و URL متنی تلگرام/خارجی افشا نمی‌شوند.
 - `src/studentsbme/application/equipment_catalog.py`: use-case مستقل از framework برای فهرست مرتب، جست‌وجوی نام/دسته/محتوا، صفحه‌بندی، جزئیات و endpoint-ready دریافت جداگانه تصویر.
+- `src/studentsbme/application/ai_assistant.py`: use-case مشترک AI با رزرو سهمیه، اجرای provider تزریق‌شده، commit/release و ثبت telemetry؛ مدیریت cancellation و معافیت ادمین را هم پوشش می‌دهد. `bme_bot.services.ai_service` همچنان provider adapter فعلی است و exceptionهای مشترک را re-export می‌کند.
 
 ### قراردادهای رفتاری ربات که نباید پس‌رفت کنند
 
@@ -289,12 +290,12 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] ایجاد بسته اولیه framework-neutral در `src/studentsbme/`
 - [x] انتقال منطق عمومی کاتالوگ و loader درخت تجهیزات با مسیر صریح؛ نگه‌داشتن callback codec و محدودیت ۶۴ بایتی در adapter ربات
 - [x] انتقال بارگذاری JSON مربوط به FAQ و سنسورها/قطعات به loader مستقل؛ نگه‌داشتن cache و تنظیم مسیر در adapter ربات
-- [ ] استخراج use-case کامل AI شامل reserve، provider، complete/release و usage log
+- [x] استخراج use-case کامل AI شامل reserve، provider، complete/release، usage log و cancellation
 - [ ] استخراج policy دسترسی ادمین
 - [x] نگه‌داشتن adapter سازگار برای Handlerهای فعلی و حفظ قرارداد callbackهای قدیمی
 - [x] تست رگرسیون رفتار ربات و لایه مشترک؛ CI فعلی ۱۱۲۴ تست موفق دارد
 
-**معیار پایان:** bot از use-case مشترک استفاده کند و تست‌های فعلی بدون افت رفتار سبز بمانند.
+**معیار پایان:** adapterهای bot و web use-caseهای مشترک را مصرف کنند و تست‌های رگرسیون بدون افت رفتار سبز بمانند. use-caseهای AI و کاتالوگ اکنون آماده‌اند؛ policy ادمین هنوز باقی است.
 
 ### مرحله سه — Backend وب
 
@@ -363,4 +364,4 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 
 در پایان هر مرحله فقط مواردی را تکمیل‌شده علامت بزن که معیار پذیرش آن‌ها با تست یا شواهد قابل بررسی پاس شده باشد. گزارش هر مرحله باید شامل commit، فایل‌های تغییرکرده، تست‌های اجراشده، نتیجه CI، ریسک‌های باقی‌مانده و درصد واقعی پیشرفت باشد.
 
-**وضعیت فعلی:** پاک‌سازی مستندات تکمیل شده است. لایه مشترک شامل کاتالوگ و breadcrumb دسته‌ها، JSON loader، repository خواندنی SQLite و use-case فهرست/جست‌وجو/جزئیات/تصویر پیاده‌سازی و با CI اعتبارسنجی شده است. استخراج use-caseهای AI و policy ادمین، قراردادهای auth/API، migration runner، FastAPI و Frontend هنوز باقی مانده‌اند. توسعه‌ی API و رابط وب هنوز آغاز نشده است.
+**وضعیت فعلی:** پاک‌سازی مستندات تکمیل شده است. لایه مشترک شامل کاتالوگ و breadcrumb دسته‌ها، JSON loader، repository خواندنی SQLite، use-case تجهیزات و use-case کامل AI با مدیریت سهمیه/cancellation پیاده‌سازی و با CI اعتبارسنجی شده است. استخراج policy ادمین، قراردادهای auth/API، migration runner، FastAPI و Frontend هنوز باقی مانده‌اند. توسعه‌ی API و رابط وب هنوز آغاز نشده است.
