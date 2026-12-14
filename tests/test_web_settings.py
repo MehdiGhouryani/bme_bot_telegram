@@ -16,6 +16,8 @@ def test_web_settings_use_repo_defaults_and_share_existing_database_paths(tmp_pa
     assert settings.data_dir == (tmp_path / "data").resolve()
     assert settings.equipment_db_path == (tmp_path / "medical_device.db").resolve()
     assert settings.users_db_path == (tmp_path / "users.db").resolve()
+    assert settings.equipment_backup_dir == (tmp_path / "backups" / "equipment").resolve()
+    assert settings.equipment_backup_keep == 5
     assert settings.docs_enabled is True
     assert settings.telegram_bot_username is None
     assert settings.cookie_secure is True
@@ -37,6 +39,8 @@ def test_web_specific_environment_overrides_bot_database_paths(tmp_path):
             "WEB_DATA_DIR": "web-data",
             "WEB_EQUIPMENT_DB_PATH": "db/equipment.sqlite",
             "WEB_USERS_DB_PATH": str(absolute_users_path),
+            "WEB_EQUIPMENT_BACKUP_DIR": "private-backups",
+            "WEB_EQUIPMENT_BACKUP_KEEP": "9",
             "WEB_DOCS_ENABLED": "false",
             "WEB_TELEGRAM_BOT_USERNAME": "@studentsbme_bot",
             "WEB_COOKIE_SECURE": "false",
@@ -48,6 +52,8 @@ def test_web_specific_environment_overrides_bot_database_paths(tmp_path):
     assert settings.data_dir == (tmp_path / "web-data").resolve()
     assert settings.equipment_db_path == (tmp_path / "db" / "equipment.sqlite").resolve()
     assert settings.users_db_path == absolute_users_path.resolve()
+    assert settings.equipment_backup_dir == (tmp_path / "private-backups").resolve()
+    assert settings.equipment_backup_keep == 9
     assert settings.docs_enabled is False
     assert settings.telegram_bot_username == "studentsbme_bot"
     assert settings.cookie_secure is False
