@@ -19,6 +19,7 @@ export function EquipmentBrowser({
 }: EquipmentBrowserProps) {
   const categories = initialCategories;
   const firstLoad = useRef(true);
+  const activeRequest = useRef<AbortController | null>(null);
   const [categoryId, setCategoryId] = useState("");
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -28,28 +29,43 @@ export function EquipmentBrowser({
   const [error, setError] = useState(initialError);
 
   const loadEquipment = useCallback(async () => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+
     setLoading(true);
     setError("");
     const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
     if (appliedQuery) params.set("q", appliedQuery);
     if (categoryId) params.set("category_id", categoryId);
+
     try {
-      const data = await apiRequest<EquipmentPage>(`/equipment?${params.toString()}`);
-      setResult(data);
+      const data = await apiRequest<EquipmentPage>(
+        `/equipment?${params.toString()}`,
+        { signal: controller.signal },
+      );
+      if (!controller.signal.aborted) setResult(data);
     } catch {
-      setError("بارگذاری فهرست تجهیزات با مشکل روبه‌رو شد. دوباره تلاش کن.");
-      setResult(null);
+      if (!controller.signal.aborted) {
+        setError("بارگذاری فهرست تجهیزات با مشکل روبه‌رو شد. دوباره تلاش کن.");
+        setResult(null);
+      }
     } finally {
-      setLoading(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
     }
   }, [appliedQuery, categoryId, page]);
 
   useEffect(() => {
     if (firstLoad.current) {
       firstLoad.current = false;
-      return;
+      return () => activeRequest.current?.abort();
     }
-    void Promise.resolve().then(loadEquipment);
+
+    void loadEquipment();
+    return () => activeRequest.current?.abort();
   }, [loadEquipment]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
