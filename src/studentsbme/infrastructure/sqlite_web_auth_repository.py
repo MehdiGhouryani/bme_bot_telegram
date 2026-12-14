@@ -54,6 +54,15 @@ class SQLiteWebAuthRepository:
             await connection.execute("BEGIN IMMEDIATE")
             try:
                 async with connection.execute(
+                    "SELECT is_banned FROM users WHERE user_id = ?",
+                    (user_id,),
+                ) as cursor:
+                    user_row = await cursor.fetchone()
+                if user_row is None or bool(user_row[0]):
+                    await connection.rollback()
+                    return False
+
+                async with connection.execute(
                     "UPDATE web_auth_requests "
                     "SET consumed_at = ?, linked_user_id = ? "
                     "WHERE token_hash = ? AND consumed_at IS NULL "
@@ -116,6 +125,15 @@ class SQLiteWebAuthRepository:
 
                 user_id = int(row[0])
                 async with connection.execute(
+                    "SELECT is_banned FROM users WHERE user_id = ?",
+                    (user_id,),
+                ) as cursor:
+                    user_row = await cursor.fetchone()
+                if user_row is None or bool(user_row[0]):
+                    await connection.rollback()
+                    return None
+
+                async with connection.execute(
                     "UPDATE web_auth_requests SET completed_at = ? "
                     "WHERE request_id_hash = ? AND linked_user_id = ? "
                     "AND completed_at IS NULL AND expires_at > ?",
@@ -144,8 +162,10 @@ class SQLiteWebAuthRepository:
     ) -> WebSessionRecord | None:
         async with self._connection_factory() as connection:
             async with connection.execute(
-                "SELECT user_id, expires_at FROM web_sessions "
-                "WHERE session_hash = ? AND revoked_at IS NULL AND expires_at > ?",
+                "SELECT s.user_id, s.expires_at FROM web_sessions AS s "
+                "JOIN users AS u ON u.user_id = s.user_id "
+                "WHERE s.session_hash = ? AND s.revoked_at IS NULL "
+                "AND s.expires_at > ? AND u.is_banned = 0",
                 (session_hash, now),
             ) as cursor:
                 row = await cursor.fetchone()
