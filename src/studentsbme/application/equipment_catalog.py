@@ -109,6 +109,8 @@ class EquipmentCatalogService:
         )
 
     async def get_equipment(self, device_id: str) -> EquipmentDetail | None:
+        if not isinstance(device_id, str) or not device_id.strip():
+            raise ValueError("device_id must be a non-empty string")
         if device_id not in self._entries_by_id:
             return None
         record = await self._repository.get_equipment(device_id)
@@ -126,6 +128,8 @@ class EquipmentCatalogService:
         )
 
     async def get_equipment_image(self, device_id: str) -> EquipmentImage | None:
+        if not isinstance(device_id, str) or not device_id.strip():
+            raise ValueError("device_id must be a non-empty string")
         if device_id not in self._entries_by_id:
             return None
         record = await self._repository.get_equipment(device_id)
