@@ -216,7 +216,7 @@ def test_web_request_logging_never_includes_query_string_or_request_id_secrets(
 ):
     import logging
 
-    secret = "private-polling-token-value"
+    secret = "private-polling-token-value-12345678901234567890"
     with caplog.at_level(logging.INFO, logger="bme_web.middleware"):
         with TestClient(create_app(web_settings)) as client:
             response = client.get(
