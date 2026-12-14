@@ -155,8 +155,57 @@ def get_allowed_actions(tree: dict) -> frozenset:
     )
 
 
+def get_device_catalog_entries(tree: dict) -> list[dict]:
+    """Return device IDs with display labels and their category breadcrumb.
+
+    The order follows the existing menu JSON, while labels are normalized for
+    web presentation. No database or Telegram-specific callback format is used.
+    """
+    menus = tree["menus"]
+    devices = tree["device_line"]
+    entries = []
+    visited_menus = set()
+    visited_devices = set()
+
+    def visit(menu_id: str, category_path: list[str]) -> None:
+        if menu_id in visited_menus:
+            raise ValueError(f"equipment catalogue contains a repeated/cyclic menu: {menu_id!r}")
+        visited_menus.add(menu_id)
+
+        for row in menus[menu_id]:
+            for button in row:
+                target = button.get("id")
+                label = button.get("label", "").strip()
+                if target in devices:
+                    entries.append({
+                        "id": target,
+                        "label": label,
+                        "category_id": menu_id,
+                        "category_path": list(category_path),
+                    })
+                    visited_devices.add(target)
+                elif target in menus and not label.startswith("بازگشت"):
+                    visit(target, [*category_path, label])
+
+    for row in tree.get("main_menu", []):
+        for button in row:
+            target = button.get("id")
+            if target in menus:
+                visit(target, [button.get("label", "").strip()])
+
+    missing_menus = set(menus) - visited_menus
+    missing_devices = set(devices) - visited_devices
+    if missing_menus or missing_devices:
+        raise ValueError(
+            "equipment catalogue contains unreachable entries: "
+            f"menus={sorted(missing_menus)}, devices={sorted(missing_devices)}"
+        )
+    return entries
+
+
 __all__ = [
     "get_allowed_actions",
+    "get_device_catalog_entries",
     "get_device_detail_template",
     "get_device_line",
     "get_main_menu_rows",
