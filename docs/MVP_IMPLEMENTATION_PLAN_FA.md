@@ -1,6 +1,6 @@
 # StudentsBME — برنامه اجرایی وب‌اپ
 
-> **وضعیت فعلی:** مرحله صفر و مرحله دوم (لایه مشترک) تکمیل شده‌اند؛ مرحله اول (قرارداد auth و migration) در جریان است و مرحله سوم با API عمومی فقط‌خواندنی آغاز شده است. Frontend و احراز هویت وب هنوز ساخته نشده‌اند.  
+> **وضعیت فعلی:** مرحله صفر، مرحله یک (قراردادها) و مرحله دو (لایه مشترک) تکمیل شده‌اند. مرحله سه شامل API عمومی و جریان ورود Telegram پیاده‌سازی شده و هنوز rate limit استقرار، logging عملیاتی و AI API باقی مانده‌اند. Frontend هنوز ساخته نشده است.  
 > **شاخه:** `main`  
 > **مبنای بررسی کد:** `74ba3875f439516b0f4989f4935ed054af05c6ef`  
 > **آخرین commit بررسی‌شده:** `d6a7831a910e139fd86c72711990d0994a39d1a3`  
@@ -223,26 +223,26 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 
 ## ۶. ورود و امنیت حساب
 
-**روش پیشنهادی:** اتصال حساب با deep-link یک‌بارمصرف به ربات، نه اعتماد به Telegram ID ارسال‌شده از مرورگر.
+**روش پیاده‌سازی‌شده:** اتصال حساب با deep-link یک‌بارمصرف به ربات؛ مرورگر هیچ‌گاه Telegram ID را تعیین نمی‌کند.
 
-1. وب یک درخواست اتصال با nonce تصادفی و زمان انقضای کوتاه ایجاد می‌کند.
-2. کاربر به deep-link ربات هدایت می‌شود و در چت خصوصی آن را تأیید می‌کند.
-3. شناسه کاربر از update معتبر تلگرام گرفته می‌شود؛ نه از پارامتر قابل‌دست‌کاری مرورگر.
-4. backend توکن را یک‌بارمصرف و منقضی‌شونده بررسی می‌کند، درخواست اتصال را مصرف و نشست وب ایجاد می‌کند.
-5. توکن خام ذخیره یا در log ثبت نشود؛ فقط hash آن نگه‌داری شود.
-6. نشست در cookie امن `HttpOnly`، `Secure` و `SameSite` باشد؛ خروج، انقضا و ابطال نشست پشتیبانی شوند.
-7. برای عملیات مبتنی بر cookie، CSRF و بررسی Origin کنترل شود. CORS باز یا wildcard استفاده نشود.
-8. همه endpointهای پرهزینه rate limit و سقف ورودی داشته باشند.
-9. نقش ادمین در هر عملیات حساس سمت سرور بررسی شود.
+1. `POST /api/v1/auth/telegram/link/start` یک request ID و token تصادفی می‌سازد و deep-link با payload `link_<token>` می‌دهد. token با طول ۴۳ کاراکتر URL-safe و prefix پنج‌کاراکتری، در محدودیت ۶۴ کاراکتری Telegram می‌ماند.
+2. کاربر لینک را در چت خصوصی ربات باز می‌کند. Handler دستور `/start` ابتدا کاربر را در دیتابیس فعلی ذخیره می‌کند، سپس شناسه واقعی `effective_user.id` را به use-case مشترک می‌دهد.
+3. repository وضعیت banned بودن کاربر را بررسی و token را با یک UPDATE اتمیک و یک‌بارمصرف مصرف می‌کند؛ پیام‌های گروهی اجازه مصرف لینک ندارند.
+4. مرورگر `GET /api/v1/auth/telegram/link/status` را poll می‌کند. پس از وضعیت `linked`، `POST /api/v1/auth/telegram/link/complete` درخواست را اتمیک تکمیل و session را در همان تراکنش می‌سازد.
+5. request ID، token و session token خام در دیتابیس ذخیره یا log نمی‌شوند؛ فقط SHA-256 hash آن‌ها نگه‌داری می‌شود.
+6. cookie با نام `studentsbme_session`، تنظیمات HttpOnly، Secure (قابل تنظیم برای توسعه محلی)، SameSite=Lax، Path=/ و TTL پیش‌فرض هفت روز صادر می‌شود. خروج و ابطال سمت دیتابیس انجام می‌شود.
+7. POSTهای auth هدر Origin را با scheme و host درخواست تطبیق می‌دهند؛ CORS باز یا wildcard فعال نیست.
+8. auth فقط وقتی فعال می‌شود که `WEB_TELEGRAM_BOT_USERNAME` تنظیم شده، جدول‌های وب migration شده و جدول `users` با ستون `is_banned` وجود داشته باشد. کاربر banned در مصرف token و هر بار اعتبارسنجی session رد می‌شود.
+9. rate limit برای `POST /auth/telegram/link/start` هنوز داخل برنامه پیاده‌سازی نشده و باید در reverse proxy پیش از انتشار عمومی اجباری شود. نقش ادمین و دسترسی عملیات حساس نیز باید سمت سرور کنترل شوند.
 
-برای MVP، جداول نشست و درخواست اتصال می‌توانند در `users.db` باشند؛ قبل از افزودن schema، backup و migration رسمی اجرا شود.
+مسیرهای auth از طریق `SQLiteWebAuthRepository` به `users.db` متصل‌اند. جدول‌های `web_auth_requests` و `web_sessions` با migration نسخه‌دار و جدول تاریخچه مستقل `web_schema_migrations` ساخته می‌شوند؛ migration خودکار در startup ربات یا API اجرا نمی‌شود.
 
 ## ۷. دیتابیس و مهاجرت امن
 
 - دو فایل دیتابیس جدا باقی بمانند؛ `users.db` برای کاربر/سهمیه و `medical_device.db` برای محتوای تجهیزات.
 - اتصال‌ها async و از repository انجام شوند. connection factory فعلی WAL و busy timeout ده‌ثانیه‌ای دارد؛ این موضوع جای تست هم‌زمانی چندفرایندی را نمی‌گیرد.
 - bootstrap فعلی ربات شامل `CREATE TABLE IF NOT EXISTS` و تغییرات افزایشی است؛ آن را با migration versioned یکسان فرض نکنید.
-- پیش از افزودن جدول وب، یک migration runner نسخه‌دار و دستور deploy-time ایجاد شود. migration فقط یک‌بار و پیش از بالا آمدن bot/API اجرا شود؛ نه در startup هم‌زمان هر دو سرویس.
+- migration runner نسخه‌دار و دستور deploy-time وب در `src/bme_web/migrate.py` ایجاد شده است. تاریخچه وب در `web_schema_migrations` نگه‌داری می‌شود تا با schema ربات اشتباه نشود. migration فقط یک‌بار و با توقف bot/API اجرا می‌شود؛ نه در startup هم‌زمان هر دو سرویس.
 - هر migration ابتدا روی کپی دیتابیس آزمایش شود. از SQLite Backup API برای snapshot دیتابیس فعال استفاده شود.
 - فایل دیتابیس production هرگز با نسخه Git overwrite نشود.
 - تست‌ها باید هم‌زمانی bot و API، رزرو سهمیه از دو فرایند، قفل SQLite، migration از نسخه قبلی و restore را پوشش دهند.
@@ -273,19 +273,19 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] ثبت تغییرات روی main
 - [x] موفقیت CI روی commit مبنا
 
-### مرحله یک — قرارداد و طراحی فنی
+### مرحله یک — قرارداد و طراحی فنی (تکمیل‌شده)
 
 - [x] بررسی ساختار واقعی مخزن و تعیین منبع حقیقت تجهیزات، دسته‌بندی‌ها و محتوای آموزشی
 - [x] تعیین مرز اولیه بین کاتالوگ/محتوای مستقل و adapterهای Telegram
 - [x] ثبت قرارداد loaderهای path-injected و تست نبود وابستگی به framework
-- [ ] نهایی‌کردن فرض وب‌سایت مستقل و جریان اتصال Telegram
-- [ ] طراحی schema/API برای تجهیزات و محتوای آموزشی
-- [ ] طراحی migration runner و برنامه اجرای یک‌باره migration
-- [ ] تعریف settings مستقل Bot/Web/provider
-- [ ] مشخص‌کردن use-case مشترک AI و policy ادمین
-- [ ] تست معماری برای جلوگیری از import شدن Telegram در لایه مشترک و API
+- [x] نهایی‌کردن فرض وب‌سایت مستقل و جریان اتصال Telegram با deep-link یک‌بارمصرف
+- [x] طراحی schema/API برای تجهیزات، آموزش، link request و session
+- [x] طراحی migration runner و دستور deploy-time مستقل برای schema وب
+- [x] تعریف settings مستقل Bot/Web/provider
+- [x] استخراج use-case مشترک AI و policy ادمین
+- [x] تست معماری برای جلوگیری از import شدن Telegram در لایه مشترک و API
 
-**معیار پایان:** قراردادها و مرزها با کد فعلی سازگار و ریسک migration/auth روشن باشند.
+**معیار پایان:** قراردادها و مرزها با کد فعلی سازگار و ریسک migration/auth روشن باشند؛ این معیار تکمیل شده است.
 
 ### مرحله دو — لایه مشترک (تکمیل‌شده)
 
@@ -305,12 +305,14 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] ایجاد FastAPI مستقل و تنظیمات جدا از `bme_bot.config`
 - [x] health/live و readiness با fail-fast در صورت نبود دیتابیس مرجع
 - [x] API عمومی تجهیزات، دسته‌بندی‌ها، تصاویر و محتوای آموزشی
-- [x] اتصال فقط‌خواندنی به `medical_device.db` و عدم دسترسی به `users.db` در این مرحله
+- [x] اتصال فقط‌خواندنی به `medical_device.db`; تنها auth repository مجاز به نوشتن در `users.db` است
 - [ ] logging امن، request ID و کنترل خطاهای عملیاتی
-- [ ] احراز هویت deep-link و نشست امن پس از migration نسخه‌دار
+- [x] احراز هویت deep-link، مصرف یک‌بار token در bot، polling وضعیت، session cookie امن، logout و رد کاربران banned
+- [ ] rate limit پایدار برای ساخت لینک ورود (reverse proxy پیش از انتشار عمومی)
 - [ ] AI API با سهمیه مشترک و rate limit
 - [x] تست مسیرهای عمومی API، اعتبارسنجی query/pagination و enforce شدن read-only بودن دیتابیس تجهیزات
-- [ ] تست امنیت احراز هویت، rate limit و هم‌زمانی API با ربات
+- [x] تست‌های auth برای replay، مصرف هم‌زمان، Origin، cookie، session revocation و banned user
+- [ ] تست نهایی هم‌زمانی چندفرایندی bot/API و rate limit در محیط استقرار
 
 **معیار پایان:** API مستقل و قابل آزمون باشد و هیچ Handler تلگرامی را import نکند.
 
