@@ -6,7 +6,8 @@
 
 - **Telegram bot:** کد و قابلیت‌های فعلی در src/bme_bot/ حفظ می‌شوند.
 - **Shared core:** کاتالوگ، JSON loader، repository خواندنی تجهیزات، use-case تجهیزات و AI با مدیریت سهمیه، و policy مشترک ادمین در `src/studentsbme/` پیاده‌سازی شده‌اند.
-- **Web application:** هنوز API و رابط کاربری وب ساخته نشده‌اند؛ توسعه‌ی لایه‌ی مشترک در جریان است.
+- **Web API:** نسخه‌ی اولیه‌ی عمومی و فقط‌خواندنی با FastAPI برای تجهیزات، تصاویر و محتوای آموزشی پیاده‌سازی شده است.
+- **Web UI و احراز هویت:** هنوز ساخته نشده‌اند؛ اتصال حساب Telegram و نشست وب پس از migration نسخه‌دار پیاده‌سازی می‌شوند.
 - **منبع برنامه‌ریزی:** [برنامه مادر MVP](docs/MVP_IMPLEMENTATION_PLAN_FA.md)
 
 ## قابلیت‌های فعلی ربات
@@ -24,6 +25,7 @@
 - Python 3.13
 - python-telegram-bot 21.4
 - SQLite و aiosqlite
+- FastAPI 0.168.0 و Uvicorn 0.56.0
 - pytest و GitHub Actions
 
 ## اجرا
@@ -36,6 +38,19 @@
 مقادیر لازم مانند Token و ADMIN_CHAT_ID را در .env تنظیم کنید. سپس:
 
     PYTHONPATH=src python -m bme_bot.app
+
+## اجرای API وب
+
+    PYTHONPATH=src uvicorn bme_web.app:app --host 127.0.0.1 --port 8000
+
+مسیرهای عمومی فعلی:
+
+- `/api/v1/health/live` و `/api/v1/health/ready`
+- `/api/v1/equipment/categories` و `/api/v1/equipment`
+- `/api/v1/equipment/{device_id}` و `/api/v1/equipment/{device_id}/image`
+- `/api/v1/education/faq` و `/api/v1/education/components`
+
+API فعلی فقط داده‌های عمومی را می‌خواند؛ هیچ endpoint نوشتن، ورود کاربر یا دسترسی به `users.db` ندارد. به‌صورت پیش‌فرض API و سایت باید روی یک origin از reverse proxy ارائه شوند؛ CORS عمداً باز نشده است.
 
 ## تست
 
@@ -56,6 +71,7 @@
 ## ساختار
 
 - src/bme_bot/: برنامه و adapterهای ربات تلگرام
+- src/bme_web/: adapter مستقل FastAPI برای API عمومی
 - src/studentsbme/: domain، application و infrastructure مشترک، مستقل از Telegram و FastAPI
 - data/: منوها و محتوای JSON
 - content/rewrites/: منابع محتوای تجهیزات
