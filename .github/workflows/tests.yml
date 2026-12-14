@@ -43,7 +43,7 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
           python -m pip check
 
-      - name: Lint shared and web backend Python
+      - name: Lint all Python source
         run: ruff check src
 
       - name: Audit tracked equipment database
