@@ -50,7 +50,11 @@ def _require_same_origin(request: Request) -> None:
     if not origin or not host:
         raise HTTPException(status_code=403, detail="same-origin request required")
     parsed = urlsplit(origin)
-    if parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != host.lower():
+    if (
+        parsed.scheme != request.url.scheme
+        or parsed.scheme not in {"http", "https"}
+        or parsed.netloc.lower() != host.lower()
+    ):
         raise HTTPException(status_code=403, detail="cross-origin request rejected")
 
 
