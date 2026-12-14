@@ -1,16 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { apiRequest } from "@/lib/api";
-
-type FaqContent = Record<string, string>;
-type LinkLayoutItem = { label: string; key: string };
-type EducationContent = {
-  sensors: Record<string, string>;
-  components: Record<string, string>;
-  sensors_layout: LinkLayoutItem[][];
-  components_layout: LinkLayoutItem[][];
-};
+import { useState, type ReactNode } from "react";
+import { apiRequest, type EducationContent, type FaqContent } from "@/lib/api";
 
 function LinkedContent({ content }: { content: string }) {
   const pattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
@@ -32,14 +23,22 @@ function LinkedContent({ content }: { content: string }) {
   return <p className="faq-copy">{parts}</p>;
 }
 
-export function EducationLibrary() {
-  const [faq, setFaq] = useState<FaqContent | null>(null);
-  const [content, setContent] = useState<EducationContent | null>(null);
+export function EducationLibrary({
+  initialFaq,
+  initialContent,
+  initialError,
+}: {
+  initialFaq: FaqContent | null;
+  initialContent: EducationContent | null;
+  initialError: string;
+}) {
+  const [faq, setFaq] = useState<FaqContent | null>(initialFaq);
+  const [content, setContent] = useState<EducationContent | null>(initialContent);
   const [activeTab, setActiveTab] = useState<"faq" | "sensors" | "components">("faq");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
 
-  const load = useCallback(async () => {
+  async function load() {
     setLoading(true);
     setError("");
     try {
@@ -54,9 +53,7 @@ export function EducationLibrary() {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  }
 
   if (loading) return <div className="state-panel"><span className="loading-spinner" /><p>در حال دریافت محتوای آموزشی...</p></div>;
   if (error || !faq || !content) {
