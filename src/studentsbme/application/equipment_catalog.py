@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from studentsbme.catalog.equipment_tree import get_device_catalog_entries
-from studentsbme.catalog.models import EquipmentRecord
+from studentsbme.catalog.models import EquipmentImageData, EquipmentRecord
 
 
 class EquipmentRepository(Protocol):
@@ -21,6 +21,8 @@ class EquipmentRepository(Protocol):
     ) -> set[str]: ...
 
     async def get_equipment(self, device_id: str) -> EquipmentRecord | None: ...
+
+    async def get_equipment_image(self, device_id: str) -> EquipmentImageData | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,13 +134,13 @@ class EquipmentCatalogService:
             raise ValueError("device_id must be a non-empty string")
         if device_id not in self._entries_by_id:
             return None
-        record = await self._repository.get_equipment(device_id)
-        if record is None or record.image_bytes is None or record.image_media_type is None:
+        image = await self._repository.get_equipment_image(device_id)
+        if image is None:
             return None
         return EquipmentImage(
             device_id=device_id,
-            content=record.image_bytes,
-            media_type=record.image_media_type,
+            content=image.content,
+            media_type=image.media_type,
         )
 
 
