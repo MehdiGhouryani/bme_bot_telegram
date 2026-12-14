@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import re
-from studentsbme.catalog.models import EquipmentRecord
+from studentsbme.catalog.models import EquipmentImageData, EquipmentRecord
 from typing import Any, Callable, Iterable
 
 
@@ -147,6 +147,31 @@ class SQLiteEquipmentRepository:
                 rows = await cursor.fetchall()
 
         return {row[0] for row in rows if isinstance(row[0], str)}
+
+    async def get_equipment_image(self, device_id: str) -> EquipmentImageData | None:
+        """Fetch only the image column for a dedicated image response."""
+        if not isinstance(device_id, str) or not device_id.strip():
+            raise ValueError("device_id must be a non-empty string")
+
+        sql = (
+            'SELECT "name", "photo" FROM "information" '
+            'WHERE "name" = ? LIMIT 2'
+        )
+        async with self._connection_factory() as connection:
+            async with connection.execute(sql, (device_id,)) as cursor:
+                rows = await cursor.fetchall()
+
+        if len(rows) > 1:
+            raise DuplicateEquipmentRowsError(
+                f"multiple information rows exist for equipment device {device_id!r}"
+            )
+        if not rows:
+            return None
+
+        payload, media_type = _image_payload(rows[0][1])
+        if payload is None or media_type is None:
+            return None
+        return EquipmentImageData(content=payload, media_type=media_type)
 
     async def get_equipment(self, device_id: str) -> EquipmentRecord | None:
         """Fetch all allow-listed text fields and a safe local image BLOB."""
