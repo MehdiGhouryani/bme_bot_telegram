@@ -34,7 +34,7 @@ export default function SignInPage() {
   }
 
   useEffect(() => {
-    if (!request || status === "expired" || status === "completed") return;
+    if (!request) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -72,7 +72,7 @@ export default function SignInPage() {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [request, router, status]);
+  }, [request, router]);
 
   return (
     <section className="page-section container narrow-container">
