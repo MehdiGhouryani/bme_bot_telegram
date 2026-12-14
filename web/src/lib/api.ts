@@ -89,3 +89,17 @@ export async function apiRequest<T>(
 
   return payload as T;
 }
+
+export type FaqContent = Record<string, string>;
+
+export type LinkLayoutItem = {
+  label: string;
+  key: string;
+};
+
+export type EducationContent = {
+  sensors: Record<string, string>;
+  components: Record<string, string>;
+  sensors_layout: LinkLayoutItem[][];
+  components_layout: LinkLayoutItem[][];
+};
