@@ -45,6 +45,21 @@ export default function SignInPage() {
         );
         if (!active) return;
         setStatus(result.status);
+        if (result.status === "completed") {
+          try {
+            await apiRequest<AuthSession>("/auth/me");
+          } catch {
+            if (!active) return;
+            setRequest(null);
+            setStatus("idle");
+            setError("درخواست قبلی تکمیل شده اما نشست فعال نیست. یک لینک تازه بساز.");
+            return;
+          }
+          if (!active) return;
+          window.dispatchEvent(new Event("studentsbme:auth-changed"));
+          router.replace("/assistant");
+          return;
+        }
         if (result.status === "linked" && !completing.current) {
           completing.current = true;
           await apiRequest<AuthSession>("/auth/telegram/link/complete", {
