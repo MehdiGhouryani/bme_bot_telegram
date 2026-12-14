@@ -472,6 +472,54 @@ async def test_non_empty_custom_section_cannot_be_deleted(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_item_id", [True, 1.0, 0, -1])
+async def test_item_mutations_reject_invalid_ids_without_changing_content(temp_equipment_db, invalid_item_id):
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-original")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+
+    with pytest.raises(ValueError, match="positive integer"):
+        await mr.update_item_text(
+            "xray", "common_failures", invalid_item_id, "متن جدید",
+            expected_revision=revision,
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        await mr.update_item_media(
+            "xray", "common_failures", invalid_item_id, "photo", "photo-new",
+            expected_revision=revision, operation_id="invalid-item-media-id", admin_id=42,
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        await mr.delete_single_item(
+            "xray", "common_failures", invalid_item_id, expected_revision=revision,
+        )
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert snapshot[3] == "کپشن اصلی"
+    assert snapshot[4] == "photo-original"
+    assert snapshot[6] == revision
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_content_type", [[], ["photo"], None, 1])
+async def test_media_replacement_rejects_non_string_content_types(temp_equipment_db, invalid_content_type):
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-original")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+
+    with pytest.raises(ValueError, match="photo or video"):
+        await mr.update_item_media(
+            "xray", "common_failures", item_id, invalid_content_type, "photo-new",
+            expected_revision=revision, operation_id="invalid-media-content-type", admin_id=42,
+        )
+
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert snapshot[4] == "photo-original"
+    assert snapshot[6] == revision
+
+
+@pytest.mark.asyncio
 async def test_replace_maintenance_media_preserves_caption_and_item_identity(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "photo", "کپشن اصلی", "photo-old")
     before = await mr.get_items_with_ids("xray", "common_failures")
