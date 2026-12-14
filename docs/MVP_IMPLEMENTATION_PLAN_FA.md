@@ -3,9 +3,9 @@
 > **وضعیت فعلی:** مرحله صفر تکمیل شده؛ مرحله اول در جریان است. لایه مشترک کاتالوگ، محتوای آموزشی، repository خواندنی تجهیزات و use-case فهرست/جزئیات پیاده‌سازی شده‌اند؛ API و رابط وب هنوز ساخته نشده‌اند.  
 > **شاخه:** `main`  
 > **مبنای بررسی کد:** `74ba3875f439516b0f4989f4935ed054af05c6ef`  
-> **آخرین commit بررسی‌شده:** `918b084a03c018efe67025304e7bdd19c0d01ea9`  
+> **آخرین commit بررسی‌شده:** `a7b22c21b7d116a9ddbbaf376bc0c08d52916bb0`  
 > **تاریخ بازبینی:** ۱۴۰۵/۰۹/۲۳  
-> **CI آخرین commit:** موفق — ۱۱۲۴ تست — [مشاهده GitHub Actions](https://github.com/MehdiGhouryani/bme_bot_telegram/actions/runs/49189072265)
+> **CI آخرین commit:** موفق — ۱۱۲۵ تست — [مشاهده GitHub Actions](https://github.com/MehdiGhouryani/bme_bot_telegram/actions/runs/49189564638)
 
 این سند تنها برنامه اجرایی وب‌اپ است. README فقط برای معرفی و اجرای ربات نگه داشته می‌شود. سند یا فایل Markdown جدید نسازید مگر نیاز فنی واقعی و مشخصی وجود داشته باشد.
 
@@ -67,7 +67,7 @@
 - `src/bme_bot/equipment_tree.py`: adapter سازگار Telegram که callbackهای قدیمی و محدودیت ۶۴ بایتی همه دکمه‌های منو و اکشن‌ها را حفظ می‌کند.
 - `src/bme_bot/handlers/education.py`: پیام‌ها و کیبوردهای تلگرام را مدیریت می‌کند، اما داده FAQ و سنسورها/قطعات را از loader مشترک می‌خواند.
 - `src/studentsbme/catalog/models.py`: مدل دامنه `EquipmentRecord` که application و infrastructure هر دو به آن وابسته‌اند؛ جهت وابستگی برعکس نشده است.
-- `src/studentsbme/infrastructure/sqlite_equipment_repository.py`: repository خواندنی با اتصال تزریق‌شده، allow-list ستون‌ها، query پارامتری، جست‌وجوی escape‌شده، تشخیص ردیف تکراری و تحویل امن فقط تصویرهای BLOB شناخته‌شده.
+- `src/studentsbme/infrastructure/sqlite_equipment_repository.py`: repository خواندنی با اتصال تزریق‌شده، allow-list ستون‌ها، query پارامتری، جست‌وجوی escape‌شده، تشخیص ردیف تکراری و دریافت مستقل تصویر فقط از BLOBهای شناخته‌شده؛ file_id و URL متنی تلگرام/خارجی افشا نمی‌شوند.
 - `src/studentsbme/application/equipment_catalog.py`: use-case مستقل از framework برای فهرست مرتب، جست‌وجوی نام/دسته/محتوا، صفحه‌بندی، جزئیات و endpoint-ready دریافت جداگانه تصویر.
 
 ### قراردادهای رفتاری ربات که نباید پس‌رفت کنند
