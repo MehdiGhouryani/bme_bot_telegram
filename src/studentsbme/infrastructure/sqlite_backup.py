@@ -7,11 +7,9 @@ import hashlib
 import os
 import shutil
 import sqlite3
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable
 from zoneinfo import ZoneInfo
 
 _TEHRAN = ZoneInfo("Asia/Tehran")
