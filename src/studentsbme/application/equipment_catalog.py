@@ -69,14 +69,26 @@ class EquipmentCatalogService:
                     "id": category_id,
                     "label": entry["category_path"][-1],
                     "path": list(entry["category_path"]),
-                    "device_count": 0,
+                    "device_ids": [],
                 }
-            categories[category_id]["device_count"] += 1
+            categories[category_id]["device_ids"].append(entry["id"])
         self._categories = tuple(categories.values())
 
-    def list_categories(self) -> tuple[dict, ...]:
-        """Return leaf categories in the same order as the source menu."""
-        return tuple({**category, "path": list(category["path"])} for category in self._categories)
+    async def list_categories(self) -> tuple[dict, ...]:
+        """Return leaf categories and counts of records actually present in SQLite."""
+        device_ids = [entry["id"] for entry in self._entries]
+        existing_ids = await self._repository.find_existing_device_ids(device_ids)
+        return tuple(
+            {
+                "id": category["id"],
+                "label": category["label"],
+                "path": list(category["path"]),
+                "device_count": sum(
+                    device_id in existing_ids for device_id in category["device_ids"]
+                ),
+            }
+            for category in self._categories
+        )
 
     async def list_equipment(
         self,
