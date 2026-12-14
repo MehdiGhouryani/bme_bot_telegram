@@ -280,7 +280,9 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
                 secure=config.cookie_secure,
                 samesite="lax",
             )
-            raise HTTPException(status_code=401, detail="session expired or revoked")
+            response.status_code = 401
+            response.headers["Cache-Control"] = "no-store"
+            return {"detail": "session expired or revoked"}
         response.headers["Cache-Control"] = "no-store"
         return {"user_id": session.user_id, "expires_at": session.expires_at}
 
