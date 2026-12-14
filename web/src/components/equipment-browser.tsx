@@ -41,7 +41,7 @@ export function EquipmentBrowser() {
     }
   }, [appliedQuery, categoryId, page]);
 
-  useEffect(() => { void loadEquipment(); }, [loadEquipment]);
+  useEffect(() => { void Promise.resolve().then(loadEquipment); }, [loadEquipment]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
