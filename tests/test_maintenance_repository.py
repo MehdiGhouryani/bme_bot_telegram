@@ -295,6 +295,19 @@ async def test_clear_item_does_not_touch_other_devices(temp_equipment_db):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_revision", [True, 1.0])
+async def test_clear_item_rejects_non_integer_revisions_without_deleting(temp_equipment_db, invalid_revision):
+    await mr.add_item("xray", "common_failures", "text", "keep me", None)
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        await mr.clear_item(
+            "xray", "common_failures", expected_revision=invalid_revision,
+        )
+
+    assert await mr.get_items("xray", "common_failures") == [("text", "keep me", None)]
+
+
+@pytest.mark.asyncio
 async def test_add_item_after_clear_restarts_display_order_cleanly(temp_equipment_db):
     """بعد از پاک‌کردن کامل، آیتم جدید باید دوباره اول لیست باشد (نه اینکه
     display_order قدیمی باعث ترتیب غلط شود)."""
@@ -426,6 +439,20 @@ async def test_delete_section_only_allows_empty_custom_sections(temp_equipment_d
     )
     assert built_in_deleted is False
     assert await mr.get_section("xray", "common_failures") is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_version", [True, 1.0])
+async def test_delete_section_rejects_non_integer_versions(temp_equipment_db, invalid_version):
+    section_key = await mr.create_section(
+        "xray", "نسخه معتبر", operation_id="section-delete-invalid-create", admin_id=42,
+    )
+    with pytest.raises(ValueError, match="positive integer"):
+        await mr.delete_section(
+            "xray", section_key, expected_version=invalid_version,
+            operation_id="section-delete-invalid", admin_id=42,
+        )
+    assert await mr.get_section("xray", section_key) is not None
 
 
 @pytest.mark.asyncio
