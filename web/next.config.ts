@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/api/v1/:path*",
-        destination: \`\${apiOrigin}/api/v1/:path*\`,
+        destination: apiOrigin + "/api/v1/:path*",
       },
     ];
   },
