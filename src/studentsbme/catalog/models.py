@@ -11,4 +11,10 @@ class EquipmentRecord:
     image_media_type: str | None
 
 
-__all__ = ["EquipmentRecord"]
+@dataclass(frozen=True, slots=True)
+class EquipmentImageData:
+    content: bytes
+    media_type: str
+
+
+__all__ = ["EquipmentImageData", "EquipmentRecord"]
