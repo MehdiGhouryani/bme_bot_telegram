@@ -5,7 +5,8 @@
 ## وضعیت پروژه
 
 - **Telegram bot:** کد و قابلیت‌های فعلی در src/bme_bot/ حفظ می‌شوند.
-- **Web application:** در مرحله آماده‌سازی معماری و برنامه‌ریزی MVP است؛ پیاده‌سازی وب هنوز آغاز نشده است.
+- **Shared core:** لایه‌ی اولیه‌ی مستقل از framework برای کاتالوگ تجهیزات و بارگذاری محتوای JSON در `src/studentsbme/` ایجاد شده است.
+- **Web application:** هنوز API و رابط کاربری وب ساخته نشده‌اند؛ توسعه‌ی لایه‌ی مشترک در جریان است.
 - **منبع برنامه‌ریزی:** [برنامه مادر MVP](docs/MVP_IMPLEMENTATION_PLAN_FA.md)
 
 ## قابلیت‌های فعلی ربات
@@ -54,7 +55,8 @@
 
 ## ساختار
 
-- src/bme_bot/: برنامه و منطق ربات
+- src/bme_bot/: برنامه و adapterهای ربات تلگرام
+- src/studentsbme/: منطق و loaderهای مشترک، مستقل از Telegram و FastAPI
 - data/: منوها و محتوای JSON
 - content/rewrites/: منابع محتوای تجهیزات
 - tests/: تست‌های خودکار
