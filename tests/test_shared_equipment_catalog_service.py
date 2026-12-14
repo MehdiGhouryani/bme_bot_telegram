@@ -79,13 +79,14 @@ async def test_catalogue_search_matches_device_labels_and_category_breadcrumbs(e
     assert {item["id"] for item in page.items} == {"xray", "ct_scan", "mri"}
 
 
-def test_catalogue_categories_are_ordered_and_include_device_counts(equipment_tree):
+@pytest.mark.asyncio
+async def test_catalogue_categories_are_ordered_and_include_device_counts(equipment_tree):
     service = EquipmentCatalogService(
         equipment_tree,
         FakeEquipmentRepository(equipment_tree["device_line"]),
     )
 
-    categories = service.list_categories()
+    categories = await service.list_categories()
     imaging = next(category for category in categories if category["id"] == "imaging_devices")
 
     assert imaging["label"] == "تصویربرداری پزشکی"
