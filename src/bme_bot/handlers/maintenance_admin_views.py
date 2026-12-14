@@ -141,7 +141,7 @@ async def _render_selected_item_menu_text(item_id: int):
     preview = (text_content or "").strip() or "متن یا کپشنی ثبت نشده است."
     if len(preview) > 500:
         preview = preview[:497] + "..."
-    media_line = f"\nشناسهٔ فایل تلگرام: ثبت شده" if file_id else ""
+    media_line = "\nشناسهٔ فایل تلگرام: ثبت شده" if file_id else ""
     text = (
         f"آیتم #{item_id} — {type_label}\n"
         f"دستگاه: {device} | زیربخش: {section['label']}\n"
