@@ -17,6 +17,7 @@ from studentsbme.infrastructure.sqlite_equipment_repository import (
     DuplicateEquipmentRowsError,
     SQLiteEquipmentRepository,
 )
+from studentsbme.catalog.models import EquipmentImageData
 
 
 ACTIONS = {
@@ -123,6 +124,18 @@ async def test_get_equipment_returns_normalized_fields_and_local_jpeg(repository
     assert record.fields["structure"] == "ساختار دستگاه"
     assert record.image_bytes == b"\xff\xd8\xffjpeg-data"
     assert record.image_media_type == "image/jpeg"
+
+
+@pytest.mark.asyncio
+async def test_get_equipment_image_reads_only_supported_local_image_payloads(repository):
+    image = await repository.get_equipment_image("xray")
+    telegram_reference = await repository.get_equipment_image("ct_scan")
+
+    assert image == EquipmentImageData(
+        content=b"\xff\xd8\xffjpeg-data",
+        media_type="image/jpeg",
+    )
+    assert telegram_reference is None
 
 
 @pytest.mark.asyncio
