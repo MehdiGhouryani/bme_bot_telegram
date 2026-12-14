@@ -56,7 +56,7 @@ export function EducationLibrary() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   if (loading) return <div className="state-panel"><span className="loading-spinner" /><p>در حال دریافت محتوای آموزشی...</p></div>;
   if (error || !faq || !content) {
