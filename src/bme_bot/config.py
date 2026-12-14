@@ -270,6 +270,20 @@ EQUIPMENT_BACKUP_HOUR = int(
     os.getenv("EQUIPMENT_BACKUP_HOUR", str((BACKUP_HOUR + 1) % 24))
 ) % 24
 
+# Snapshot ماهانهٔ مستقل از بکاپ هفتگی؛ پیش‌فرض روز اول هر ماه ساعت ۰۴:۰۰ تهران.
+EQUIPMENT_MONTHLY_BACKUP_ENABLED = os.getenv(
+    "EQUIPMENT_MONTHLY_BACKUP_ENABLED", "true"
+).strip().lower() not in ("false", "0", "no")
+EQUIPMENT_MONTHLY_BACKUP_DAY = min(
+    28, max(1, int(os.getenv("EQUIPMENT_MONTHLY_BACKUP_DAY", "1")))
+)
+EQUIPMENT_MONTHLY_BACKUP_HOUR = int(
+    os.getenv("EQUIPMENT_MONTHLY_BACKUP_HOUR", "4")
+) % 24
+EQUIPMENT_MONTHLY_BACKUP_KEEP = max(
+    1, int(os.getenv("EQUIPMENT_MONTHLY_BACKUP_KEEP", "12"))
+)
+
 
 
 # آستانه‌های هشدار مدیریت رسانه/بکاپ تجهیزات؛ مقدار صفر هشدار همان آستانه را غیرفعال می‌کند.
