@@ -320,7 +320,7 @@ async def confirm_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             admin_id=update.effective_user.id,
         )
         audit_result = await flush_pending_admin_audits()
-    except Exception as save_error:
+    except Exception:
         logger.exception(
             "maintenance add could not be committed device=%s item_key=%s operation_id=%s",
             device, item_key, pending.get("operation_id"),
