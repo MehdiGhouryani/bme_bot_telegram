@@ -32,6 +32,38 @@ def prepare_auth_database(path: Path, *, user_id: int = 42):
         "INSERT INTO users (user_id, is_banned) VALUES (?, 0)",
         (user_id,),
     )
+    connection.execute(
+        "CREATE TABLE admins (user_id INTEGER PRIMARY KEY, added_by INTEGER NOT NULL, added_at TEXT NOT NULL)"
+    )
+    connection.execute(
+        "CREATE TABLE ai_usage (user_id INTEGER PRIMARY KEY, request_count INTEGER DEFAULT 0, "
+        "last_request_date TEXT, last_request_timestamp INTEGER DEFAULT 0)"
+    )
+    connection.execute(
+        "CREATE TABLE feature_limits (feature_name TEXT PRIMARY KEY, daily_limit INTEGER NOT NULL, "
+        "cooldown_seconds INTEGER NOT NULL, unit TEXT NOT NULL DEFAULT 'count')"
+    )
+    connection.execute(
+        "INSERT INTO feature_limits (feature_name, daily_limit, cooldown_seconds) "
+        "VALUES ('ai', 5, 0)"
+    )
+    connection.execute(
+        "CREATE TABLE usage_reservations (reservation_id TEXT PRIMARY KEY, feature_name TEXT NOT NULL, "
+        "table_name TEXT NOT NULL, user_id INTEGER NOT NULL, usage_date TEXT NOT NULL, "
+        "amount INTEGER NOT NULL, reserved_at INTEGER NOT NULL, status TEXT NOT NULL)"
+    )
+    connection.execute(
+        "CREATE TABLE feature_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, "
+        "feature TEXT NOT NULL, detail TEXT, timestamp TEXT NOT NULL)"
+    )
+    connection.execute(
+        "CREATE TABLE ai_token_usage_daily (usage_date TEXT NOT NULL, feature TEXT NOT NULL, "
+        "model TEXT NOT NULL, request_count INTEGER NOT NULL DEFAULT 0, "
+        "prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0, "
+        "total_tokens INTEGER NOT NULL DEFAULT 0, usage_missing_count INTEGER NOT NULL DEFAULT 0, "
+        "truncated_count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, "
+        "PRIMARY KEY (usage_date, feature, model))"
+    )
     connection.commit()
     connection.close()
 
@@ -206,3 +238,108 @@ def test_auth_request_model_rejects_malformed_request_id(tmp_path):
             headers={"Origin": "http://testserver"},
         )
         assert response.status_code == 422
+
+
+
+class FakeAIProvider:
+    def __init__(self):
+        self.calls = []
+
+    def is_configured(self):
+        return True
+
+    async def ask(self, user_question, system_prompt, *, usage_label="general"):
+        self.calls.append((user_question, system_prompt, usage_label))
+        return "پاسخ آموزشی آزمایشی", "test/fake-model"
+
+
+def login_web_client(client, settings):
+    started_response = client.post(
+        "/api/v1/auth/telegram/link/start",
+        headers={"Origin": "http://testserver"},
+    )
+    assert started_response.status_code == 200
+    started = started_response.json()
+    token = parse_qs(urlparse(started["deep_link"]).query)["start"][0][len("link_"):]
+    repository = SQLiteWebAuthRepository(
+        lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
+    )
+    auth_service = WebAuthService(repository, bot_username="studentsbme_bot")
+    assert asyncio.run(
+        auth_service.consume_link_token(token, 42, now=int(time.time()))
+    )
+    completed = client.post(
+        "/api/v1/auth/telegram/link/complete",
+        json={"request_id": started["request_id"]},
+        headers={"Origin": "http://testserver"},
+    )
+    assert completed.status_code == 200
+
+
+def test_ai_endpoint_requires_a_valid_web_session(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    with TestClient(create_app(settings, ai_provider=FakeAIProvider())) as client:
+        response = client.post(
+            "/api/v1/ai/ask",
+            json={"messages": [{"role": "user", "content": "دستگاه ECG چیست؟"}]},
+        )
+
+    assert response.status_code == 401
+
+
+def test_ai_endpoint_uses_shared_quota_and_returns_educational_answer(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    connection = sqlite3.connect(settings.users_db_path)
+    connection.execute(
+        "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 "
+        "WHERE feature_name = 'ai'"
+    )
+    connection.commit()
+    connection.close()
+
+    provider = FakeAIProvider()
+    with TestClient(create_app(settings, ai_provider=provider)) as client:
+        login_web_client(client, settings)
+        payload = {
+            "messages": [
+                {"role": "user", "content": "ECG چه کاربردی دارد؟"},
+                {"role": "assistant", "content": "برای ثبت فعالیت الکتریکی قلب."},
+                {"role": "user", "content": "الکترودها کجا قرار می‌گیرند؟"},
+            ]
+        }
+        response = client.post("/api/v1/ai/ask", json=payload)
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "answer": "پاسخ آموزشی آزمایشی",
+            "model": "test/fake-model",
+        }
+        assert provider.calls[0][2] == "web_assistant"
+        assert "الکترودها کجا قرار می‌گیرند؟" in provider.calls[0][0]
+        assert "جایگزین دفترچه سازنده" in provider.calls[0][1]
+
+        limited = client.post("/api/v1/ai/ask", json=payload)
+        assert limited.status_code == 429
+
+    connection = sqlite3.connect(settings.users_db_path)
+    count = connection.execute(
+        "SELECT request_count FROM ai_usage WHERE user_id = 42"
+    ).fetchone()[0]
+    telemetry = connection.execute(
+        "SELECT COUNT(*) FROM feature_usage WHERE user_id = 42 AND feature = 'ai'"
+    ).fetchone()[0]
+    connection.close()
+    assert count == 1
+    assert telemetry == 1
+
+
+def test_ai_endpoint_rejects_conversation_ending_with_assistant_turn(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    with TestClient(create_app(settings, ai_provider=FakeAIProvider())) as client:
+        login_web_client(client, settings)
+        response = client.post(
+            "/api/v1/ai/ask",
+            json={"messages": [{"role": "assistant", "content": "سلام"}]},
+        )
+
+    assert response.status_code == 422
