@@ -5,50 +5,18 @@
 # مسیر یا تنظیمات محیطی را به‌صورت global بارگذاری نمی‌کند.
 #
 # --- نکات امنیتی/صحت ---
-# - get_allowed_actions(): تنها منبع حقیقت برای اکشن‌های مجاز؛ دیگر به‌صورت
-#   جداگانه در equipment_repository.py هاردکد نیست (قبلاً می‌توانست out-of-sync
-#   شود اگر کسی فقط JSON را ویرایش می‌کرد).
-# - encode_device_action()/decode_device_action(): قالب callback_data سطح ۳
-#   ("device:action") فقط در یک نقطه تعریف شده؛ ساخت و parse هر دو از
-#   همین دو تابع عبور می‌کنند.
-# - _validate_tree(): هنگام بارگذاری، مطمئن می‌شویم هیچ شناسه‌ای شامل جداکننده
-#   نیست — وگرنه encode/decode بی‌صدا نتیجه‌ی غلط می‌دهند. اگر نقض شود، بلافاصله
-#   یک ValueError واضح می‌دهد (fail-fast) به‌جای شکست خاموش در زمان اجرا.
+# - get_allowed_actions(): تنها منبع حقیقت برای اکشن‌های مجاز؛ repositoryها
+#   نباید یک allow-list جداگانه و مستعد out-of-sync نگه دارند.
+# - validate_menu_graph(): مقصدهای نامعتبر، والدهای مبهم و مسیر بازگشت شکسته
+#   را قبل از مصرف کاتالوگ آشکار می‌کند.
 
 import json
-
 from pathlib import Path
 
-# جداکننده‌ی فرمت callback_data سطح ۳: "device{SEP}action"
-DEVICE_ACTION_SEPARATOR = ":"
-
-# پیشوند callback دکمه‌ی ✏️ ادمین: "admin_edit_field:device:action"
-ADMIN_EDIT_FIELD_PREFIX = "admin_edit_field"
-
-# سقف طول callback_data تلگرام (بایت UTF-8). بیشتر از این، تلگرام دکمه را رد
-# می‌کند و کاربر Button_data_invalid می‌بیند.
-CALLBACK_MAX_BYTES = 64
-
-
 def validate_tree(tree: dict) -> None:
-    all_ids = set(tree.get("menus", {}).keys()) | set(tree.get("device_line", {}).keys())
-    bad_ids = sorted(i for i in all_ids if DEVICE_ACTION_SEPARATOR in i)
-    if bad_ids:
-        raise ValueError(
-            f"equipment_menu.json نامعتبر است: شناسه(های) {bad_ids} شامل کاراکتر "
-            f"'{DEVICE_ACTION_SEPARATOR}' هستند که با فرمت callback_data "
-            f"(device{DEVICE_ACTION_SEPARATOR}action{DEVICE_ACTION_SEPARATOR}line) تداخل دارد."
-        )
-
-    # اکشن‌های داخل قالب هم نباید جداکننده داشته باشند (همان دلیل بالا)
-    all_actions = {item["action"] for row in tree.get("device_detail_template", []) for item in row}
-    bad_actions = sorted(a for a in all_actions if DEVICE_ACTION_SEPARATOR in a)
-    if bad_actions:
-        raise ValueError(
-            f"equipment_menu.json نامعتبر است: اکشن(های) {bad_actions} در device_detail_template "
-            f"شامل کاراکتر '{DEVICE_ACTION_SEPARATOR}' هستند."
-        )
-
+    """Validate the framework-neutral equipment catalogue structure."""
+    if not isinstance(tree, dict):
+        raise ValueError("equipment_menu.json must contain a JSON object")
     validate_menu_graph(tree)
 
 
@@ -91,12 +59,6 @@ def validate_menu_graph(tree: dict) -> None:
                 if not isinstance(target, str) or not target or target not in known_targets:
                     raise ValueError(
                         f"equipment_menu.json نامعتبر است: مقصد ناشناخته‌ی دکمه {target!r} در {section}"
-                    )
-                size = len(target.encode("utf-8"))
-                if size > CALLBACK_MAX_BYTES:
-                    raise ValueError(
-                        f"equipment_menu.json نامعتبر است: callback_data دکمه {target!r} "
-                        f"{size} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت بیشتر است."
                     )
                 if target in seen_targets:
                     raise ValueError(
@@ -146,31 +108,6 @@ def validate_menu_graph(tree: dict) -> None:
             )
 
 
-def validate_callback_lengths(tree: dict) -> None:
-    """بدترین callback هر ترکیب (دستگاه × اکشن) باید زیر سقف تلگرام بماند.
-
-    دو فرمت بررسی می‌شود: دکمه‌ی جزئیات (device:action) و دکمه‌ی ✏️ ادمین
-    (admin_edit_field:device:action). شکست این چک یعنی بات بالا نمی‌آید
-    (fail-fast) — بهتر از این‌که کاربر در runtime با Button_data_invalid روبه‌رو شود.
-    """
-    actions = {item["action"] for row in tree.get("device_detail_template", []) for item in row}
-    worst_len, worst = 0, ""
-    for device in tree.get("device_line", {}):
-        for action in actions:
-            for candidate in (
-                f"{device}{DEVICE_ACTION_SEPARATOR}{action}",
-                f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}{device}{DEVICE_ACTION_SEPARATOR}{action}",
-            ):
-                size = len(candidate.encode("utf-8"))
-                if size > worst_len:
-                    worst_len, worst = size, candidate
-    if worst_len > CALLBACK_MAX_BYTES:
-        raise ValueError(
-            f"equipment_menu.json نامعتبر است: callback_data {worst!r} "
-            f"{worst_len} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت تلگرام بیشتر است."
-        )
-
-
 def load_equipment_tree(path: str | Path) -> dict:
     """Load and validate the menu tree from an explicitly supplied JSON path.
 
@@ -183,7 +120,6 @@ def load_equipment_tree(path: str | Path) -> dict:
     if not isinstance(tree, dict):
         raise ValueError("equipment_menu.json must contain a JSON object")
     validate_tree(tree)
-    validate_callback_lengths(tree)
     return tree
 
 
@@ -219,49 +155,7 @@ def get_allowed_actions(tree: dict) -> frozenset:
     )
 
 
-def encode_device_action(device: str, action: str) -> str:
-    """قالب callback_data سطح ۳ را در یک نقطه‌ی واحد می‌سازد — طرف مقابل
-    decode_device_action است."""
-    return f"{device}{DEVICE_ACTION_SEPARATOR}{action}"
-
-
-def decode_device_action(tree: dict, data: str):
-    """Decode current and legacy callbacks against the supplied catalogue."""
-    parts = data.split(DEVICE_ACTION_SEPARATOR, 2)
-    if len(parts) == 2:
-        device, action = parts
-        legacy_line = None
-    elif len(parts) == 3:
-        device, action, legacy_line = parts
-    else:
-        return None
-
-    if not is_device(tree, device) or action not in get_allowed_actions(tree):
-        return None
-    line = get_device_line(tree, device)
-    if legacy_line is not None and legacy_line != line:
-        return None
-    return device, action, line
-
-
-def decode_admin_edit_field(tree: dict, data: str):
-    """Decode current and legacy admin-edit callback formats."""
-    prefix = f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}"
-    if not data.startswith(prefix):
-        return None
-    decoded = decode_device_action(tree, data[len(prefix):])
-    if decoded is None:
-        return None
-    device, action, _line = decoded
-    return device, action
-
 __all__ = [
-    "ADMIN_EDIT_FIELD_PREFIX",
-    "CALLBACK_MAX_BYTES",
-    "DEVICE_ACTION_SEPARATOR",
-    "decode_admin_edit_field",
-    "decode_device_action",
-    "encode_device_action",
     "get_allowed_actions",
     "get_device_detail_template",
     "get_device_line",
@@ -270,7 +164,6 @@ __all__ = [
     "is_device",
     "is_menu",
     "load_equipment_tree",
-    "validate_callback_lengths",
     "validate_menu_graph",
     "validate_tree",
 ]
