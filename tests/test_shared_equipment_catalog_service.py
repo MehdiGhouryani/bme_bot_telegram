@@ -79,6 +79,42 @@ async def test_catalogue_search_matches_device_labels_and_category_breadcrumbs(e
     assert {item["id"] for item in page.items} == {"xray", "ct_scan", "mri"}
 
 
+def test_catalogue_categories_are_ordered_and_include_device_counts(equipment_tree):
+    service = EquipmentCatalogService(
+        equipment_tree,
+        FakeEquipmentRepository(equipment_tree["device_line"]),
+    )
+
+    categories = service.list_categories()
+    imaging = next(category for category in categories if category["id"] == "imaging_devices")
+
+    assert imaging["label"] == "تصویربرداری پزشکی"
+    assert imaging["path"] == ["تجهیزات تشخیصی", "تصویربرداری پزشکی"]
+    assert imaging["device_count"] == 7
+
+
+@pytest.mark.asyncio
+async def test_catalogue_can_filter_by_category_id(equipment_tree):
+    repository = FakeEquipmentRepository({"xray", "ct_scan", "mri", "ecg"})
+    service = EquipmentCatalogService(equipment_tree, repository)
+
+    page = await service.list_equipment(category_id="imaging_devices")
+
+    assert page.total == 3
+    assert {item["id"] for item in page.items} == {"xray", "ct_scan", "mri"}
+
+
+@pytest.mark.asyncio
+async def test_catalogue_rejects_unknown_category_id(equipment_tree):
+    service = EquipmentCatalogService(
+        equipment_tree,
+        FakeEquipmentRepository(equipment_tree["device_line"]),
+    )
+
+    with pytest.raises(ValueError, match="unknown category_id"):
+        await service.list_equipment(category_id="not-a-category")
+
+
 @pytest.mark.asyncio
 async def test_catalogue_search_also_matches_database_content(equipment_tree):
     repository = FakeEquipmentRepository(
