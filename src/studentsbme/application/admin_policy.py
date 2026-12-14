@@ -8,10 +8,10 @@ from collections.abc import Iterable
 
 def is_admin_user(
     user_id: int | str,
-    static_admin_ids: Iterable[int | str],
-    dynamic_admin_ids: Iterable[int | str],
+    static_admin_ids: Iterable[str],
+    dynamic_admin_ids: Iterable[str],
 ) -> bool:
-    """Return whether an identity belongs to either configured admin set."""
+    """Check string-normalized static and dynamic IDs supplied by the adapter."""
     target = str(user_id)
     # The bot adapter keeps static IDs as a sequence of strings and dynamic
     # IDs as a set of strings. Preserve O(1) lookup for the dynamic cache.
