@@ -312,7 +312,7 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] logging امن، request ID، هدرهای امنیتی و ثبت متادیتای درخواست بدون query/body/token
 - [x] احراز هویت deep-link، مصرف یک‌بار token در bot، polling وضعیت، session cookie امن، logout و رد کاربران banned
 - [ ] rate limit لبه شبکه برای ساخت لینک ورود و درخواست‌های AI (reverse proxy پیش از انتشار عمومی)
-- [x] AI API با نشست معتبر، conversation turns محدود، policy آموزشی، سهمیه و cooldown مشترک با ربات، bypass مجاز ادمین و telemetry بدون متن گفتگو
+- [x] AI API با نشست معتبر، conversation turns محدود، policy آموزشی، context اختیاری از رکورد واقعی تجهیز، سهمیه و cooldown مشترک با ربات، bypass مجاز ادمین و telemetry بدون متن گفتگو
 - [x] بکاپ فوری دیتابیس تجهیزات از endpoint ادمین: SQLite Backup API، integrity check، gzip round-trip، فایل/پوشه خصوصی، rotation و عدم ارسال داده به مرورگر
 - [x] تست مسیرهای عمومی API، اعتبارسنجی query/pagination و enforce شدن read-only بودن دیتابیس تجهیزات
 - [x] تست‌های auth برای replay، مصرف هم‌زمان، Origin، cookie، session revocation، banned user و AI quota
