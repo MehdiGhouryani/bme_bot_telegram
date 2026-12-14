@@ -66,15 +66,24 @@ class SQLiteMigrationRunner:
             await connection.execute("BEGIN IMMEDIATE")
             try:
                 async with connection.execute(
-                    "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+                    "SELECT version, name FROM schema_migrations ORDER BY version"
                 ) as cursor:
-                    row = await cursor.fetchone()
-                current_version = int(row[0] if row else 0)
+                    history = await cursor.fetchall()
+                applied_versions = [int(row[0]) for row in history]
+                current_version = applied_versions[-1] if applied_versions else 0
                 latest_registered = len(self._migrations)
+                if applied_versions != list(range(1, current_version + 1)):
+                    raise MigrationError("database migration history contains a version gap")
                 if current_version > latest_registered:
                     raise MigrationError(
                         "database schema is newer than the registered migration set"
                     )
+                for version, name in history:
+                    expected_name = self._migrations[int(version) - 1].name
+                    if name != expected_name:
+                        raise MigrationError(
+                            f"migration name mismatch for version {version}"
+                        )
 
                 applied: list[int] = []
                 for migration in self._migrations:
