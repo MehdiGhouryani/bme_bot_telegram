@@ -37,7 +37,6 @@ from ..utils.text_chunking import utf16_len
 from . import equipment_connection, equipment_operation_ledger
 from .. import maintenance_catalog, equipment_tree
 
-
 def _validate_section(device_name: str, item_key: str) -> None:
     if not isinstance(device_name, str) or not device_name.strip():
         raise ValueError("device_name must be a non-empty string")
@@ -49,11 +48,9 @@ def _validate_section(device_name: str, item_key: str) -> None:
     ):
         raise ValueError(f"unknown maintenance item_key: {item_key!r}")
 
-
 def _validate_item_id(item_id: int) -> None:
     if not isinstance(item_id, int) or isinstance(item_id, bool) or item_id < 1:
         raise ValueError("item_id must be a positive integer")
-
 
 def _validate_section_label(label: str) -> str:
     if not isinstance(label, str):
@@ -64,7 +61,6 @@ def _validate_section_label(label: str) -> str:
     if any(ord(char) < 32 or ord(char) == 127 for char in normalized):
         raise ValueError("section label contains unsupported control characters")
     return normalized
-
 
 async def _ensure_sections_table(conn) -> None:
     await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_sections
@@ -80,7 +76,6 @@ async def _ensure_sections_table(conn) -> None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_maintenance_sections_label "
         "ON device_maintenance_sections(device_name, lower(label))"
     )
-
 
 async def _ensure_device_sections(conn, device_name: str) -> None:
     """Idempotently migrate the four legacy sections for one device."""
@@ -101,7 +96,6 @@ async def _ensure_device_sections(conn, device_name: str) -> None:
         parameters,
     )
 
-
 async def _assert_section_exists(conn, device_name: str, item_key: str) -> None:
     _validate_section(device_name, item_key)
     await _ensure_device_sections(conn, device_name)
@@ -111,7 +105,6 @@ async def _assert_section_exists(conn, device_name: str, item_key: str) -> None:
     ) as cursor:
         if await cursor.fetchone() is None:
             raise ValueError(f"unknown maintenance section for device: {device_name}:{item_key}")
-
 
 def _validate_new_item(
     device_name: str, item_key: str, content_type: str,
@@ -135,7 +128,6 @@ def _validate_new_item(
     if text_content is not None and utf16_len(text_content) > 4096:
         raise ValueError("stored maintenance text must not exceed Telegram's 4096 UTF-16-unit limit")
 
-
 async def _ensure_item_revisions_table(conn) -> None:
     """Create per-section content revisions for optimistic concurrency checks."""
     await conn.execute("""CREATE TABLE IF NOT EXISTS device_maintenance_revisions
@@ -143,7 +135,6 @@ async def _ensure_item_revisions_table(conn) -> None:
                        item_key TEXT NOT NULL,
                        revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
                        PRIMARY KEY (device_name, item_key))""")
-
 
 async def get_sections(device_name: str) -> list[dict]:
     """Return device-specific sections in their stable display order."""
@@ -172,7 +163,6 @@ async def get_sections(device_name: str) -> list[dict]:
         for row in rows
     ]
 
-
 async def get_section(device_name: str, item_key: str) -> dict | None:
     # Callback data is user-controlled. Treat unknown/malformed lookup keys as
     # an absent section; mutation methods still raise on invalid input.
@@ -199,7 +189,6 @@ async def get_section(device_name: str, item_key: str) -> dict | None:
         "item_key": row[0], "label": row[1], "display_order": int(row[2]),
         "is_custom": bool(row[3]), "version": int(row[4]), "item_count": int(row[5]),
     }
-
 
 async def create_section(
     device_name: str, label: str, *,
@@ -258,7 +247,6 @@ async def create_section(
             await conn.rollback()
             raise
 
-
 async def rename_section(
     device_name: str, item_key: str, label: str, *,
     expected_version: int, operation_id: str, admin_id: int,
@@ -313,7 +301,6 @@ async def rename_section(
         except Exception:
             await conn.rollback()
             raise
-
 
 async def delete_section(
     device_name: str, item_key: str, *,
@@ -382,6 +369,14 @@ async def delete_section(
             await conn.rollback()
             raise
 
+async def _get_item_revision(conn, device_name: str, item_key: str) -> int:
+    async with conn.execute(
+        "SELECT revision FROM device_maintenance_revisions "
+        "WHERE device_name = ? AND item_key = ?",
+        (device_name, item_key),
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row[0]) if row else 0
 
 async def _bump_item_revision(conn, device_name: str, item_key: str) -> None:
     await conn.execute(
@@ -390,7 +385,6 @@ async def _bump_item_revision(conn, device_name: str, item_key: str) -> None:
         "revision = device_maintenance_revisions.revision + 1",
         (device_name, item_key),
     )
-
 
 async def setup_tables() -> None:
     """جدول‌های device_maintenance_status و device_maintenance_items را در
@@ -420,7 +414,6 @@ async def setup_tables() -> None:
         await equipment_operation_ledger.ensure_operation_ledger(conn)
         await conn.commit()
 
-
 async def _ensure_status_version_column(conn) -> None:
     async with conn.execute("PRAGMA table_info(device_maintenance_status)") as cursor:
         columns = {row[1] for row in await cursor.fetchall()}
@@ -429,7 +422,6 @@ async def _ensure_status_version_column(conn) -> None:
             "ALTER TABLE device_maintenance_status "
             "ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
         )
-
 
 async def get_enabled_state(device_name: str) -> tuple[bool, int]:
     """Return (enabled, version); version invalidates stale admin menus."""
@@ -443,11 +435,9 @@ async def get_enabled_state(device_name: str) -> tuple[bool, int]:
         await conn.commit()
         return (bool(row[0]), int(row[1])) if row else (False, 0)
 
-
 async def is_enabled(device_name: str) -> bool:
     enabled, _version = await get_enabled_state(device_name)
     return enabled
-
 
 async def set_enabled(
     device_name: str, enabled: bool, *,
@@ -508,7 +498,6 @@ async def set_enabled(
             await conn.rollback()
             raise
 
-
 async def get_item_counts(device_name: str) -> dict:
     """تعداد آیتم هر زیربخش برای یک دستگاه، فقط با یک کوئری (نه ۴ کوئری
     جدا). کلیدهایی که هیچ آیتمی ندارند اصلاً در دیکشنری برگشتی نیستند —
@@ -522,12 +511,10 @@ async def get_item_counts(device_name: str) -> dict:
             rows = await cursor.fetchall()
             return {item_key: count for item_key, count in rows}
 
-
 async def get_populated_item_keys(device_name: str) -> list:
     """Return populated, device-specific sections in administrator-defined order."""
     sections = await get_sections(device_name)
     return [section["item_key"] for section in sections if section["item_count"] > 0]
-
 
 async def has_any_content(device_name: str) -> bool:
     async with equipment_connection.get_connection() as conn:
@@ -536,7 +523,6 @@ async def has_any_content(device_name: str) -> bool:
             (device_name,),
         ) as cursor:
             return (await cursor.fetchone()) is not None
-
 
 async def get_items(device_name: str, item_key: str) -> list:
     """آیتم‌های یک زیربخش به ترتیب نمایش. هر آیتم: (content_type,
@@ -548,7 +534,6 @@ async def get_items(device_name: str, item_key: str) -> list:
             (device_name, item_key),
         ) as cursor:
             return await cursor.fetchall()
-
 
 async def get_items_with_ids(device_name: str, item_key: str) -> list[tuple]:
     """Return admin-facing item rows with stable IDs and the section revision.
@@ -571,7 +556,6 @@ async def get_items_with_ids(device_name: str, item_key: str) -> list[tuple]:
         await conn.commit()
         return rows
 
-
 async def get_item_snapshot(item_id: int) -> tuple | None:
     """Return one item plus its owning section's revision in one SQL snapshot.
 
@@ -592,7 +576,6 @@ async def get_item_snapshot(item_id: int) -> tuple | None:
             row = await cursor.fetchone()
         await conn.commit()
         return row
-
 
 async def update_item_text(
     device_name: str, item_key: str, item_id: int, text_content: str, *,
@@ -633,13 +616,7 @@ async def update_item_text(
                 if not is_new_operation:
                     await conn.commit()
                     return False
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
+            current_revision = await _get_item_revision(conn, device_name, item_key)
             if current_revision != expected_revision:
                 await conn.rollback()
                 return False
@@ -654,8 +631,6 @@ async def update_item_text(
                 await conn.rollback()
                 return False
 
-
-
             await conn.execute(
                 "UPDATE device_maintenance_items SET text_content = ? "
                 "WHERE id = ? AND device_name = ? AND item_key = ?",
@@ -667,7 +642,6 @@ async def update_item_text(
         except Exception:
             await conn.rollback()
             raise
-
 
 async def update_item_media(
     device_name: str, item_key: str, item_id: int, content_type: str, file_id: str, *,
@@ -713,13 +687,7 @@ async def update_item_media(
             if not is_new:
                 await conn.commit()
                 return False
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
+            current_revision = await _get_item_revision(conn, device_name, item_key)
             if current_revision != expected_revision:
                 await conn.rollback()
                 return False
@@ -750,7 +718,6 @@ async def update_item_media(
         except Exception:
             await conn.rollback()
             raise
-
 
 async def delete_single_item(
     device_name: str, item_key: str, item_id: int, *,
@@ -786,13 +753,7 @@ async def delete_single_item(
                 if not is_new_operation:
                     await conn.commit()
                     return False
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
+            current_revision = await _get_item_revision(conn, device_name, item_key)
             if current_revision != expected_revision:
                 await conn.rollback()
                 return False
@@ -807,8 +768,6 @@ async def delete_single_item(
                 await conn.rollback()
                 return False
             deleted_order = int(item_row[0])
-
-
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items "
@@ -827,7 +786,6 @@ async def delete_single_item(
             await conn.rollback()
             raise
 
-
 async def get_item_clear_snapshot(device_name: str, item_key: str) -> tuple[int, int]:
     """Return (item_count, revision) from one SQLite statement snapshot."""
     async with equipment_connection.get_connection() as conn:
@@ -840,7 +798,6 @@ async def get_item_clear_snapshot(device_name: str, item_key: str) -> tuple[int,
         ) as cursor:
             row = await cursor.fetchone()
         return (int(row[0]), int(row[1])) if row else (0, 0)
-
 
 async def add_item(
     device_name: str, item_key: str, content_type: str, text_content: str | None, file_id: str | None,
@@ -897,7 +854,6 @@ async def add_item(
             await conn.rollback()
             raise
 
-
 async def clear_item(
     device_name: str, item_key: str, *,
     operation_id: str | None = None, admin_id: int | None = None,
@@ -939,18 +895,10 @@ async def clear_item(
                 if not is_new_operation:
                     await conn.commit()
                     return False
-            async with conn.execute(
-                "SELECT revision FROM device_maintenance_revisions "
-                "WHERE device_name = ? AND item_key = ?",
-                (device_name, item_key),
-            ) as cursor:
-                revision_row = await cursor.fetchone()
-            current_revision = int(revision_row[0]) if revision_row else 0
+            current_revision = await _get_item_revision(conn, device_name, item_key)
             if expected_revision is not None and current_revision != expected_revision:
                 await conn.rollback()
                 return False
-
-
 
             await conn.execute(
                 "DELETE FROM device_maintenance_items WHERE device_name = ? AND item_key = ?",
