@@ -11,12 +11,19 @@
 # یک تغییر هر دو مسیر را پوشش می‌دهد بدون نیاز به شاخه‌بندی جداگانه برای
 # callback_query.
 
+import logging
+
 from telegram import Update
+from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
-from ..db import users_repository
+from ..db import app_connection, users_repository
 from ..keyboards import reply_keyboards
 from ..utils.pending_user_state import clear_pending_user_state
+from studentsbme.application.web_auth import WebAuthService
+from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
+
+logger = logging.getLogger(__name__)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -29,9 +36,41 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await users_repository.save_user(user.id, user.username, update.effective_chat.id)
 
+    welcome_text = "سلام! به ربات دستیار مهندسی پزشکی خوش آمدید."
+    args = getattr(context, "args", None) or []
+    payload = args[0] if args and isinstance(args[0], str) else ""
+
+    if payload.startswith("link_"):
+        if update.effective_chat.type != ChatType.PRIVATE:
+            welcome_text = (
+                "برای امنیت، اتصال حساب وب فقط از طریق گفت‌وگوی خصوصی با ربات انجام می‌شود."
+            )
+        else:
+            token = payload[len("link_"):]
+            try:
+                auth_repository = SQLiteWebAuthRepository(app_connection.get_connection)
+                auth_service = WebAuthService(auth_repository)
+                linked = await auth_service.consume_link_token(token, user.id)
+            except Exception as exc:
+                # Never log the one-time token or the full deep-link payload.
+                logger.warning(
+                    "web account link could not be processed error_type=%s",
+                    type(exc).__name__,
+                )
+                welcome_text = (
+                    "اتصال وب در حال حاضر آماده نیست. لطفاً کمی بعد دوباره تلاش کنید."
+                )
+            else:
+                welcome_text = (
+                    "حساب تلگرام شما با موفقیت به وب‌اپ StudentsBME متصل شد. "
+                    "به مرورگر برگردید تا ورود را تکمیل کنید."
+                    if linked else
+                    "لینک اتصال نامعتبر یا منقضی شده است. از وب‌اپ لینک تازه دریافت کنید."
+                )
+
     reply_markup = reply_keyboards.main_menu_keyboard(one_time=True)
     await update.effective_message.reply_text(
-        "سلام! به ربات دستیار مهندسی پزشکی خوش آمدید.\nلطفاً یک گزینه را انتخاب کنید:",
+        f"{welcome_text}\n\nلطفاً یک گزینه را انتخاب کنید:",
         reply_markup=reply_markup,
     )
 
