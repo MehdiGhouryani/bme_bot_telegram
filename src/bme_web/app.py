@@ -86,7 +86,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
 
     @router.get("/equipment/categories")
     async def equipment_categories(request: Request):
-        return {"items": request.app.state.equipment_catalog.list_categories()}
+        categories = await request.app.state.equipment_catalog.list_categories()
+        return {"items": categories}
 
     @router.get("/equipment")
     async def list_equipment(
@@ -98,7 +99,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     ):
         catalog = request.app.state.equipment_catalog
         if category_id is not None and category_id not in {
-            category["id"] for category in catalog.list_categories()
+            category["id"] for category in await catalog.list_categories()
         }:
             raise HTTPException(status_code=404, detail="equipment category not found")
         result = await catalog.list_equipment(
