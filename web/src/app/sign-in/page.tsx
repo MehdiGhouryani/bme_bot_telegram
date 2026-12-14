@@ -47,7 +47,7 @@ export default function SignInPage() {
         setStatus(result.status);
         if (result.status === "linked" && !completing.current) {
           completing.current = true;
-          const session = await apiRequest<AuthSession>("/auth/telegram/link/complete", {
+          await apiRequest<AuthSession>("/auth/telegram/link/complete", {
             method: "POST",
             body: JSON.stringify({ request_id: request.request_id }),
           });
