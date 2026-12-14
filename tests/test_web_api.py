@@ -146,7 +146,6 @@ def test_api_does_not_start_when_reference_equipment_database_is_missing(tmp_pat
         data_dir=PROJECT_ROOT / "data",
         equipment_db_path=tmp_path / "missing.db",
         users_db_path=tmp_path / "users.db",
-        allowed_origins=(),
         docs_enabled=False,
     )
     with pytest.raises(sqlite3.OperationalError):
