@@ -154,8 +154,13 @@ def test_web_auth_requires_a_valid_bot_username():
             object(),
             bot_username="invalid username",
         )
+
+
+@pytest.mark.asyncio
+async def test_web_auth_start_requires_configured_bot_username():
+    service = WebAuthService(object())
     with pytest.raises(WebAuthNotConfigured, match="not configured"):
-        WebAuthService(object()).start_link  # method is available, config is checked on call
+        await service.start_link(now=1_000)
 
 
 def test_web_auth_use_case_has_no_bot_or_web_framework_imports():
