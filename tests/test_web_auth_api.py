@@ -131,6 +131,37 @@ def test_telegram_link_flow_sets_http_only_cookie_and_supports_logout(tmp_path):
         assert client.get("/api/v1/auth/me").status_code == 401
 
 
+def test_banned_user_session_is_rejected_and_cookie_is_cleared(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    with TestClient(create_app(settings)) as client:
+        started = client.post(
+            "/api/v1/auth/telegram/link/start",
+            headers={"Origin": "http://testserver"},
+        ).json()
+        token = parse_qs(urlparse(started["deep_link"]).query)["start"][0][len("link_"):]
+        repository = SQLiteWebAuthRepository(
+            lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
+        )
+        assert asyncio.run(repository.consume_link_token(token, 42, int(time.time())))
+
+        completed = client.post(
+            "/api/v1/auth/telegram/link/complete",
+            json={"request_id": started["request_id"]},
+            headers={"Origin": "http://testserver"},
+        )
+        assert completed.status_code == 200
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+        connection = sqlite3.connect(settings.users_db_path)
+        connection.execute("UPDATE users SET is_banned = 1 WHERE user_id = 42")
+        connection.commit()
+        connection.close()
+
+        rejected = client.get("/api/v1/auth/me")
+        assert rejected.status_code == 401
+        assert "max-age=0" in rejected.headers.get("set-cookie", "").lower()
+
+
 def test_auth_post_endpoints_reject_cross_origin_requests(tmp_path):
     settings = make_auth_settings(tmp_path)
     with TestClient(create_app(settings)) as client:
