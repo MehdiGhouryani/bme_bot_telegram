@@ -25,7 +25,7 @@ def make_runner(db_path, migrations=WEB_AUTH_MIGRATIONS):
     return SQLiteMigrationRunner(
         lambda: aiosqlite.connect(db_path, timeout=10),
         migrations,
-        history_table="web_web_schema_migrations",
+        history_table="web_schema_migrations",
     )
 
 
