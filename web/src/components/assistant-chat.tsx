@@ -6,14 +6,14 @@ import { apiRequest, ApiError, type AuthSession, type ChatTurn } from "@/lib/api
 
 type AIResponse = { answer: string; model: string };
 
-export function AssistantChat() {
+export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?: string }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [messages, setMessages] = useState<ChatTurn[]>([
     { role: "assistant", content: "سلام! من دستیار آموزشی StudentsBME هستم. درباره تجهیزات پزشکی، اصول عملکرد یا مفاهیم مهندسی پزشکی چه سؤالی داری؟" },
   ]);
   const [input, setInput] = useState("");
-  const [equipmentId, setEquipmentId] = useState("");
+  const [equipmentId, setEquipmentId] = useState(initialEquipmentId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -24,8 +24,6 @@ export function AssistantChat() {
       .then((data) => { if (active) setSession(data); })
       .catch(() => { if (active) setSession(null); })
       .finally(() => { if (active) setCheckingSession(false); });
-    const queryId = new URLSearchParams(window.location.search).get("equipment_id");
-    if (queryId) setEquipmentId(queryId);
     return () => { active = false; };
   }, []);
 
