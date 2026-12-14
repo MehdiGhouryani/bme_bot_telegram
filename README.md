@@ -104,3 +104,28 @@
 - docs/: برنامه مادر MVP
 
 برای ترتیب توسعه وب‌اپ، مرزبندی معماری و معیارهای پذیرش، سند برنامه MVP را مطالعه کنید.
+
+
+## اجرای وب‌اپ
+
+در یک ترمینال، API را از ریشه مخزن اجرا کن:
+
+    PYTHONPATH=src uvicorn bme_web.app:app --host 127.0.0.1 --port 8000
+
+در ترمینال دوم:
+
+    cd web
+    npm install
+    npm run dev
+
+سپس `http://localhost:3000` را باز کن. در حالت توسعه، Next.js درخواست‌های `/api/v1` را به `http://127.0.0.1:8000` می‌فرستد؛ برای تغییر مقصد، `API_ORIGIN` را در محیط فرایند Next تنظیم کن.
+
+برای ساخت production:
+
+    cd web
+    npm run lint
+    npm run typecheck
+    npm run build
+    npm start
+
+در production، reverse proxy باید مسیر `/api/v1` را به FastAPI و سایر مسیرها را به Next.js بفرستد. مقدار `API_ORIGIN` در فرایند Next نیز باید به origin داخلی API اشاره کند تا صفحات server-rendered بتوانند داده را دریافت کنند. کوکی نشست و endpointهای تغییردهنده باید روی همان origin مرورگر باقی بمانند.
