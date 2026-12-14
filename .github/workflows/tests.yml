@@ -44,7 +44,7 @@ jobs:
           python -m pip check
 
       - name: Lint shared and web backend Python
-        run: ruff check src/studentsbme src/bme_web
+        run: ruff check src
 
       - name: Audit tracked equipment database
         env:
