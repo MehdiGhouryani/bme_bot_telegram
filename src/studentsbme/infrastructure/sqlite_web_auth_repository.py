@@ -19,10 +19,14 @@ class SQLiteWebAuthRepository:
         async with self._connection_factory() as connection:
             async with connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' "
-                "AND name IN ('web_auth_requests', 'web_sessions')"
+                "AND name IN ('web_auth_requests', 'web_sessions', 'users')"
             ) as cursor:
                 names = {row[0] for row in await cursor.fetchall()}
-        return names == {"web_auth_requests", "web_sessions"}
+            if names != {"web_auth_requests", "web_sessions", "users"}:
+                return False
+            async with connection.execute("PRAGMA table_info(users)") as cursor:
+                user_columns = {row[1] for row in await cursor.fetchall()}
+        return "is_banned" in user_columns
 
     async def create_link_request(
         self,
