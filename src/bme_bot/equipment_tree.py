@@ -31,7 +31,11 @@ def _validate_tree(tree: dict) -> None:
             f"(device{DEVICE_ACTION_SEPARATOR}action{DEVICE_ACTION_SEPARATOR}line) تداخل دارد."
         )
 
-    actions = _shared.get_allowed_actions(tree)
+    actions = {
+        item["action"]
+        for row in tree.get("device_detail_template", [])
+        for item in row
+    }
     bad_actions = sorted(action for action in actions if DEVICE_ACTION_SEPARATOR in action)
     if bad_actions:
         raise ValueError(
