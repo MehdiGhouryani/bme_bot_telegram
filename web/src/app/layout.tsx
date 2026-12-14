@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   },
   description: "کتابخانه تجهیزات پزشکی، محتوای آموزشی و دستیار هوشمند مهندسی پزشکی.",
   applicationName: "StudentsBME",
+  icons: { icon: "/brand-logo.jpg" },
 };
 
 export const viewport: Viewport = {
@@ -23,8 +24,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="fa" dir="rtl">
       <body>
         <div className="app-shell">
+          <a className="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
           <SiteHeader />
-          <main className="main-content">{children}</main>
+          <main id="main-content" className="main-content" tabIndex={-1}>{children}</main>
           <SiteFooter />
         </div>
       </body>
