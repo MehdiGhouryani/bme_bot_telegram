@@ -12,6 +12,11 @@ from .. import config
 from ..db import ai_token_usage_repository
 from ..utils import messages
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
+from studentsbme.application.ai_assistant import (
+    AIResponseEmpty,
+    AIResponseIncomplete,
+    AIServiceUnavailable as SharedAIServiceUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,23 +32,11 @@ _PROVIDER_KEYS = {
 }
 
 
-class AIResponseEmpty(Exception):
-    def __init__(self, blocked: bool = False):
-        super().__init__("empty AI response")
-        self.blocked = blocked
+class AIServiceUnavailable(SharedAIServiceUnavailable):
+    """Provider adapter exception; retains the bot's established default text."""
 
-
-class AIServiceUnavailable(Exception):
     def __init__(self, message: str = NO_API_KEY_MESSAGE):
         super().__init__(message)
-
-
-class AIResponseIncomplete(Exception):
-    """Provider stopped at its output-token limit; partial content is unsafe to use."""
-
-    def __init__(self, finish_reason: str | None = None):
-        super().__init__("AI response reached the output-token limit")
-        self.finish_reason = finish_reason
 
 
 def _is_output_truncated(finish_reason) -> bool:
