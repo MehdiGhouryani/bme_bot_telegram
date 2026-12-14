@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 
@@ -26,6 +27,8 @@ class SQLiteMigrationRunner:
         self,
         connection_factory: Callable[[], Any],
         migrations: Iterable[Migration],
+        *,
+        history_table: str = "schema_migrations",
     ):
         ordered = tuple(sorted(migrations, key=lambda item: item.version))
         versions = [migration.version for migration in ordered]
@@ -41,8 +44,13 @@ class SQLiteMigrationRunner:
                 for statement in migration.statements
             ):
                 raise ValueError("each migration must contain non-empty SQL statements")
+        if not isinstance(history_table, str) or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*", history_table
+        ):
+            raise ValueError("history_table must be a safe SQLite identifier")
         self._connection_factory = connection_factory
         self._migrations = ordered
+        self._history_table = f'"{history_table}"'
 
     async def apply_pending(self) -> tuple[int, ...]:
         """Apply every pending migration in one BEGIN IMMEDIATE transaction."""
@@ -55,7 +63,7 @@ class SQLiteMigrationRunner:
                 await cursor.fetchone()
 
             await connection.execute(
-                """CREATE TABLE IF NOT EXISTS schema_migrations (
+                f"""CREATE TABLE IF NOT EXISTS {self._history_table} (
                     version INTEGER PRIMARY KEY CHECK (version > 0),
                     name TEXT NOT NULL,
                     applied_at TEXT NOT NULL
@@ -66,7 +74,7 @@ class SQLiteMigrationRunner:
             await connection.execute("BEGIN IMMEDIATE")
             try:
                 async with connection.execute(
-                    "SELECT version, name FROM schema_migrations ORDER BY version"
+                    f"SELECT version, name FROM {self._history_table} ORDER BY version"
                 ) as cursor:
                     history = await cursor.fetchall()
                 applied_versions = [int(row[0]) for row in history]
@@ -100,7 +108,7 @@ class SQLiteMigrationRunner:
 
                     applied_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
                     await connection.execute(
-                        "INSERT INTO schema_migrations (version, name, applied_at) "
+                        f"INSERT INTO {self._history_table} (version, name, applied_at) "
                         "VALUES (?, ?, ?)",
                         (migration.version, migration.name, applied_at),
                     )
