@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from studentsbme.catalog.equipment_tree import get_device_catalog_entries
-from studentsbme.infrastructure.sqlite_equipment_repository import EquipmentRecord
+from studentsbme.catalog.models import EquipmentRecord
 
 
 class EquipmentRepository(Protocol):
