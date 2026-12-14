@@ -19,7 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from bme_bot import config, equipment_tree  # noqa: E402
 from bme_bot.db import admin_actions_repository, equipment_repository  # noqa: E402
-from bme_bot.handlers import equipment_admin_edit  # noqa: E402
+from bme_bot.handlers import equipment_admin_edit, equipment_admin_photo_edit  # noqa: E402
 from bme_bot.keyboards import reply_keyboards  # noqa: E402
 
 
@@ -333,7 +333,7 @@ async def test_receive_new_photo_ignores_upload_from_another_chat():
 
 @pytest.mark.asyncio
 async def test_receive_new_photo_previews_largest_size_without_saving(temp_equipment_db, monkeypatch):
-    monkeypatch.setattr(equipment_admin_edit, "normalize_equipment_photo", lambda data: data)
+    monkeypatch.setattr(equipment_admin_photo_edit, "normalize_equipment_photo", lambda data: data)
     bot = FakeBot()
     context = _make_context(bot=bot, user_data={
         "equipment_edit": {
@@ -377,7 +377,7 @@ async def test_failed_replacement_preview_keeps_previous_preview_confirmable(tem
         equipment_admin_edit,
         "call_telegram_once",
         AsyncMock(return_value=SimpleNamespace(
-            status=equipment_admin_edit.DeliveryStatus.REJECTED,
+            status=equipment_admin_photo_edit.DeliveryStatus.REJECTED,
             error_type="PreviewRejected",
         )),
     )
@@ -403,7 +403,7 @@ async def test_failed_replacement_preview_keeps_previous_preview_confirmable(tem
 @pytest.mark.asyncio
 async def test_confirm_photo_edit_updates_photo_and_preserves_definition(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
-    monkeypatch.setattr(equipment_admin_edit, "flush_pending_admin_audits", AsyncMock(return_value={"logged": 1, "pending": 0}))
+    monkeypatch.setattr(equipment_admin_photo_edit, "flush_pending_admin_audits", AsyncMock(return_value={"logged": 1, "pending": 0}))
     bot = FakeBot()
     query = FakeQuery("equipment_photo_confirm", chat_id=111, message_id=777)
     context = _make_context(bot=bot, user_data={
