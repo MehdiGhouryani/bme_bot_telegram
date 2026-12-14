@@ -1,9 +1,6 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { apiRequest, type EquipmentDetail } from "@/lib/api";
+import type { EquipmentDetail } from "@/lib/api";
 
 const FIELD_LABELS: Record<string, string> = {
   definition: "معرفی دستگاه",
@@ -15,40 +12,11 @@ const FIELD_LABELS: Record<string, string> = {
   safety: "نکات ایمنی",
 };
 
-export function EquipmentDetailView({ deviceId }: { deviceId: string }) {
-  const [equipment, setEquipment] = useState<EquipmentDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export function EquipmentDetailView({ equipment }: { equipment: EquipmentDetail }) {
+  const fields = Object.entries(equipment.fields).filter(
+    ([, value]) => typeof value === "string" && value.trim(),
+  );
 
-  useEffect(() => {
-    let active = true;
-    void Promise.resolve()
-      .then(() => {
-        if (!active) return undefined;
-        setLoading(true);
-        setError("");
-        return apiRequest<EquipmentDetail>(`/equipment/${encodeURIComponent(deviceId)}`);
-      })
-      .then((data) => { if (active && data) setEquipment(data); })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "دریافت اطلاعات تجهیز ممکن نشد.");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [deviceId]);
-
-  if (loading) return <div className="detail-loading"><span className="loading-spinner" /> در حال دریافت مشخصات دستگاه...</div>;
-  if (error || !equipment) {
-    return (
-      <div className="state-panel state-error">
-        <h2>دسترسی به اطلاعات دستگاه ممکن نیست</h2>
-        <p>{error || "این تجهیز در پایگاه داده پیدا نشد."}</p>
-        <Link className="button button-outline button-small" href="/equipment">بازگشت به کتابخانه</Link>
-      </div>
-    );
-  }
-
-  const fields = Object.entries(equipment.fields).filter(([, value]) => typeof value === "string" && value.trim());
   return (
     <>
       <div className="breadcrumbs">
