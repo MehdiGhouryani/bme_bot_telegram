@@ -1,28 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, type EquipmentCategory, type EquipmentPage } from "@/lib/api";
 
 const PAGE_SIZE = 18;
 
-export function EquipmentBrowser() {
-  const [categories, setCategories] = useState<EquipmentCategory[]>([]);
+type EquipmentBrowserProps = {
+  initialCategories: EquipmentCategory[];
+  initialResult: EquipmentPage | null;
+  initialError: string;
+};
+
+export function EquipmentBrowser({
+  initialCategories,
+  initialResult,
+  initialError,
+}: EquipmentBrowserProps) {
+  const categories = initialCategories;
+  const firstLoad = useRef(true);
   const [categoryId, setCategoryId] = useState("");
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<EquipmentPage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ items: EquipmentCategory[] }>("/equipment/categories")
-      .then((data) => { if (active) setCategories(data.items); })
-      .catch(() => { if (active) setError("دریافت دسته‌بندی‌ها ممکن نشد."); });
-    return () => { active = false; };
-  }, []);
+  const [result, setResult] = useState<EquipmentPage | null>(initialResult);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
 
   const loadEquipment = useCallback(async () => {
     setLoading(true);
@@ -41,7 +44,13 @@ export function EquipmentBrowser() {
     }
   }, [appliedQuery, categoryId, page]);
 
-  useEffect(() => { void Promise.resolve().then(loadEquipment); }, [loadEquipment]);
+  useEffect(() => {
+    if (firstLoad.current) {
+      firstLoad.current = false;
+      return;
+    }
+    void Promise.resolve().then(loadEquipment);
+  }, [loadEquipment]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
