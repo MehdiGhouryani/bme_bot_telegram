@@ -407,6 +407,14 @@ async def _post_init(application: Application):
             days=(config.EQUIPMENT_BACKUP_WEEKDAY,),
             name="weekly_equipment_backup",
         )
+    if config.EQUIPMENT_MONTHLY_BACKUP_ENABLED:
+        # نسخهٔ ماهانهٔ مستقل؛ روز اول ماه در ساعت ۰۴:۰۰ تهران، فقط روی سرور.
+        application.job_queue.run_monthly(
+            db_backup.run_monthly_equipment_backup,
+            when=_tehran_time(config.EQUIPMENT_MONTHLY_BACKUP_HOUR, 0),
+            day=config.EQUIPMENT_MONTHLY_BACKUP_DAY,
+            name="monthly_equipment_backup",
+        )
 
     # A startup replay alone cannot recover if users.db is temporarily
     # unavailable during startup. Retry the durable outbox periodically.
