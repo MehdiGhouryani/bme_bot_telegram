@@ -376,7 +376,7 @@ async def do_clear(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             admin_id=update.effective_user.id,
             expected_revision=expected_revision,
         )
-    except Exception as save_error:
+    except Exception:
         logger.exception("maintenance clear failed device=%s item_key=%s", device, item_key)
         await query.answer("پاک‌سازی انجام نشد؛ هیچ تغییری تأیید نشده است. دوباره تلاش کنید.", show_alert=True)
         return MENU
