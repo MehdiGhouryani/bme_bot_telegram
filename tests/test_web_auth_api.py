@@ -2,6 +2,9 @@
 
 import asyncio
 import gzip
+import json
+import os
+import subprocess
 import sqlite3
 import time
 import sys
@@ -485,3 +488,68 @@ def test_ai_endpoint_rejects_unknown_equipment_context_without_spending_quota(tm
     ).fetchone()
     connection.close()
     assert usage_row is None
+
+
+
+def test_web_ai_quota_reservation_is_atomic_across_separate_processes(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    connection = sqlite3.connect(settings.users_db_path)
+    connection.execute(
+        "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 "
+        "WHERE feature_name = 'ai'"
+    )
+    connection.commit()
+    connection.close()
+
+    worker_script = """
+import asyncio
+import json
+import sys
+import aiosqlite
+from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
+
+async def main():
+    path = sys.argv[1]
+    repository = SQLiteAIUsageRepository(
+        lambda: aiosqlite.connect(path, timeout=15)
+    )
+    print(json.dumps(await repository.reserve_ai_usage(42)))
+
+asyncio.run(main())
+"""
+    environment = os.environ.copy()
+    source_path = str(PROJECT_ROOT / "src")
+    environment["PYTHONPATH"] = source_path + os.pathsep + environment.get("PYTHONPATH", "")
+    processes = [
+        subprocess.Popen(
+            [sys.executable, "-c", worker_script, str(settings.users_db_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+        )
+        for _ in range(2)
+    ]
+
+    results = []
+    for process in processes:
+        stdout, stderr = process.communicate(timeout=25)
+        assert process.returncode == 0, stderr
+        results.append(json.loads(stdout.strip().splitlines()[-1]))
+
+    successful = [result for result in results if result[0]]
+    rejected = [result for result in results if not result[0]]
+    assert len(successful) == 1
+    assert len(rejected) == 1
+
+    repository = SQLiteAIUsageRepository(
+        lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
+    )
+    assert asyncio.run(repository.complete_ai_reservation(successful[0][2])) is True
+
+    connection = sqlite3.connect(settings.users_db_path)
+    count = connection.execute(
+        "SELECT request_count FROM ai_usage WHERE user_id = 42"
+    ).fetchone()[0]
+    connection.close()
+    assert count == 1
