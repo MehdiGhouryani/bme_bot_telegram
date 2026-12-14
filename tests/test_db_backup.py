@@ -369,3 +369,57 @@ def test_backup_snapshot_archive_and_directory_are_private(tmp_path, monkeypatch
     assert stat.S_IMODE(dest.stat().st_mode) == 0o700
     assert stat.S_IMODE(archive.stat().st_mode) == 0o600
     assert _restore(str(archive), tmp_path) == 2
+
+
+
+@pytest.mark.asyncio
+async def test_monthly_equipment_backup_creates_private_local_archive(tmp_path, monkeypatch):
+    src = tmp_path / "medical_device.db"
+    _make_db(str(src), rows=6).close()
+    destination = tmp_path / "equipment-backups"
+
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(src))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_DIR", str(destination))
+    monkeypatch.setattr(config, "EQUIPMENT_MONTHLY_BACKUP_KEEP", 12)
+    monkeypatch.setattr(config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", True)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    context = _context()
+    await db_backup.run_monthly_equipment_backup(context)
+
+    archives = list(destination.glob("medical_device-monthly-*.db.gz"))
+    assert len(archives) == 1
+    assert _restore(str(archives[0]), tmp_path) == 6
+    context.bot.send_document.assert_not_called()
+    notify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_monthly_equipment_backup_failure_notifies_admins(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(tmp_path / "missing.db"))
+    monkeypatch.setattr(config, "EQUIPMENT_BACKUP_DIR", str(tmp_path / "equipment-backups"))
+    monkeypatch.setattr(config, "EQUIPMENT_MONTHLY_BACKUP_KEEP", 12)
+    monkeypatch.setattr(config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", True)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    await db_backup.run_monthly_equipment_backup(_context())
+
+    notify.assert_awaited_once()
+    assert "بکاپ ماهانه" in notify.await_args.args[1]
+    assert "FileNotFoundError" in notify.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_monthly_equipment_backup_disabled_does_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(tmp_path / "missing.db"))
+    monkeypatch.setattr(config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", False)
+    notify = AsyncMock()
+    monkeypatch.setattr(admin_utils, "notify_admins", notify)
+
+    context = _context()
+    await db_backup.run_monthly_equipment_backup(context)
+
+    notify.assert_not_awaited()
+    context.bot.send_document.assert_not_called()
