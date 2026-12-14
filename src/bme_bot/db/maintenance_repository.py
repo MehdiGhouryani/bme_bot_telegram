@@ -316,6 +316,12 @@ async def delete_section(
 ) -> bool:
     """Delete only empty custom sections; built-ins and non-empty sections are protected."""
     _validate_section(device_name, item_key)
+    if (
+        not isinstance(expected_version, int)
+        or isinstance(expected_version, bool)
+        or expected_version < 1
+    ):
+        raise ValueError("expected_version must be a positive integer")
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
@@ -892,6 +898,15 @@ async def clear_item(
     """همه‌ی آیتم‌های یک زیربخش را یکجا پاک می‌کند (تصمیم شما: نسخه‌ی ساده،
     نه حذف تک‌تک)."""
     _validate_section(device_name, item_key)
+    if (
+        expected_revision is not None
+        and (
+            not isinstance(expected_revision, int)
+            or isinstance(expected_revision, bool)
+            or expected_revision < 0
+        )
+    ):
+        raise ValueError("expected_revision must be a non-negative integer")
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
