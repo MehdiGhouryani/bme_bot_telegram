@@ -48,7 +48,7 @@ async def check_stt_limit(user_id: int, duration_seconds: int) -> Tuple[bool, st
         if last_date == today:
             used_seconds = int(stored_seconds or 0)
 
-    elapsed = current_time - last_timestamp
+    elapsed = max(0, current_time - last_timestamp)
     if elapsed < cooldown_seconds:
         remaining_time = cooldown_seconds - elapsed
         return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."

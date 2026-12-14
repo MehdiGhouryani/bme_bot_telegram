@@ -358,7 +358,7 @@ async def test_stt_reservations_enforce_audio_seconds_atomically_under_concurren
     accepted = [result for result in results if result[0]]
     rejected = [result for result in results if not result[0]]
 
-    assert len(accepted) == 4
+    assert len(accepted) == 4, f"unexpected reservation results: {results!r}"
     assert len(rejected) == 8
     assert all(result[2] for result in accepted)
 

@@ -63,12 +63,14 @@ async def reserve_usage(
     if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
         raise ValueError("amount must be a positive integer")
 
-    today = get_usage_date()
-    current_time = int(time.time())
     reservation_id = uuid.uuid4().hex
 
     async with app_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
+        # Read time only after the write lock: queued callers must not carry
+        # older timestamps into a later serialized transaction.
+        today = get_usage_date()
+        current_time = int(time.time())
         async with conn.execute(
             """SELECT reservation_id, table_name, user_id, usage_date, amount
                FROM usage_reservations
@@ -179,9 +181,9 @@ async def complete_usage_reservation(reservation_id: str) -> bool:
     if not reservation_id:
         return False
 
-    today = get_usage_date()
     async with app_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
+        today = get_usage_date()
         async with conn.execute(
             """SELECT table_name, user_id, usage_date, amount, status
                FROM usage_reservations WHERE reservation_id = ?""",
@@ -252,7 +254,7 @@ async def check_limit(table_name: str, feature_name: str, user_id: int) -> Tuple
         if last_date == today:
             used_count = int(stored_count or 0)
 
-    elapsed = current_time - last_timestamp
+    elapsed = max(0, current_time - last_timestamp)
     if elapsed < cooldown_seconds:
         remaining_time = cooldown_seconds - elapsed
         return False, f"لطفاً {remaining_time} ثانیه دیگر دوباره تلاش کنید."
