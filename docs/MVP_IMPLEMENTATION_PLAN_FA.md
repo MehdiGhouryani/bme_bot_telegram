@@ -71,7 +71,10 @@
 - `src/studentsbme/application/equipment_catalog.py`: use-case مستقل از framework برای فهرست مرتب، جست‌وجوی نام/دسته/محتوا، صفحه‌بندی، جزئیات و endpoint-ready دریافت جداگانه تصویر.
 - `src/studentsbme/application/ai_assistant.py`: use-case مشترک AI با رزرو سهمیه، اجرای provider تزریق‌شده، commit/release و ثبت telemetry؛ مدیریت cancellation و معافیت ادمین را هم پوشش می‌دهد. `bme_bot.services.ai_service` همچنان provider adapter فعلی است و exceptionهای مشترک را re-export می‌کند.
 - `src/studentsbme/application/admin_policy.py`: policy خالص تشخیص ادمین عادی/اصلی و ادغام شناسه‌ها؛ دریافت شناسه‌ها و storage در adapterها باقی می‌مانند.
-- `src/bme_web/`: API مستقل FastAPI با تنظیمات جدا، اتصال فقط‌خواندنی به دیتابیس تجهیزات، health/readiness و مسیرهای عمومی تجهیزات، تصویر و محتوای آموزشی؛ در این مرحله به `users.db` دسترسی ندارد.
+- `src/bme_web/`: API مستقل FastAPI با تنظیمات جدا، اتصال فقط‌خواندنی به دیتابیس تجهیزات، health/readiness، تجهیزات، تصاویر، آموزش، ورود Telegram و endpoint دستیار AI.
+- `src/bme_web/middleware.py`: request ID و log ساختاریافته بدون query string، بدنه درخواست یا token؛ هدرهای امنیتی پیش‌فرض.
+- `src/studentsbme/infrastructure/sqlite_ai_usage_repository.py`: adapter مستقل به همان ledger سهمیه و telemetry دیتابیس کاربران؛ بدون import از ماژول‌های ربات.
+- `src/studentsbme/infrastructure/litellm_web_provider.py`: provider مستقل وب با زنجیره fallback، timeout، سقف خروجی و ثبت تجمیعی مصرف token بدون ذخیره متن گفتگو.
 
 ### قراردادهای رفتاری ربات که نباید پس‌رفت کنند
 
@@ -306,12 +309,12 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] health/live و readiness با fail-fast در صورت نبود دیتابیس مرجع
 - [x] API عمومی تجهیزات، دسته‌بندی‌ها، تصاویر و محتوای آموزشی
 - [x] اتصال فقط‌خواندنی به `medical_device.db`; تنها auth repository مجاز به نوشتن در `users.db` است
-- [ ] logging امن، request ID و کنترل خطاهای عملیاتی
+- [x] logging امن، request ID، هدرهای امنیتی و ثبت متادیتای درخواست بدون query/body/token
 - [x] احراز هویت deep-link، مصرف یک‌بار token در bot، polling وضعیت، session cookie امن، logout و رد کاربران banned
-- [ ] rate limit پایدار برای ساخت لینک ورود (reverse proxy پیش از انتشار عمومی)
-- [ ] AI API با سهمیه مشترک و rate limit
+- [ ] rate limit لبه شبکه برای ساخت لینک ورود و درخواست‌های AI (reverse proxy پیش از انتشار عمومی)
+- [x] AI API با نشست معتبر، conversation turns محدود، policy آموزشی، سهمیه و cooldown مشترک با ربات، bypass مجاز ادمین و telemetry بدون متن گفتگو
 - [x] تست مسیرهای عمومی API، اعتبارسنجی query/pagination و enforce شدن read-only بودن دیتابیس تجهیزات
-- [x] تست‌های auth برای replay، مصرف هم‌زمان، Origin، cookie، session revocation و banned user
+- [x] تست‌های auth برای replay، مصرف هم‌زمان، Origin، cookie، session revocation، banned user و AI quota
 - [ ] تست نهایی هم‌زمانی چندفرایندی bot/API و rate limit در محیط استقرار
 
 **معیار پایان:** API مستقل و قابل آزمون باشد و هیچ Handler تلگرامی را import نکند.
@@ -371,4 +374,4 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 
 در پایان هر مرحله فقط مواردی را تکمیل‌شده علامت بزن که معیار پذیرش آن‌ها با تست یا شواهد قابل بررسی پاس شده باشد. گزارش هر مرحله باید شامل commit، فایل‌های تغییرکرده، تست‌های اجراشده، نتیجه CI، ریسک‌های باقی‌مانده و درصد واقعی پیشرفت باشد.
 
-**وضعیت فعلی:** از ۵۰ مورد قابل‌شمارش برنامه، ۳۰ مورد تکمیل و ۲۰ مورد باز است (۶۰٪ چک‌لیست؛ این عدد وزن‌دهی‌شده نیست). مرحله صفر، یک و دو تکمیل شده‌اند. مرحله سه Backend، ۸ مورد از ۱۲ مورد را گذرانده؛ ۴ مورد شامل logging عملیاتی، rate limit، AI API و تست نهایی چندفرایندی باز است. Frontend و انتشار هنوز شروع نشده‌اند. آخرین commit `b51bf4a` در CI با ۱۱۸۶ تست موفق اعتبارسنجی شده است.
+**وضعیت فعلی:** مرحله صفر، یک و دو تکمیل شده‌اند. در مرحله سه، API تجهیزات/آموزش، ورود Telegram، logging امن و دستیار AI با سهمیه مشترک پیاده‌سازی شده‌اند. دو مورد Backend باقی است: rate limit در reverse proxy و تست چندفرایندی واقعی. Frontend و انتشار هنوز شروع نشده‌اند. تعداد تست‌ها و وضعیت CI باید پس از اجرای آخرین commit به‌روزرسانی شود.
