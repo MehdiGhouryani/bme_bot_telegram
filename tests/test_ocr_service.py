@@ -446,3 +446,59 @@ async def test_test_all_providers_one_failure_does_not_stop_the_rest(monkeypatch
     assert results_by_name["google"][0] is False
     assert "401" in results_by_name["google"][1]
     assert results_by_name["groq_vision"] == (True, "OK")  # علی‌رغم شکست google
+
+
+def test_ocr_retry_policy_rejects_ambiguous_network_and_server_errors():
+    assert ocr_service._is_retryable(httpx.ReadError("connection reset")) is False
+    assert ocr_service._is_retryable(httpx.ReadTimeout("read timed out")) is False
+    assert ocr_service._is_retryable(httpx.WriteError("connection dropped")) is False
+    assert ocr_service._is_retryable(httpx.ConnectError("connection refused")) is True
+
+    request = httpx.Request("POST", "https://provider.example/vision")
+    rate_limited = httpx.Response(429, request=request)
+    server_error = httpx.Response(503, request=request)
+    assert ocr_service._is_retryable(
+        httpx.HTTPStatusError("rate limited", request=request, response=rate_limited)
+    ) is True
+    assert ocr_service._is_retryable(
+        httpx.HTTPStatusError("server unavailable", request=request, response=server_error)
+    ) is False
+
+
+@pytest.mark.asyncio
+async def test_ocr_retry_does_not_replay_post_after_read_error(monkeypatch):
+    sleep = AsyncMock()
+    monkeypatch.setattr(ocr_service.asyncio, "sleep", sleep)
+    calls = 0
+
+    async def operation():
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadError("connection reset after upload")
+
+    with pytest.raises(httpx.ReadError):
+        await ocr_service._with_retry("read-error", operation)
+
+    assert calls == 1
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ocr_retry_honors_provider_retry_after(monkeypatch):
+    sleep = AsyncMock()
+    monkeypatch.setattr(ocr_service.asyncio, "sleep", sleep)
+    request = httpx.Request("POST", "https://provider.example/vision")
+    response = httpx.Response(429, request=request, headers={"Retry-After": "3"})
+    error = httpx.HTTPStatusError("rate limited", request=request, response=response)
+    calls = 0
+
+    async def operation():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise error
+        return "ok"
+
+    assert await ocr_service._with_retry("rate-limit", operation) == "ok"
+    assert calls == 2
+    sleep.assert_awaited_once_with(3.0)
