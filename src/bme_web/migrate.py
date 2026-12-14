@@ -26,7 +26,11 @@ async def run_migrations(settings: WebSettings) -> tuple[int, ...]:
     def connection_factory():
         return aiosqlite.connect(str(users_db), timeout=10)
 
-    runner = SQLiteMigrationRunner(connection_factory, WEB_AUTH_MIGRATIONS)
+    runner = SQLiteMigrationRunner(
+        connection_factory,
+        WEB_AUTH_MIGRATIONS,
+        history_table="web_schema_migrations",
+    )
     return await runner.apply_pending()
 
 
