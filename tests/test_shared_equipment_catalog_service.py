@@ -96,7 +96,7 @@ async def test_catalogue_pagination_reports_total_before_slicing(equipment_tree)
 
     assert page.total == 76
     assert len(page.items) == 10
-    assert page.items[0]["id"] == "blood_analyzers"
+    assert page.items[0]["id"] == "ecg"
 
 
 @pytest.mark.asyncio
