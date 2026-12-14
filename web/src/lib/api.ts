@@ -76,6 +76,12 @@ export async function apiRequest<T>(
     ? await response.json().catch(() => null)
     : await response.text().catch(() => "");
 
+  if (init.signal?.aborted) {
+    const abortError = new Error("Request aborted");
+    abortError.name = "AbortError";
+    throw abortError;
+  }
+
   if (!response.ok) {
     const detail =
       typeof payload === "object" &&
