@@ -30,6 +30,8 @@ export function SiteHeader() {
       await apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" });
       setSession(null);
       window.dispatchEvent(new Event("studentsbme:auth-changed"));
+    } catch {
+      // Keep the current session indicator if the server cannot confirm logout.
     } finally {
       setLoggingOut(false);
     }
@@ -71,7 +73,7 @@ export function SiteHeader() {
         <div className="header-actions">
           {session ? (
             <>
-              <span className="user-chip">حساب کاربری · {session.user_id}</span>
+              <span className="user-chip">حساب متصل</span>
               <button className="button button-quiet button-small" type="button" onClick={logout} disabled={loggingOut}>
                 {loggingOut ? "..." : "خروج"}
               </button>
