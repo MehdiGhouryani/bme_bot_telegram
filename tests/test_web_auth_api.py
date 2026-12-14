@@ -357,3 +357,53 @@ def test_ai_endpoint_rejects_cross_origin_cookie_requests(tmp_path):
         )
 
     assert response.status_code == 403
+
+
+
+@pytest.mark.asyncio
+async def test_web_ai_quota_reservations_are_atomic_across_concurrent_requests(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    connection = sqlite3.connect(settings.users_db_path)
+    connection.execute(
+        "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 "
+        "WHERE feature_name = 'ai'"
+    )
+    connection.commit()
+    connection.close()
+
+    repository = SQLiteAIUsageRepository(
+        lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
+    )
+    results = await asyncio.gather(
+        repository.reserve_ai_usage(42),
+        repository.reserve_ai_usage(42),
+    )
+
+    successful = [result for result in results if result[0]]
+    rejected = [result for result in results if not result[0]]
+    assert len(successful) == 1
+    assert len(rejected) == 1
+    assert await repository.complete_ai_reservation(successful[0][2]) is True
+
+    connection = sqlite3.connect(settings.users_db_path)
+    count = connection.execute(
+        "SELECT request_count FROM ai_usage WHERE user_id = 42"
+    ).fetchone()[0]
+    connection.close()
+    assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_web_ai_request_can_release_quota_reservation(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    repository = SQLiteAIUsageRepository(
+        lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
+    )
+
+    allowed, _, reservation_id = await repository.reserve_ai_usage(42)
+    assert allowed is True
+    assert await repository.release_ai_reservation(reservation_id) is True
+
+    allowed_again, _, next_reservation_id = await repository.reserve_ai_usage(42)
+    assert allowed_again is True
+    assert await repository.release_ai_reservation(next_reservation_id) is True
