@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from bme_web.app import create_app
+from bme_web.app import _read_only_connection_factory, create_app
 from bme_web.settings import WebSettings
 
 
@@ -138,6 +138,17 @@ def test_api_validates_pagination_and_search_lengths(web_settings):
         assert client.get("/api/v1/equipment", params={"page": 0}).status_code == 422
         assert client.get("/api/v1/equipment", params={"page_size": 101}).status_code == 422
         assert client.get("/api/v1/equipment", params={"q": "x" * 121}).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_web_equipment_database_connection_is_read_only(web_settings):
+    connection_factory = _read_only_connection_factory(web_settings.equipment_db_path)
+
+    async with connection_factory() as connection:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            await connection.execute(
+                "UPDATE information SET definition = 'changed' WHERE name = 'xray'"
+            )
 
 
 def test_api_does_not_start_when_reference_equipment_database_is_missing(tmp_path):
