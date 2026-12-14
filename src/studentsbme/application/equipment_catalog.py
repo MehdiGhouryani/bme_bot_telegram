@@ -61,11 +61,28 @@ class EquipmentCatalogService:
         if len(self._entries_by_id) != len(self._entries):
             raise ValueError("equipment catalogue contains duplicate device IDs")
         self._repository = repository
+        categories = {}
+        for entry in self._entries:
+            category_id = entry["category_id"]
+            if category_id not in categories:
+                categories[category_id] = {
+                    "id": category_id,
+                    "label": entry["category_path"][-1],
+                    "path": list(entry["category_path"]),
+                    "device_count": 0,
+                }
+            categories[category_id]["device_count"] += 1
+        self._categories = tuple(categories.values())
+
+    def list_categories(self) -> tuple[dict, ...]:
+        """Return leaf categories in the same order as the source menu."""
+        return tuple(dict(category) for category in self._categories)
 
     async def list_equipment(
         self,
         *,
         search: str | None = None,
+        category_id: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> EquipmentCatalogPage:
@@ -78,14 +95,24 @@ class EquipmentCatalogService:
         query = search.strip() if search else ""
         if len(query) > 120:
             raise ValueError("search must not exceed 120 characters")
+        if category_id is not None:
+            if not isinstance(category_id, str) or not category_id.strip():
+                raise ValueError("category_id must be a non-empty string")
+            if category_id not in {category["id"] for category in self._categories}:
+                raise ValueError("unknown category_id")
 
-        device_ids = [entry["id"] for entry in self._entries]
+        candidate_entries = (
+            self._entries
+            if category_id is None
+            else tuple(entry for entry in self._entries if entry["category_id"] == category_id)
+        )
+        device_ids = [entry["id"] for entry in candidate_entries]
         existing_ids = await self._repository.find_existing_device_ids(device_ids)
         if query:
             folded = query.casefold()
             metadata_matches = {
                 entry["id"]
-                for entry in self._entries
+                for entry in candidate_entries
                 if folded in " ".join(
                     [entry["id"], entry["label"], *entry["category_path"]]
                 ).casefold()
@@ -98,7 +125,7 @@ class EquipmentCatalogService:
 
         filtered = [
             dict(entry)
-            for entry in self._entries
+            for entry in candidate_entries
             if entry["id"] in existing_ids
         ]
         total = len(filtered)
