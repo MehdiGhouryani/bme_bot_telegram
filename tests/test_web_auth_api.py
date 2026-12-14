@@ -304,6 +304,7 @@ def test_ai_endpoint_uses_shared_quota_and_returns_educational_answer(tmp_path):
     with TestClient(create_app(settings, ai_provider=provider)) as client:
         login_web_client(client, settings)
         payload = {
+            "equipment_id": "xray",
             "messages": [
                 {"role": "user", "content": "ECG چه کاربردی دارد؟"},
                 {"role": "assistant", "content": "برای ثبت فعالیت الکتریکی قلب."},
@@ -323,6 +324,8 @@ def test_ai_endpoint_uses_shared_quota_and_returns_educational_answer(tmp_path):
         }
         assert provider.calls[0][2] == "web_assistant"
         assert "الکترودها کجا قرار می‌گیرند؟" in provider.calls[0][0]
+        assert "X-ray imaging equipment" in provider.calls[0][0]
+        assert "شناسه: xray" in provider.calls[0][0]
         assert "جایگزین دفترچه سازنده" in provider.calls[0][1]
 
         limited = client.post(
@@ -459,3 +462,26 @@ def test_equipment_backup_endpoint_rejects_non_admin_users(tmp_path):
 
     assert response.status_code == 403
     assert not settings.equipment_backup_dir.exists()
+
+
+
+def test_ai_endpoint_rejects_unknown_equipment_context_without_spending_quota(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    with TestClient(create_app(settings, ai_provider=FakeAIProvider())) as client:
+        login_web_client(client, settings)
+        response = client.post(
+            "/api/v1/ai/ask",
+            json={
+                "equipment_id": "not-a-real-device",
+                "messages": [{"role": "user", "content": "این دستگاه چیست؟"}],
+            },
+            headers={"Origin": "http://testserver"},
+        )
+
+    assert response.status_code == 404
+    connection = sqlite3.connect(settings.users_db_path)
+    usage_row = connection.execute(
+        "SELECT request_count FROM ai_usage WHERE user_id = 42"
+    ).fetchone()
+    connection.close()
+    assert usage_row is None
