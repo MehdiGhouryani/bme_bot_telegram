@@ -35,7 +35,7 @@ def test_only_configured_main_admin_can_manage_admin_membership():
 def test_combined_admin_ids_are_normalized_deduplicated_and_ordered():
     assert combine_admin_ids(
         ["100", "200", "100"],
-        {"300", "200"},
+        ["300", "200"],
     ) == ["100", "200", "300"]
 
 
