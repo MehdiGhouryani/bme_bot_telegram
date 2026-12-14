@@ -148,10 +148,11 @@ def create_app(
             _writable_connection_factory(config.users_db_path)
         )
         ai_schema_ready = False
-        try:
-            ai_schema_ready = await ai_usage_repository.is_schema_ready()
-        except sqlite3.Error:
-            ai_schema_ready = False
+        if config.users_db_path.is_file():
+            try:
+                ai_schema_ready = await ai_usage_repository.is_schema_ready()
+            except sqlite3.Error:
+                ai_schema_ready = False
         provider = ai_provider or LiteLLMWebProvider(
             primary_model=config.ai_primary_model,
             fallback_models=config.ai_fallback_models,
@@ -165,7 +166,7 @@ def create_app(
             max_output_tokens=config.ai_default_max_output_tokens,
             token_usage_logger=ai_usage_repository,
         )
-        ai_enabled = ai_schema_ready and provider.is_configured()
+        ai_enabled = auth_enabled and ai_schema_ready and provider.is_configured()
         application.state.ai_usage_repository = ai_usage_repository
         application.state.ai_provider = provider
         application.state.ask_ai_use_case = (
