@@ -38,6 +38,7 @@ class SQLiteAIUsageRepository:
             "usage_reservations",
             "feature_usage",
             "ai_token_usage_daily",
+            "admins",
         }
         async with self._connection_factory() as connection:
             async with connection.execute(
@@ -55,6 +56,12 @@ class SQLiteAIUsageRepository:
             "last_request_date",
             "last_request_timestamp",
         }.issubset(usage_columns) and {"is_banned"}.issubset(user_columns)
+
+    async def get_dynamic_admin_ids(self) -> set[str]:
+        async with self._connection_factory() as connection:
+            async with connection.execute("SELECT user_id FROM admins") as cursor:
+                rows = await cursor.fetchall()
+        return {str(row[0]) for row in rows}
 
     async def reserve_ai_usage(self, user_id: int) -> tuple[bool, str, str | None]:
         if type(user_id) is not int or user_id <= 0:
