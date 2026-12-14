@@ -8,17 +8,55 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+import sqlite3
+import time
 
 import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from studentsbme.application.equipment_catalog import EquipmentCatalogService
 from studentsbme.catalog.equipment_tree import get_allowed_actions, load_equipment_tree
 from studentsbme.content.json_loader import load_json_file
 from studentsbme.infrastructure.sqlite_equipment_repository import SQLiteEquipmentRepository
+from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
+from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
 from .settings import WebSettings
+
+
+SESSION_COOKIE_NAME = "studentsbme_session"
+
+
+class LinkCompleteRequest(BaseModel):
+    request_id: str = Field(min_length=40, max_length=48, pattern=r"^[A-Za-z0-9_-]{40,48}$")
+
+
+def _writable_connection_factory(database_path: Path):
+    """Create a writable users.db connection; called only by auth endpoints."""
+    path = database_path.resolve()
+
+    def connect():
+        return aiosqlite.connect(str(path), timeout=10)
+
+    return connect
+
+
+def _require_same_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    host = request.headers.get("host")
+    if not origin or not host:
+        raise HTTPException(status_code=403, detail="same-origin request required")
+    parsed = urlsplit(origin)
+    if parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != host.lower():
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+
+
+def _require_auth_enabled(request: Request) -> WebAuthService:
+    if not getattr(request.app.state, "auth_enabled", False):
+        raise HTTPException(status_code=503, detail="Telegram sign-in is not configured")
+    return request.app.state.web_auth
 
 
 def _read_only_connection_factory(database_path: Path):
@@ -58,6 +96,24 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         application.state.equipment_catalog = EquipmentCatalogService(tree, repository)
         application.state.faq_content = faq
         application.state.education_components = components
+
+        auth_repository = SQLiteWebAuthRepository(
+            _writable_connection_factory(config.users_db_path)
+        )
+        auth_enabled = False
+        if config.telegram_bot_username and config.users_db_path.is_file():
+            try:
+                auth_enabled = await auth_repository.is_schema_ready()
+            except sqlite3.Error:
+                auth_enabled = False
+        application.state.web_auth_repository = auth_repository
+        application.state.web_auth = WebAuthService(
+            auth_repository,
+            bot_username=config.telegram_bot_username,
+            link_ttl_seconds=config.auth_link_ttl_seconds,
+            session_ttl_seconds=config.session_ttl_seconds,
+        )
+        application.state.auth_enabled = auth_enabled
         application.state.ready = True
         try:
             yield
@@ -147,6 +203,100 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+    @router.post("/auth/telegram/link/start")
+    async def start_telegram_link(request: Request):
+        _require_same_origin(request)
+        auth_service = _require_auth_enabled(request)
+        await request.app.state.web_auth_repository.cleanup_expired(int(time.time()))
+        try:
+            result = await auth_service.start_link()
+        except WebAuthNotConfigured as exc:
+            raise HTTPException(status_code=503, detail="Telegram sign-in is not configured") from exc
+        return Response(
+            content=__import__("json").dumps({
+                "request_id": result.request_id,
+                "deep_link": result.deep_link,
+                "expires_at": result.expires_at,
+            }),
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/auth/telegram/link/status")
+    async def telegram_link_status(
+        request: Request,
+        request_id: str = Query(min_length=40, max_length=48, pattern=r"^[A-Za-z0-9_-]{40,48}$"),
+    ):
+        auth_service = _require_auth_enabled(request)
+        status = await auth_service.get_link_status(request_id)
+        return Response(
+            content=__import__("json").dumps({"status": status}),
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/auth/telegram/link/complete")
+    async def complete_telegram_link(
+        payload: LinkCompleteRequest,
+        request: Request,
+        response: Response,
+    ):
+        _require_same_origin(request)
+        auth_service = _require_auth_enabled(request)
+        session = await auth_service.complete_link(payload.request_id)
+        if session is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Telegram account has not confirmed this link or the request expired",
+            )
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session.session_token,
+            max_age=config.session_ttl_seconds,
+            httponly=True,
+            secure=config.cookie_secure,
+            samesite="lax",
+            path="/",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"user_id": session.user_id, "expires_at": session.expires_at}
+
+    @router.get("/auth/me")
+    async def current_web_session(request: Request, response: Response):
+        auth_service = _require_auth_enabled(request)
+        session_token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not session_token:
+            raise HTTPException(status_code=401, detail="authentication required")
+        session = await auth_service.get_session(session_token)
+        if session is None:
+            response.delete_cookie(
+                key=SESSION_COOKIE_NAME,
+                path="/",
+                httponly=True,
+                secure=config.cookie_secure,
+                samesite="lax",
+            )
+            raise HTTPException(status_code=401, detail="session expired or revoked")
+        response.headers["Cache-Control"] = "no-store"
+        return {"user_id": session.user_id, "expires_at": session.expires_at}
+
+    @router.post("/auth/logout")
+    async def logout_web_session(request: Request, response: Response):
+        _require_same_origin(request)
+        auth_service = _require_auth_enabled(request)
+        session_token = request.cookies.get(SESSION_COOKIE_NAME)
+        if session_token:
+            await auth_service.logout(session_token)
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            secure=config.cookie_secure,
+            samesite="lax",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"ok": True}
 
     @router.get("/education/faq")
     async def education_faq(request: Request):
