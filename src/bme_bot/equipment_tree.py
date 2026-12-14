@@ -51,7 +51,23 @@ def _validate_menu_graph(tree: dict) -> None:
 
 
 def _validate_callback_lengths(tree: dict) -> None:
-    """Validate worst-case Telegram callback_data length in UTF-8 bytes."""
+    """Validate all Telegram menu callback IDs and worst-case action callbacks."""
+    # Menu navigation callbacks are also limited by Telegram's 64-byte contract.
+    menu_sections = [("main_menu", tree.get("main_menu") or [])]
+    menu_sections.extend(tree.get("menus", {}).items())
+    for section, rows in menu_sections:
+        for row in rows:
+            for button in row:
+                if "url" in button:
+                    continue
+                target = button.get("id")
+                size = len(target.encode("utf-8"))
+                if size > CALLBACK_MAX_BYTES:
+                    raise ValueError(
+                        f"equipment_menu.json نامعتبر است: callback_data دکمه {target!r} "
+                        f"{size} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت بیشتر است."
+                    )
+
     actions = _shared.get_allowed_actions(tree)
     worst_len, worst = 0, ""
     for device in tree.get("device_line", {}):
