@@ -33,7 +33,6 @@ class WebSettings:
     data_dir: Path
     equipment_db_path: Path
     users_db_path: Path
-    allowed_origins: tuple[str, ...]
     docs_enabled: bool
 
     @classmethod
@@ -65,18 +64,11 @@ class WebSettings:
             default=Path("users.db"),
             root=root,
         )
-        allowed_origins = tuple(
-            origin.strip()
-            for origin in source.get("WEB_ALLOWED_ORIGINS", "").split(",")
-            if origin.strip()
-        )
-
         return cls(
             project_root=root,
             data_dir=data_dir,
             equipment_db_path=equipment_db_path,
             users_db_path=users_db_path,
-            allowed_origins=allowed_origins,
             docs_enabled=_as_bool(source.get("WEB_DOCS_ENABLED"), default=True),
         )
 
