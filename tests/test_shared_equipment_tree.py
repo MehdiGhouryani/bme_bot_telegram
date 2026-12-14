@@ -49,6 +49,24 @@ def test_shared_catalog_does_not_apply_telegram_callback_identifier_rules(tmp_pa
     assert equipment_tree.get_device_line(tree, "device:one") == "root"
 
 
+def test_shared_catalog_exposes_device_labels_and_category_breadcrumbs():
+    tree = equipment_tree.load_equipment_tree(
+        PROJECT_ROOT / "data" / "equipment_menu.json"
+    )
+
+    entries = equipment_tree.get_device_catalog_entries(tree)
+    by_id = {entry["id"]: entry for entry in entries}
+
+    assert len(entries) == 76
+    assert len(by_id) == 76
+    assert by_id["xray"] == {
+        "id": "xray",
+        "label": "Xray",
+        "category_id": "imaging_devices",
+        "category_path": ["تجهیزات تشخیصی", "تصویربرداری پزشکی"],
+    }
+
+
 def test_shared_catalog_rejects_unknown_menu_targets(tmp_path):
     import json
 
