@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiRequest } from "@/lib/api";
 
 type FaqContent = Record<string, string>;
@@ -14,7 +14,7 @@ type EducationContent = {
 
 function LinkedContent({ content }: { content: string }) {
   const pattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
-  const parts: React.ReactNode[] = [];
+  const parts: ReactNode[] = [];
   let cursor = 0;
   let match: RegExpExecArray | null;
   let key = 0;
