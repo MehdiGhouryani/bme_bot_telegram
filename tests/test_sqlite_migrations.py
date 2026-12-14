@@ -25,6 +25,7 @@ def make_runner(db_path, migrations=WEB_AUTH_MIGRATIONS):
     return SQLiteMigrationRunner(
         lambda: aiosqlite.connect(db_path, timeout=10),
         migrations,
+        history_table="web_web_schema_migrations",
     )
 
 
@@ -44,7 +45,7 @@ async def test_web_auth_migration_applies_once_and_creates_expected_tables(tmp_p
         )
     }
     migrations = connection.execute(
-        "SELECT version, name FROM schema_migrations ORDER BY version"
+        "SELECT version, name FROM web_schema_migrations ORDER BY version"
     ).fetchall()
     request_columns = {
         row[1] for row in connection.execute("PRAGMA table_info(web_auth_requests)")
@@ -54,7 +55,7 @@ async def test_web_auth_migration_applies_once_and_creates_expected_tables(tmp_p
     }
     connection.close()
 
-    assert {"schema_migrations", "web_auth_requests", "web_sessions"} <= tables
+    assert {"web_schema_migrations", "web_auth_requests", "web_sessions"} <= tables
     assert migrations == [(1, "web_auth_links_and_sessions")]
     assert {
         "request_id_hash", "token_hash", "created_at", "expires_at",
@@ -90,7 +91,7 @@ async def test_failed_migration_rolls_back_schema_and_version_record(tmp_path):
     table = connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='should_rollback'"
     ).fetchone()
-    versions = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
+    versions = connection.execute("SELECT COUNT(*) FROM web_schema_migrations").fetchone()[0]
     connection.close()
 
     assert table is None
@@ -118,14 +119,14 @@ async def test_runner_rejects_gapped_migration_history(tmp_path):
     db_path = tmp_path / "gap.db"
     connection = sqlite3.connect(db_path)
     connection.execute(
-        """CREATE TABLE schema_migrations (
+        """CREATE TABLE web_schema_migrations (
             version INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             applied_at TEXT NOT NULL
         )"""
     )
     connection.executemany(
-        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+        "INSERT INTO web_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
         [(1, "one", "2026-01-01 00:00:00"), (3, "three", "2026-01-03 00:00:00")],
     )
     connection.commit()
