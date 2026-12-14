@@ -5,6 +5,7 @@ import sqlite3
 import time
 import sys
 from pathlib import Path
+from dataclasses import replace
 from urllib.parse import parse_qs, urlparse
 
 import aiosqlite
@@ -19,6 +20,7 @@ from bme_web.migrations import WEB_AUTH_MIGRATIONS
 from bme_web.settings import WebSettings
 from studentsbme.infrastructure.sqlite_migrations import SQLiteMigrationRunner
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
+from studentsbme.application.web_auth import WebAuthService
 
 
 def prepare_auth_database(path: Path, *, user_id: int = 42):
@@ -96,7 +98,8 @@ def test_telegram_link_flow_sets_http_only_cookie_and_supports_logout(tmp_path):
         repository = SQLiteWebAuthRepository(
             lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
         )
-        consumed = asyncio.run(repository.consume_link_token(token, 42, int(time.time())))
+        auth_service = WebAuthService(repository, bot_username="studentsbme_bot")
+        consumed = asyncio.run(auth_service.consume_link_token(token, 42, now=int(time.time())))
         assert consumed is True
 
         status = client.get(
@@ -142,7 +145,8 @@ def test_banned_user_session_is_rejected_and_cookie_is_cleared(tmp_path):
         repository = SQLiteWebAuthRepository(
             lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
         )
-        assert asyncio.run(repository.consume_link_token(token, 42, int(time.time())))
+        auth_service = WebAuthService(repository, bot_username="studentsbme_bot")
+        assert asyncio.run(auth_service.consume_link_token(token, 42, now=int(time.time())))
 
         completed = client.post(
             "/api/v1/auth/telegram/link/complete",
@@ -172,8 +176,9 @@ def test_auth_post_endpoints_reject_cross_origin_requests(tmp_path):
         assert response.status_code == 403
 
 
-def test_auth_endpoints_are_disabled_until_bot_user_and_web_schema_exist(web_settings):
-    with TestClient(create_app(web_settings)) as client:
+def test_auth_endpoints_are_disabled_until_bot_user_and_web_schema_exist(tmp_path):
+    settings = replace(make_auth_settings(tmp_path), telegram_bot_username=None)
+    with TestClient(create_app(settings)) as client:
         response = client.post(
             "/api/v1/auth/telegram/link/start",
             headers={"Origin": "http://testserver"},
