@@ -10,7 +10,6 @@ export const metadata: Metadata = {
   },
   description: "کتابخانه تجهیزات پزشکی، محتوای آموزشی و دستیار هوشمند مهندسی پزشکی.",
   applicationName: "StudentsBME",
-  alternates: { canonical: "/" },
 };
 
 export const viewport: Viewport = {
