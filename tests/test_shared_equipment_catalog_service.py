@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from studentsbme.application.equipment_catalog import EquipmentCatalogService
 from studentsbme.catalog.equipment_tree import load_equipment_tree
-from studentsbme.catalog.models import EquipmentRecord
+from studentsbme.catalog.models import EquipmentImageData, EquipmentRecord
 
 
 class FakeEquipmentRepository:
@@ -40,6 +40,11 @@ class FakeEquipmentRepository:
             image_bytes=image,
             image_media_type="image/jpeg" if image else None,
         )
+
+    async def get_equipment_image(self, device_id):
+        if device_id != "xray" or device_id not in self.existing_ids:
+            return None
+        return EquipmentImageData(content=b"\xff\xd8\xffjpeg", media_type="image/jpeg")
 
 
 @pytest.fixture
