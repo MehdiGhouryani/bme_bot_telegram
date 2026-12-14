@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from studentsbme.catalog.models import EquipmentRecord
 from typing import Any, Callable, Iterable
 
 
@@ -24,14 +24,6 @@ _IMAGE_SIGNATURES = (
 
 class DuplicateEquipmentRowsError(RuntimeError):
     """Raised when one catalogue ID resolves to multiple database rows."""
-
-
-@dataclass(frozen=True, slots=True)
-class EquipmentRecord:
-    device_id: str
-    fields: dict[str, str | None]
-    image_bytes: bytes | None
-    image_media_type: str | None
 
 
 def _quote_identifier(value: str) -> str:
