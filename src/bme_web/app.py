@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -36,10 +37,11 @@ from studentsbme.infrastructure.litellm_web_provider import LiteLLMWebProvider
 from studentsbme.infrastructure.sqlite_backup import create_equipment_backup
 from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
-from .middleware import RequestContextMiddleware
+from .middleware import RequestContextMiddleware, request_id_context
 from .settings import WebSettings
 
 
+logger = logging.getLogger(__name__)
 SESSION_COOKIE_NAME = "studentsbme_session"
 
 
@@ -397,10 +399,9 @@ def create_app(
                     keep=config.equipment_backup_keep,
                 )
         except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
-            logger = logging.getLogger(__name__)
             logger.error(
                 "manual equipment backup failed request_id=%s error_type=%s",
-                getattr(request.state, "request_id", "-"),
+                request_id_context.get(),
                 type(exc).__name__,
             )
             raise HTTPException(
