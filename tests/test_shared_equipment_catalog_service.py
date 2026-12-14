@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from studentsbme.application.equipment_catalog import EquipmentCatalogService
 from studentsbme.catalog.equipment_tree import load_equipment_tree
-from studentsbme.infrastructure.sqlite_equipment_repository import EquipmentRecord
+from studentsbme.catalog.models import EquipmentRecord
 
 
 class FakeEquipmentRepository:
