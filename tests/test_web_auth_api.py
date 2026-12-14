@@ -2,6 +2,7 @@
 
 import asyncio
 import sqlite3
+import time
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -95,7 +96,7 @@ def test_telegram_link_flow_sets_http_only_cookie_and_supports_logout(tmp_path):
         repository = SQLiteWebAuthRepository(
             lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
         )
-        consumed = asyncio.run(repository.consume_link_token(token, 42, int(__import__("time").time())))
+        consumed = asyncio.run(repository.consume_link_token(token, 42, int(time.time())))
         assert consumed is True
 
         status = client.get(
