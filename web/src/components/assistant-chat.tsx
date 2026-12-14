@@ -6,6 +6,27 @@ import { apiRequest, ApiError, type AuthSession, type ChatTurn } from "@/lib/api
 
 type AIResponse = { answer: string; model: string };
 
+const MAX_CONVERSATION_CHARS = 12_000;
+const MAX_CONVERSATION_TURNS = 20;
+
+function getRecentConversation(messages: ChatTurn[]): ChatTurn[] {
+  const recent: ChatTurn[] = [];
+  let totalChars = 0;
+
+  for (
+    let index = messages.length - 1;
+    index >= 0 && recent.length < MAX_CONVERSATION_TURNS;
+    index -= 1
+  ) {
+    const message = messages[index];
+    if (totalChars + message.content.length > MAX_CONVERSATION_CHARS) break;
+    recent.push(message);
+    totalChars += message.content.length;
+  }
+
+  return recent.reverse();
+}
+
 export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?: string }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -44,7 +65,7 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
       const response = await apiRequest<AIResponse>("/ai/ask", {
         method: "POST",
         body: JSON.stringify({
-          messages: nextMessages.slice(-20),
+          messages: getRecentConversation(nextMessages),
           equipment_id: equipmentId.trim() || undefined,
         }),
       });

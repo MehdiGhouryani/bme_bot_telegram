@@ -62,6 +62,7 @@ export default function SignInPage() {
         }
       } catch (reason) {
         if (!active) return;
+        completing.current = false;
         setError(reason instanceof Error ? reason.message : "بررسی وضعیت ورود ممکن نشد.");
         timer = setTimeout(poll, 3000);
       }
