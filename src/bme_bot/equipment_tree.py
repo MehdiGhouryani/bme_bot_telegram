@@ -1,11 +1,12 @@
 # src/bme_bot/equipment_tree.py
 #
-# سازگاری‌ساز تلگرام برای کاتالوگ مشترک StudentsBME.
+# سازگاری‌ساز Telegram برای کاتالوگ مشترک StudentsBME.
 #
-# این ماژول عمداً API قبلی bme_bot.equipment_tree را حفظ می‌کند تا
-# handlerها، keyboardها، repository دیتابیس و تست‌های فعلی بدون تغییر رفتار
-# ادامه دهند. منطق اعتبارسنجی و codec در studentsbme.catalog.equipment_tree
-# قرار دارد و فقط انتخاب مسیر/کش داده متعلق به adapter ربات است.
+# منطق ساختار و خواندن کاتالوگ در studentsbme.catalog.equipment_tree است.
+# این ماژول فقط قراردادهای مخصوص Telegram (callback_data، سقف ۶۴ بایت و
+# سازگاری با دکمه‌های قدیمی) و کش/مسیر تنظیم‌شده‌ی ربات را نگه می‌دارد.
+# API قبلی این ماژول عمداً حفظ شده تا handlerها و تست‌های موجود بدون تغییر
+# رفتار ادامه دهند.
 
 from pathlib import Path
 
@@ -14,23 +15,31 @@ from studentsbme.catalog import equipment_tree as _shared
 
 _TREE = None
 
-DEVICE_ACTION_SEPARATOR = _shared.DEVICE_ACTION_SEPARATOR
-ADMIN_EDIT_FIELD_PREFIX = _shared.ADMIN_EDIT_FIELD_PREFIX
-CALLBACK_MAX_BYTES = _shared.CALLBACK_MAX_BYTES
-
-
-def _load_tree() -> dict:
-    """بارگذاری تنبل کاتالوگ با مسیر تنظیم‌شده برای ربات؛ کش در adapter می‌ماند."""
-    global _TREE
-    if _TREE is None:
-        _TREE = _shared.load_equipment_tree(
-            Path(config.DATA_DIR) / "equipment_menu.json"
-        )
-    return _TREE
+DEVICE_ACTION_SEPARATOR = ":"
+ADMIN_EDIT_FIELD_PREFIX = "admin_edit_field"
+CALLBACK_MAX_BYTES = 64
 
 
 def _validate_tree(tree: dict) -> None:
-    return _shared.validate_tree(tree)
+    """Validate generic catalogue rules and Telegram callback identifier rules."""
+    all_ids = set(tree.get("menus", {}).keys()) | set(tree.get("device_line", {}).keys())
+    bad_ids = sorted(item for item in all_ids if DEVICE_ACTION_SEPARATOR in item)
+    if bad_ids:
+        raise ValueError(
+            f"equipment_menu.json نامعتبر است: شناسه(های) {bad_ids} شامل کاراکتر "
+            f"'{DEVICE_ACTION_SEPARATOR}' هستند که با فرمت callback_data "
+            f"(device{DEVICE_ACTION_SEPARATOR}action{DEVICE_ACTION_SEPARATOR}line) تداخل دارد."
+        )
+
+    actions = _shared.get_allowed_actions(tree)
+    bad_actions = sorted(action for action in actions if DEVICE_ACTION_SEPARATOR in action)
+    if bad_actions:
+        raise ValueError(
+            f"equipment_menu.json نامعتبر است: اکشن(های) {bad_actions} در device_detail_template "
+            f"شامل کاراکتر '{DEVICE_ACTION_SEPARATOR}' هستند."
+        )
+
+    _shared.validate_tree(tree)
 
 
 def _validate_menu_graph(tree: dict) -> None:
@@ -38,7 +47,35 @@ def _validate_menu_graph(tree: dict) -> None:
 
 
 def _validate_callback_lengths(tree: dict) -> None:
-    return _shared.validate_callback_lengths(tree)
+    """Validate worst-case Telegram callback_data length in UTF-8 bytes."""
+    actions = _shared.get_allowed_actions(tree)
+    worst_len, worst = 0, ""
+    for device in tree.get("device_line", {}):
+        for action in actions:
+            for candidate in (
+                f"{device}{DEVICE_ACTION_SEPARATOR}{action}",
+                f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}{device}{DEVICE_ACTION_SEPARATOR}{action}",
+            ):
+                size = len(candidate.encode("utf-8"))
+                if size > worst_len:
+                    worst_len, worst = size, candidate
+    if worst_len > CALLBACK_MAX_BYTES:
+        raise ValueError(
+            f"equipment_menu.json نامعتبر است: callback_data {worst!r} "
+            f"{worst_len} بایت است و از سقف {CALLBACK_MAX_BYTES} بایت تلگرام بیشتر است."
+        )
+
+
+def _load_tree() -> dict:
+    global _TREE
+    if _TREE is None:
+        tree = _shared.load_equipment_tree(
+            Path(config.DATA_DIR) / "equipment_menu.json"
+        )
+        _validate_tree(tree)
+        _validate_callback_lengths(tree)
+        _TREE = tree
+    return _TREE
 
 
 def get_main_menu_rows() -> list:
@@ -70,12 +107,34 @@ def get_allowed_actions() -> frozenset:
 
 
 def encode_device_action(device: str, action: str) -> str:
-    return _shared.encode_device_action(device, action)
+    return f"{device}{DEVICE_ACTION_SEPARATOR}{action}"
 
 
 def decode_device_action(data: str):
-    return _shared.decode_device_action(_load_tree(), data)
+    tree = _load_tree()
+    parts = data.split(DEVICE_ACTION_SEPARATOR, 2)
+    if len(parts) == 2:
+        device, action = parts
+        legacy_line = None
+    elif len(parts) == 3:
+        device, action, legacy_line = parts
+    else:
+        return None
+
+    if not _shared.is_device(tree, device) or action not in _shared.get_allowed_actions(tree):
+        return None
+    line = _shared.get_device_line(tree, device)
+    if legacy_line is not None and legacy_line != line:
+        return None
+    return device, action, line
 
 
 def decode_admin_edit_field(data: str):
-    return _shared.decode_admin_edit_field(_load_tree(), data)
+    prefix = f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}"
+    if not data.startswith(prefix):
+        return None
+    decoded = decode_device_action(data[len(prefix):])
+    if decoded is None:
+        return None
+    device, action, _line = decoded
+    return device, action
