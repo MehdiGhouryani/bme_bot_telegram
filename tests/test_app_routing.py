@@ -517,6 +517,7 @@ async def test_post_init_continues_when_maintenance_schema_setup_fails(monkeypat
     monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
     monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
     monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", False)
     report = AsyncMock()
     monkeypatch.setattr(app.error_reporting, "report_service_issue", report)
 
@@ -541,6 +542,7 @@ async def test_post_init_schedules_periodic_equipment_audit_replay(monkeypatch):
     monkeypatch.setattr(app.admin_utils, "load_dynamic_admins", AsyncMock())
     monkeypatch.setattr(app.config, "BACKUP_ENABLED", False)
     monkeypatch.setattr(app.config, "EQUIPMENT_BACKUP_ENABLED", False)
+    monkeypatch.setattr(app.config, "EQUIPMENT_MONTHLY_BACKUP_ENABLED", False)
 
     run_daily_mock = Mock()
     run_repeating_mock = Mock()
