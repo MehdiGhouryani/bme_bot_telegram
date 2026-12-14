@@ -31,7 +31,7 @@ from ..utils.equipment_delivery import (
     defer_equipment_chat_sends,
     wait_for_equipment_chat_send,
 )
-from ..utils.text_chunking import split_into_chunks, utf16_len
+from ..utils.text_chunking import split_into_chunks
 
 logger = logging.getLogger(__name__)
 
