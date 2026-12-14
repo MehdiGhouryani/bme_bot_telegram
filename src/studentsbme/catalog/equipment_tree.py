@@ -21,7 +21,7 @@ def validate_tree(tree: dict) -> None:
 
 
 def validate_menu_graph(tree: dict) -> None:
-    """ساختار قابل کلیک منو را قبل از شروع بات اعتبارسنجی می‌کند.
+    """ساختار قابل کلیک منو را پیش از مصرف کاتالوگ اعتبارسنجی می‌کند.
 
     هر دکمه باید مقصد شناخته‌شده داشته باشد؛ هر زیرمنو دقیقاً یک والد و یک
     دکمه‌ی بازگشت به همان والد دارد. محدودیت‌های callback و قالب شناسه‌های
@@ -150,7 +150,7 @@ def get_device_detail_template(tree: dict) -> list:
 def get_allowed_actions(tree: dict) -> frozenset:
     return frozenset(
         item["action"]
-        for row in tree["device_detail_template"]
+        for row in tree.get("device_detail_template", [])
         for item in row
     )
 
