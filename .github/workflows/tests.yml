@@ -61,6 +61,8 @@ jobs:
         run: python -m pytest -vv --tb=short tests
 
   frontend:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -96,3 +98,14 @@ jobs:
           path: web/package-lock.json
           if-no-files-found: error
           retention-days: 1
+
+      - name: Commit generated frontend lockfile
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "build(web): lock frontend dependencies"
+            git push origin HEAD:main
+          fi
