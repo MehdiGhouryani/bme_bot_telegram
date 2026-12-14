@@ -59,7 +59,6 @@ def web_settings(tmp_path):
         data_dir=data_dir,
         equipment_db_path=db_path,
         users_db_path=tmp_path / "users.db",
-        allowed_origins=(),
         docs_enabled=True,
     )
 
