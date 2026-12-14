@@ -9,12 +9,14 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+import json
 import sqlite3
 import time
 
 import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
 
 from studentsbme.application.equipment_catalog import EquipmentCatalogService
 from studentsbme.catalog.equipment_tree import get_allowed_actions, load_equipment_tree
@@ -213,13 +215,12 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             result = await auth_service.start_link()
         except WebAuthNotConfigured as exc:
             raise HTTPException(status_code=503, detail="Telegram sign-in is not configured") from exc
-        return Response(
-            content=__import__("json").dumps({
+        return JSONResponse(
+            content={
                 "request_id": result.request_id,
                 "deep_link": result.deep_link,
                 "expires_at": result.expires_at,
-            }),
-            media_type="application/json",
+            },
             headers={"Cache-Control": "no-store"},
         )
 
@@ -230,9 +231,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     ):
         auth_service = _require_auth_enabled(request)
         status = await auth_service.get_link_status(request_id)
-        return Response(
-            content=__import__("json").dumps({"status": status}),
-            media_type="application/json",
+        return JSONResponse(
+            content={"status": status},
             headers={"Cache-Control": "no-store"},
         )
 
