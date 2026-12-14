@@ -60,7 +60,7 @@
 - `POST /api/v1/ai/ask` — دستیار آموزشی، نیازمند نشست معتبر و provider فعال؛ با `equipment_id` اختیاری برای پاسخ مبتنی بر داده مرجع همان تجهیز
 - `POST /api/v1/admin/backups/equipment` — بکاپ فوری دیتابیس تجهیزات، فقط برای ادمین
 
-مسیرهای تجهیزات و آموزش فقط‌خواندنی‌اند؛ ورود و نشست فقط در `users.db` می‌نویسند و هرگز دیتابیس مرجع تجهیزات را تغییر نمی‌دهند. API و سایت باید روی یک origin از reverse proxy ارائه شوند؛ CORS عمداً باز نشده است. پیش از انتشار عمومی، روی reverse proxy برای ساخت لینک ورود و درخواست‌های AI rate limit اعمال کنید.
+مسیرهای تجهیزات و آموزش فقط‌خواندنی‌اند؛ ورود و نشست فقط در `users.db` می‌نویسند و هرگز دیتابیس مرجع تجهیزات را تغییر نمی‌دهند. API و سایت باید روی یک origin از reverse proxy ارائه شوند؛ CORS عمداً باز نشده است. برای فعال‌سازی rate limit، نمونه‌های `deploy/nginx/http-limits.conf.example` (در context بخش `http`) و `deploy/nginx/api-locations.conf.example` (در context بخش `server`) را با دامنه و upstream واقعی تطبیق دهید. این فایل‌ها template هستند و تا زمان نصب در Nginx production، محدودیت لبه شبکه فعال محسوب نمی‌شود.
 
 ## مهاجرت schema وب
 
