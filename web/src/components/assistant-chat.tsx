@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, ApiError, type AuthSession, type ChatTurn } from "@/lib/api";
 
-type AIResponse = { answer: string; model: string };
+type AIResponse = { answer: string };
 
 const MAX_CONVERSATION_CHARS = 12_000;
 const MAX_CONVERSATION_TURNS = 20;
