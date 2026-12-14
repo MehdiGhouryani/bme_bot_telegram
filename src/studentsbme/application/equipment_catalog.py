@@ -76,7 +76,7 @@ class EquipmentCatalogService:
 
     def list_categories(self) -> tuple[dict, ...]:
         """Return leaf categories in the same order as the source menu."""
-        return tuple(dict(category) for category in self._categories)
+        return tuple({**category, "path": list(category["path"])} for category in self._categories)
 
     async def list_equipment(
         self,
