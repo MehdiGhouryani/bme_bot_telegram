@@ -2,10 +2,10 @@
 
 import ast
 import sqlite3
-
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 from fastapi.testclient import TestClient
 
