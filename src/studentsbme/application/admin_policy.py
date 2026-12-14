@@ -13,9 +13,9 @@ def is_admin_user(
 ) -> bool:
     """Return whether an identity belongs to either configured admin set."""
     target = str(user_id)
-    return any(target == str(item) for item in static_admin_ids) or any(
-        target == str(item) for item in dynamic_admin_ids
-    )
+    # The bot adapter keeps static IDs as a sequence of strings and dynamic
+    # IDs as a set of strings. Preserve O(1) lookup for the dynamic cache.
+    return target in static_admin_ids or target in dynamic_admin_ids
 
 
 def is_main_admin_user(user_id: int | str, main_admin_id: int | str | None) -> bool:
