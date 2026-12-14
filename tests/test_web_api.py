@@ -2,6 +2,8 @@
 
 import ast
 import sqlite3
+
+import pytest
 import sys
 from pathlib import Path
 
@@ -148,7 +150,7 @@ def test_api_does_not_start_when_reference_equipment_database_is_missing(tmp_pat
         allowed_origins=(),
         docs_enabled=False,
     )
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.OperationalError):
         with TestClient(create_app(settings)):
             pass
 
