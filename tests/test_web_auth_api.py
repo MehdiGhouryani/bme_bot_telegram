@@ -169,7 +169,9 @@ def test_telegram_link_flow_sets_http_only_cookie_and_supports_logout(tmp_path):
         )
         assert logout.status_code == 200
         assert logout.json() == {"ok": True}
-        assert client.get("/api/v1/auth/me").status_code == 401
+        unauthenticated = client.get("/api/v1/auth/me")
+        assert unauthenticated.status_code == 401
+        assert unauthenticated.headers["cache-control"] == "no-store"
 
 
 def test_banned_user_session_is_rejected_and_cookie_is_cleared(tmp_path):

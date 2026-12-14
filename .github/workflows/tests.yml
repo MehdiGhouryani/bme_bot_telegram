@@ -61,8 +61,6 @@ jobs:
         run: python -m pytest -vv --tb=short tests
 
   frontend:
-    permissions:
-      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -76,9 +74,11 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Lint frontend
         run: npm run lint
@@ -91,21 +91,3 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
 
-      - name: Export generated frontend lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-package-lock
-          path: web/package-lock.json
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Commit generated frontend lockfile
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "build(web): lock frontend dependencies"
-            git push origin HEAD:main
-          fi

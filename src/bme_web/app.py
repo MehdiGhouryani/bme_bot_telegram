@@ -332,7 +332,11 @@ def create_app(
         auth_service = _require_auth_enabled(request)
         session_token = request.cookies.get(SESSION_COOKIE_NAME)
         if not session_token:
-            raise HTTPException(status_code=401, detail="authentication required")
+            raise HTTPException(
+                status_code=401,
+                detail="authentication required",
+                headers={"Cache-Control": "no-store"},
+            )
         session = await auth_service.get_session(session_token)
         if session is None:
             response.delete_cookie(
