@@ -1,6 +1,7 @@
 # tests/test_web_auth_api.py
 
 import asyncio
+import gzip
 import sqlite3
 import time
 import sys
@@ -418,3 +419,43 @@ async def test_failed_web_ai_request_can_release_quota_reservation(tmp_path):
     allowed_again, _, next_reservation_id = await repository.reserve_ai_usage(42)
     assert allowed_again is True
     assert await repository.release_ai_reservation(next_reservation_id) is True
+
+
+
+def test_equipment_backup_endpoint_is_admin_only_and_creates_server_archive(tmp_path):
+    settings = replace(
+        make_auth_settings(tmp_path),
+        admin_ids=("42",),
+        equipment_backup_dir=tmp_path / "equipment-backups",
+    )
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        response = client.post(
+            "/api/v1/admin/backups/equipment",
+            headers={"Origin": "http://testserver"},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "created"
+    assert payload["storage"] == "server"
+    assert payload["filename"].startswith("medical_device-manual-")
+    archive = settings.equipment_backup_dir / payload["filename"]
+    assert archive.is_file()
+    assert gzip.decompress(archive.read_bytes()).startswith(b"SQLite format 3")
+
+
+def test_equipment_backup_endpoint_rejects_non_admin_users(tmp_path):
+    settings = replace(
+        make_auth_settings(tmp_path),
+        equipment_backup_dir=tmp_path / "equipment-backups",
+    )
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        response = client.post(
+            "/api/v1/admin/backups/equipment",
+            headers={"Origin": "http://testserver"},
+        )
+
+    assert response.status_code == 403
+    assert not settings.equipment_backup_dir.exists()
