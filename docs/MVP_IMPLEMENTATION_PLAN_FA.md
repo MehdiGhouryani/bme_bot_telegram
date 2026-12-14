@@ -311,7 +311,7 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 - [x] اتصال فقط‌خواندنی به `medical_device.db`; تنها auth repository مجاز به نوشتن در `users.db` است
 - [x] logging امن، request ID، هدرهای امنیتی و ثبت متادیتای درخواست بدون query/body/token
 - [x] احراز هویت deep-link، مصرف یک‌بار token در bot، polling وضعیت، session cookie امن، logout و رد کاربران banned
-- [ ] rate limit لبه شبکه برای ساخت لینک ورود و درخواست‌های AI (reverse proxy پیش از انتشار عمومی)
+- [ ] فعال‌سازی و آزمون rate limit لبه شبکه برای ساخت لینک ورود، AI و بکاپ ادمین؛ templateهای Nginx در `deploy/nginx/` آماده‌اند اما هنوز به دامنه/upstream production متصل نشده‌اند
 - [x] AI API با نشست معتبر، conversation turns محدود، policy آموزشی، context اختیاری از رکورد واقعی تجهیز، سهمیه و cooldown مشترک با ربات، bypass مجاز ادمین و telemetry بدون متن گفتگو
 - [x] بکاپ فوری دیتابیس تجهیزات از endpoint ادمین: SQLite Backup API، integrity check، gzip round-trip، فایل/پوشه خصوصی، rotation و عدم ارسال داده به مرورگر
 - [x] تست مسیرهای عمومی API، اعتبارسنجی query/pagination و enforce شدن read-only بودن دیتابیس تجهیزات
@@ -366,7 +366,7 @@ OCR، STT، آزمون‌ساز، تولید جزوه از صوت، پنل کا�
 
 ## ۱۱. ریسک‌ها و موارد باز
 
-- دامنه، DNS و روش استقرار production هنوز در این بازبینی مشخص نشده‌اند.
+- دامنه، DNS و روش استقرار production هنوز در این بازبینی مشخص نشده‌اند؛ templateهای Nginx آماده‌اند اما فعال‌سازی rate limit به سرور واقعی وابسته است.
 - نسخه SVG/برداری لوگو در مخزن وجود ندارد.
 - روش اتصال حساب پیشنهادی deep-link است؛ باید تجربه کاربری آن تأیید شود.
 - SQLite برای شروع حفظ می‌شود؛ ظرفیت هم‌زمانی باید با تست واقعی سنجیده شود.
