@@ -36,8 +36,8 @@ export const getEquipmentDetail = cache(async (deviceId: string) => {
   const response = await fetch(
     `${apiOrigin}/api/v1/equipment/${encodeURIComponent(deviceId)}`,
     { headers: { Accept: "application/json" }, cache: "no-store" },
-  ).catch(() => null);
-  if (!response || response.status === 404) return null;
+  );
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error("Equipment API is temporarily unavailable");
   return (await response.json()) as EquipmentDetail;
 });
