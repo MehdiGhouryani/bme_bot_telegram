@@ -20,6 +20,7 @@ from bme_web.migrations import WEB_AUTH_MIGRATIONS
 from bme_web.settings import WebSettings
 from studentsbme.infrastructure.sqlite_migrations import SQLiteMigrationRunner
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
+from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
 from studentsbme.application.web_auth import WebAuthService
 
 
