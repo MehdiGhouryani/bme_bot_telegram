@@ -178,3 +178,53 @@ def test_web_adapter_does_not_import_telegram_bot_modules():
         module.split(".", 1)[0] in {"bme_bot", "telegram"}
         for module in imported_modules
     )
+
+
+
+def test_web_responses_include_request_id_and_security_headers(web_settings):
+    with TestClient(create_app(web_settings)) as client:
+        response = client.get(
+            "/api/v1/health/live",
+            headers={"X-Request-ID": "frontend-request-42"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"] == "frontend-request-42"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "microphone=()" in response.headers["permissions-policy"]
+
+
+def test_web_replaces_malformed_request_id_with_safe_generated_value(web_settings):
+    import re
+
+    with TestClient(create_app(web_settings)) as client:
+        response = client.get(
+            "/api/v1/health/live",
+            headers={"X-Request-ID": "bad request id"},
+        )
+
+    generated_id = response.headers["x-request-id"]
+    assert generated_id != "bad request id"
+    assert re.fullmatch(r"[a-f0-9]{32}", generated_id)
+
+
+def test_web_request_logging_never_includes_query_string_or_request_id_secrets(
+    web_settings,
+    caplog,
+):
+    import logging
+
+    secret = "private-polling-token-value"
+    with caplog.at_level(logging.INFO, logger="bme_web.middleware"):
+        with TestClient(create_app(web_settings)) as client:
+            response = client.get(
+                "/api/v1/auth/telegram/link/status",
+                params={"request_id": secret},
+            )
+
+    assert response.status_code == 503
+    assert secret not in caplog.text
+    assert "request_id=" in caplog.text
+    assert "/api/v1/auth/telegram/link/status" in caplog.text
