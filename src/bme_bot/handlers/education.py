@@ -9,14 +9,17 @@
 # components_layout)؛ یک تابع عمومی (_build_link_keyboard) هر دو کیبورد را از
 # روی همین داده می‌سازد — به‌جای دو لیست دکمه‌ی هاردکد و تقریباً تکراری.
 
+import logging
 import json
 import logging
+from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from .. import config
+from studentsbme.content.json_loader import load_json_file
 from ..db import feature_usage_repository
 from ..keyboards import reply_keyboards
 from .menus import make_submenu_handler
@@ -30,16 +33,14 @@ _SENSORS_COMPONENTS = None
 def _load_faq():
     global _FAQ
     if _FAQ is None:
-        with open(f"{config.DATA_DIR}/faq_content.json", encoding="utf-8") as f:
-            _FAQ = json.load(f)
+        _FAQ = load_json_file(Path(config.DATA_DIR) / "faq_content.json")
     return _FAQ
 
 
 def _load_sensors_components():
     global _SENSORS_COMPONENTS
     if _SENSORS_COMPONENTS is None:
-        with open(f"{config.DATA_DIR}/sensors_components.json", encoding="utf-8") as f:
-            _SENSORS_COMPONENTS = json.load(f)
+        _SENSORS_COMPONENTS = load_json_file(Path(config.DATA_DIR) / "sensors_components.json")
     return _SENSORS_COMPONENTS
 
 
