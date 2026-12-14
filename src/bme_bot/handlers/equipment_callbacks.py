@@ -8,7 +8,6 @@ import logging
 
 from telegram import InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from ..db import equipment_repository, feature_usage_repository
@@ -149,7 +148,7 @@ async def _notify_delivery_problem(
     if result.status is DeliveryStatus.RATE_LIMITED:
         delay = result.retry_after
         text = (
-            f"تلگرام موقتاً درخواست را محدود کرده است"
+            "تلگرام موقتاً درخواست را محدود کرده است"
             + (f". حدود {int(delay)} ثانیه بعد دوباره تلاش کنید." if delay is not None else ". کمی بعد دوباره تلاش کنید.")
         )
     elif result.status is DeliveryStatus.UNKNOWN:
