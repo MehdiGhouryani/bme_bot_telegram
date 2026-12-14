@@ -1,3 +1,6 @@
+# ruff: noqa: F401
+# Intentional compatibility facade: imported handlers are re-exported to app.py.
+
 # src/bme_bot/handlers/admin.py
 #
 # پنل ادمین (ترکیبی). جایگزین کامل دو تابع قدیمی
