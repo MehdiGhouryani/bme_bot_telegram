@@ -361,6 +361,7 @@ def create_app(
 
     @router.post("/ai/ask")
     async def ask_ai(payload: AIAskRequest, request: Request):
+        _require_same_origin(request)
         if not getattr(request.app.state, "ai_enabled", False):
             raise HTTPException(status_code=503, detail="AI assistant is not configured")
 
@@ -413,10 +414,13 @@ def create_app(
         except AIServiceUnavailable as exc:
             raise HTTPException(status_code=503, detail="AI service is temporarily unavailable") from exc
 
-        return {
-            "answer": answer.text,
-            "model": answer.model,
-        }
+        return JSONResponse(
+            content={
+                "answer": answer.text,
+                "model": answer.model,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.get("/education/faq")
     async def education_faq(request: Request):
