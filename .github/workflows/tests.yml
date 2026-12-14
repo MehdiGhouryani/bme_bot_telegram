@@ -88,3 +88,11 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
+
+      - name: Export generated frontend lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
