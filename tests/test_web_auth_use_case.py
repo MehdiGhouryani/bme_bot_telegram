@@ -28,6 +28,17 @@ async def make_auth_service(tmp_path):
     def connection_factory():
         return aiosqlite.connect(db_path, timeout=10)
 
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        "CREATE TABLE users (user_id INTEGER PRIMARY KEY, is_banned INTEGER NOT NULL DEFAULT 0)"
+    )
+    connection.executemany(
+        "INSERT INTO users (user_id, is_banned) VALUES (?, ?)",
+        [(12345, 0), (111, 0), (222, 0), (999, 1)],
+    )
+    connection.commit()
+    connection.close()
+
     runner = SQLiteMigrationRunner(
         connection_factory,
         WEB_AUTH_MIGRATIONS,
@@ -117,6 +128,36 @@ async def test_concurrent_token_consumption_is_atomic_and_single_use(tmp_path):
 
     assert sorted(results) == [False, True]
     assert await service.get_link_status(started.request_id, now=3_011) == "linked"
+
+
+@pytest.mark.asyncio
+async def test_banned_or_unknown_users_cannot_consume_link_tokens(tmp_path):
+    service, _, _ = await make_auth_service(tmp_path)
+    started = await service.start_link(now=3_500)
+    token = token_from_link(started.deep_link)
+
+    assert await service.consume_link_token(token, 999, now=3_510) is False
+    assert await service.get_link_status(started.request_id, now=3_511) == "pending"
+    assert await service.consume_link_token(token, 888, now=3_512) is False
+    assert await service.consume_link_token(token, 12345, now=3_513) is True
+
+
+@pytest.mark.asyncio
+async def test_banned_user_session_is_invalidated_on_next_request(tmp_path):
+    service, _, db_path = await make_auth_service(tmp_path)
+    started = await service.start_link(now=3_600)
+    token = token_from_link(started.deep_link)
+    assert await service.consume_link_token(token, 12345, now=3_610)
+    session = await service.complete_link(started.request_id, now=3_620)
+    assert session is not None
+    assert await service.get_session(session.session_token, now=3_621) is not None
+
+    connection = sqlite3.connect(db_path)
+    connection.execute("UPDATE users SET is_banned = 1 WHERE user_id = 12345")
+    connection.commit()
+    connection.close()
+
+    assert await service.get_session(session.session_token, now=3_622) is None
 
 
 @pytest.mark.asyncio
