@@ -53,10 +53,10 @@ class WebSettings:
     equipment_db_path: Path
     users_db_path: Path
     docs_enabled: bool
-    telegram_bot_username: str | None
-    cookie_secure: bool
-    auth_link_ttl_seconds: int
-    session_ttl_seconds: int
+    telegram_bot_username: str | None = None
+    cookie_secure: bool = True
+    auth_link_ttl_seconds: int = 300
+    session_ttl_seconds: int = 604800
 
     @classmethod
     def from_env(
