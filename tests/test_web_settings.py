@@ -21,12 +21,13 @@ def test_web_settings_use_repo_defaults_and_share_existing_database_paths(tmp_pa
 
 
 def test_web_specific_environment_overrides_bot_database_paths(tmp_path):
+    absolute_users_path = tmp_path / "external" / "users.db"
     settings = WebSettings.from_env(
         project_root=tmp_path,
         environ={
             "WEB_DATA_DIR": "web-data",
             "WEB_EQUIPMENT_DB_PATH": "db/equipment.sqlite",
-            "WEB_USERS_DB_PATH": "/var/lib/studentsbme/users.db",
+            "WEB_USERS_DB_PATH": str(absolute_users_path),
             "WEB_ALLOWED_ORIGINS": "https://example.com, https://admin.example.com ",
             "WEB_DOCS_ENABLED": "false",
         },
@@ -34,7 +35,7 @@ def test_web_specific_environment_overrides_bot_database_paths(tmp_path):
 
     assert settings.data_dir == (tmp_path / "web-data").resolve()
     assert settings.equipment_db_path == (tmp_path / "db" / "equipment.sqlite").resolve()
-    assert settings.users_db_path == Path("/var/lib/studentsbme/users.db")
+    assert settings.users_db_path == absolute_users_path.resolve()
     assert settings.allowed_origins == (
         "https://example.com",
         "https://admin.example.com",
