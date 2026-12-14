@@ -363,7 +363,7 @@ def test_ai_endpoint_rejects_cross_origin_cookie_requests(tmp_path):
 
 @pytest.mark.asyncio
 async def test_web_ai_quota_reservations_are_atomic_across_concurrent_requests(tmp_path):
-    settings = make_auth_settings(tmp_path)
+    settings = await asyncio.to_thread(make_auth_settings, tmp_path)
     connection = sqlite3.connect(settings.users_db_path)
     connection.execute(
         "UPDATE feature_limits SET daily_limit = 1, cooldown_seconds = 0 "
@@ -396,7 +396,7 @@ async def test_web_ai_quota_reservations_are_atomic_across_concurrent_requests(t
 
 @pytest.mark.asyncio
 async def test_failed_web_ai_request_can_release_quota_reservation(tmp_path):
-    settings = make_auth_settings(tmp_path)
+    settings = await asyncio.to_thread(make_auth_settings, tmp_path)
     repository = SQLiteAIUsageRepository(
         lambda: aiosqlite.connect(settings.users_db_path, timeout=10)
     )
