@@ -1,8 +1,7 @@
 # src/bme_web/app.py
 #
-# Public, read-only StudentsBME API. Authentication and write endpoints are
-# intentionally absent from this first slice; they will be added after the
-# versioned users.db migration and Telegram-link flow are in place.
+# StudentsBME HTTP adapter. Equipment and education remain read-only;
+# authentication writes are isolated to the dedicated users.db repository.
 
 from __future__ import annotations
 
@@ -24,6 +23,7 @@ from studentsbme.infrastructure.sqlite_equipment_repository import SQLiteEquipme
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
 from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
+from .middleware import RequestContextMiddleware
 from .settings import WebSettings
 
 
@@ -133,6 +133,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if config.docs_enabled else None,
         lifespan=lifespan,
     )
+    application.add_middleware(RequestContextMiddleware)
     router = APIRouter(prefix="/api/v1")
 
     @router.get("/health/live")
