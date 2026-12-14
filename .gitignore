@@ -1,13 +1,11 @@
-# ============================================
-# 🚨 امنیت — هرگز این فایل‌ها را commit نکنید
-# ============================================
+# Secrets and local environment
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
 *.env
 *.env.local
-
-# کلیدهای API در فایل‌های متنی
 api_keys.txt
 keys.txt
 secrets.txt
@@ -15,9 +13,7 @@ credentials.json
 *.pem
 *.key
 
-# ============================================
-# محیط مجازی پایتون
-# ============================================
+# Python virtual environments
 venv/
 env/
 ENV/
@@ -26,54 +22,55 @@ venv.bak/
 .venv/
 pythonenv*
 pyenv/
-.venv/
 
-# ============================================
-# فایل‌های کامپایل شده پایتون
-# ============================================
+# Python bytecode and packaging
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 *.pyd
 *.pyo
-
-# ============================================
-# توزیع / بسته‌بندی
-# ============================================
 build/
 dist/
+sdist/
+wheels/
 *.egg-info/
 *.egg
-MANIFEST
+*.whl
 .eggs/
 develop-eggs/
 downloads/
 parts/
 var/
-sdist/
-wheels/
-*.whl
+MANIFEST
 
-# ============================================
-# ابزارهای تست و کیفیت کد
-# ============================================
+# Node.js and Next.js (web frontend)
+node_modules/
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Tests, coverage and type checking
 .pytest_cache/
+.tox/
 .coverage
 .coverage.*
 htmlcov/
-.tox/
+coverage/
 .mypy_cache/
 .dmypy.json
 dmypy.json
 *.cover
 .hypothesis/
-.pytest_cache/
 .ruff_cache/
+.eslintcache
 
-# ============================================
-# فایل‌های لاگ و داده‌های موقتی
-# ============================================
+# Logs, backups and temporary files
 logs/
 backups/
 *.log
@@ -82,15 +79,9 @@ backups/
 *.swp
 *.swo
 *~
-.DS_Store
-Thumbs.db
-*.bak
+*.pid
 
-
-
-# ============================================
-# ویرایشگرها و IDE
-# ============================================
+# Editors and IDEs
 .vscode/
 .idea/
 *.iml
@@ -101,9 +92,7 @@ Thumbs.db
 .settings/
 *.code-workspace
 
-# ============================================
-# فایل‌های سیستم عامل
-# ============================================
+# Operating system files
 .DS_Store
 .AppleDouble
 .LSOverride
@@ -111,26 +100,20 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# ============================================
-# فایل‌های Jupyter (اختیاری)
-# ============================================
+# Jupyter
 .ipynb_checkpoints/
 *.ipynb
 
-# ============================================
-# فایل‌های اختصاصی پروژه
-# ============================================
-# اگر فایل‌های تنظیمات محلی دارید
+# Local configuration
 config.local.yaml
 config.local.json
 
-# ============================================
-# Docker (اگر استفاده می‌کنید)
-# ============================================
+# Docker local overrides
 .docker/
 docker-compose.override.yml
-*.pid
-# داده‌ی زمان اجرا (دیتابیس‌ها و آرشیو کوییز) — به‌جز دیتابیس تجهیزات نسخه‌بندی‌شده
+
+# Runtime databases and archives.
+# The tracked equipment database is intentionally exempted below.
 *.db
 !/medical_device.db
 *.db-journal
