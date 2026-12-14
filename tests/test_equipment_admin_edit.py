@@ -644,6 +644,24 @@ async def test_receive_new_text_preview_step_never_touches_original_message(temp
 
 
 @pytest.mark.asyncio
+async def test_receive_new_text_ignores_messages_from_another_chat():
+    edit_state = {
+        "device": "xray",
+        "action": "structure",
+        "chat_id": 222,
+        "message_id": 555,
+    }
+    context = _make_context(user_data={"equipment_edit": edit_state})
+    update = _make_message_update("متن جدید", chat_id=111)
+
+    result = await equipment_admin_edit.receive_new_text(update, context)
+
+    assert result == ConversationHandler.END
+    assert context.user_data["equipment_edit"] == edit_state
+    update.message.reply_text.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_receive_new_text_without_state_shows_internal_error(temp_equipment_db):
     """محافظ دفاعی: اگر state گم شده باشد (نباید عملاً پیش بیاید)."""
     context = _make_context(user_data={})

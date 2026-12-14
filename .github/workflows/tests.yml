@@ -43,6 +43,9 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
           python -m pip check
 
+      - name: Lint shared and web backend Python
+        run: ruff check src/studentsbme src/bme_web
+
       - name: Audit tracked equipment database
         env:
           PYTHONPATH: src
