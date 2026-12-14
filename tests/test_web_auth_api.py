@@ -30,6 +30,7 @@ from studentsbme.application.web_auth import WebAuthService
 
 def prepare_auth_database(path: Path, *, user_id: int = 42):
     connection = sqlite3.connect(path)
+    connection.execute("PRAGMA journal_mode=WAL")
     connection.execute(
         "CREATE TABLE users (user_id INTEGER PRIMARY KEY, is_banned INTEGER NOT NULL DEFAULT 0)"
     )
