@@ -15,6 +15,7 @@ import litellm
 from .. import config
 from ..db import ai_token_usage_repository
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
+from ..utils.retry import async_retry, is_retryable as is_safe_retryable
 
 logger = logging.getLogger(__name__)
 
@@ -76,41 +77,18 @@ def _strip_reasoning(text: str) -> str:
 
 
 def _is_retryable(exc: BaseException) -> bool:
-    """خطاهای گذرا (timeout، 429، 5xx) قابل‌تلاش مجددند؛ 4xx دائمی نه."""
-    if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, asyncio.TimeoutError)):
-        return True
-    if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code in (429, 500, 502, 503, 504)
-    # litellm / عمومی
-    name = type(exc).__name__.lower()
-    msg = str(exc).lower()
-    if any(k in name or k in msg for k in ("timeout", "rate", "429", "503", "502", "overloaded")):
-        return True
-    if any(k in msg for k in ("401", "403", "unauthorized", "forbidden", "invalid api")):
-        return False
-    return False
+    """Use the shared conservative policy for safe-to-repeat provider requests."""
+    return is_safe_retryable(exc)
 
 
 async def _with_retry(name: str, coro_factory):
-    """تلاش با backoff روی خطاهای گذرا. خطای دائمی فوراً بالا می‌رود."""
-    last_exc: Exception | None = None
-    for attempt in range(_MAX_RETRIES + 1):
-        try:
-            return await coro_factory()
-        except OcrProviderNotConfigured:
-            raise
-        except Exception as e:
-            last_exc = e
-            if attempt < _MAX_RETRIES and _is_retryable(e):
-                delay = _RETRY_BASE_DELAY * (2 ** attempt)
-                logger.warning(
-                    "OCR [%s] attempt %d/%d failed (retryable): %s — sleep %.1fs",
-                    name, attempt + 1, _MAX_RETRIES + 1, e, delay,
-                )
-                await asyncio.sleep(delay)
-                continue
-            raise
-    raise last_exc  # type: ignore[misc]
+    """Retry only safe connection failures and explicit provider rate limits."""
+    return await async_retry(
+        coro_factory,
+        retries=_MAX_RETRIES,
+        base_delay=_RETRY_BASE_DELAY,
+        label=f"ocr.{name}",
+    )
 
 
 async def _try_google_vision(image_bytes: bytes) -> str:
