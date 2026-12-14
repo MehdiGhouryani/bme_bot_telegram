@@ -7,7 +7,7 @@
 - **Telegram bot:** کد و قابلیت‌های فعلی در src/bme_bot/ حفظ می‌شوند.
 - **Shared core:** کاتالوگ، JSON loader، repository خواندنی تجهیزات، use-case تجهیزات و AI با مدیریت سهمیه، و policy مشترک ادمین در `src/studentsbme/` پیاده‌سازی شده‌اند.
 - **Web API:** نسخه‌ی اولیه‌ی عمومی و فقط‌خواندنی با FastAPI برای تجهیزات، تصاویر و محتوای آموزشی پیاده‌سازی شده است.
-- **Web UI:** هنوز ساخته نشده است.
+- **Web UI:** نسخه اولیه Next.js/React/TypeScript با صفحه اصلی، کتابخانه و جزئیات تجهیزات، آموزش، ورود تلگرام و گفتگوی AI در `web/` ساخته شده است. فهرست اولیه تجهیزات، محتوای آموزش و جزئیات هر تجهیز در سمت سرور render می‌شوند.
 - **Telegram sign-in:** جریان لینک یک‌بارمصرف، نشست HttpOnly و خروج پیاده‌سازی شده؛ فقط پس از migration دیتابیس و تنظیم نام کاربری ربات فعال می‌شود.
 - **منبع برنامه‌ریزی:** [برنامه مادر MVP](docs/MVP_IMPLEMENTATION_PLAN_FA.md)
 
@@ -128,4 +128,4 @@
     npm run build
     npm start
 
-در production، reverse proxy باید مسیر `/api/v1` را به FastAPI و سایر مسیرها را به Next.js بفرستد. مقدار `API_ORIGIN` در فرایند Next نیز باید به origin داخلی API اشاره کند تا صفحات server-rendered بتوانند داده را دریافت کنند. کوکی نشست و endpointهای تغییردهنده باید روی همان origin مرورگر باقی بمانند.
+در production، reverse proxy باید مسیر `/api/v1` را به FastAPI و سایر مسیرها را به Next.js بفرستد. مقدار `API_ORIGIN` در فرایند Next نیز باید به origin داخلی API اشاره کند تا صفحات server-rendered بتوانند داده را دریافت کنند. صفحات جزئیات تجهیزات metadata اختصاصی و canonical دارند؛ اطلاعات عمومی اولیه در HTML سمت سرور قرار می‌گیرند. کوکی نشست و endpointهای تغییردهنده باید روی همان origin مرورگر باقی بمانند.
