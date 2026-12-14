@@ -178,8 +178,8 @@ async def test_repository_validates_query_size(repository):
         await repository.find_existing_device_ids(["xray"], search="x" * 121)
 
 
-def test_repository_requires_an_iterable_of_device_ids(repository):
+@pytest.mark.asyncio
+async def test_repository_requires_an_iterable_of_device_ids(repository):
     with pytest.raises(TypeError, match="iterable"):
         # Validation happens before any database connection is opened.
-        import asyncio
-        asyncio.run(repository.find_existing_device_ids("xray"))
+        await repository.find_existing_device_ids("xray")
