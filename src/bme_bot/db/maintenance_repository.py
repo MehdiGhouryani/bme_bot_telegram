@@ -50,6 +50,11 @@ def _validate_section(device_name: str, item_key: str) -> None:
         raise ValueError(f"unknown maintenance item_key: {item_key!r}")
 
 
+def _validate_item_id(item_id: int) -> None:
+    if not isinstance(item_id, int) or isinstance(item_id, bool) or item_id < 1:
+        raise ValueError("item_id must be a positive integer")
+
+
 def _validate_section_label(label: str) -> str:
     if not isinstance(label, str):
         raise ValueError("section label must be text")
@@ -595,6 +600,7 @@ async def update_item_text(
 ) -> bool:
     """Update an item's text/caption only if its section revision is current."""
     _validate_section(device_name, item_key)
+    _validate_item_id(item_id)
     if not isinstance(text_content, str) or not text_content.strip():
         raise ValueError("text_content must be a non-empty string")
     if utf16_len(text_content) > 4096:
@@ -670,7 +676,8 @@ async def update_item_media(
 ) -> bool:
     """Replace a stored Telegram media file without changing the stable item ID/order."""
     _validate_section(device_name, item_key)
-    if content_type not in {"photo", "video"}:
+    _validate_item_id(item_id)
+    if not isinstance(content_type, str) or content_type not in {"photo", "video"}:
         raise ValueError("replacement media must be a photo or video")
     if not isinstance(file_id, str) or not file_id.strip() or len(file_id) > 4096:
         raise ValueError("replacement media requires a valid Telegram file_id")
@@ -751,6 +758,7 @@ async def delete_single_item(
 ) -> bool:
     """Delete one item and close the display-order gap atomically."""
     _validate_section(device_name, item_key)
+    _validate_item_id(item_id)
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
