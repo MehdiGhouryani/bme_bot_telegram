@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -32,6 +33,7 @@ from studentsbme.infrastructure.sqlite_equipment_repository import SQLiteEquipme
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
 from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
 from studentsbme.infrastructure.litellm_web_provider import LiteLLMWebProvider
+from studentsbme.infrastructure.sqlite_backup import create_equipment_backup
 from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
 from .middleware import RequestContextMiddleware
@@ -174,6 +176,7 @@ def create_app(
             if ai_enabled else None
         )
         application.state.ai_enabled = ai_enabled
+        application.state.equipment_backup_lock = asyncio.Lock()
         application.state.ready = True
         try:
             yield
@@ -358,6 +361,64 @@ def create_app(
         )
         response.headers["Cache-Control"] = "no-store"
         return {"ok": True}
+
+    @router.post("/admin/backups/equipment")
+    async def create_manual_equipment_backup(request: Request):
+        _require_same_origin(request)
+        auth_service = _require_auth_enabled(request)
+        session_token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not session_token:
+            raise HTTPException(status_code=401, detail="authentication required")
+        session = await auth_service.get_session(session_token)
+        if session is None:
+            raise HTTPException(status_code=401, detail="session expired or revoked")
+
+        try:
+            dynamic_admin_ids = (
+                await request.app.state.ai_usage_repository.get_dynamic_admin_ids()
+            )
+        except sqlite3.Error as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="administrator policy is temporarily unavailable",
+            ) from exc
+        if not (
+            is_admin_user(session.user_id, config.admin_ids, dynamic_admin_ids)
+            or is_main_admin_user(session.user_id, config.main_admin_id)
+        ):
+            raise HTTPException(status_code=403, detail="administrator access required")
+
+        try:
+            async with request.app.state.equipment_backup_lock:
+                artifact = await asyncio.to_thread(
+                    create_equipment_backup,
+                    config.equipment_db_path,
+                    config.equipment_backup_dir,
+                    keep=config.equipment_backup_keep,
+                )
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+            logger = logging.getLogger(__name__)
+            logger.error(
+                "manual equipment backup failed request_id=%s error_type=%s",
+                getattr(request.state, "request_id", "-"),
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="equipment backup could not be created",
+            ) from exc
+
+        return JSONResponse(
+            content={
+                "status": "created",
+                "filename": artifact.filename,
+                "size_bytes": artifact.size_bytes,
+                "sha256": artifact.sha256,
+                "created_at": artifact.created_at,
+                "storage": "server",
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("/ai/ask")
     async def ask_ai(payload: AIAskRequest, request: Request):
