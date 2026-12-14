@@ -72,7 +72,7 @@ export default function SignInPage() {
           router.replace("/assistant");
           return;
         }
-        if (result.status !== "expired" && result.status !== "completed") {
+        if (result.status !== "expired") {
           timer = setTimeout(poll, 1800);
         }
       } catch (reason) {
