@@ -52,9 +52,9 @@ class WebSettings:
     data_dir: Path
     equipment_db_path: Path
     users_db_path: Path
-    equipment_backup_dir: Path
-    equipment_backup_keep: int = 5
     docs_enabled: bool
+    equipment_backup_dir: Path = Path("backups/equipment")
+    equipment_backup_keep: int = 5
     telegram_bot_username: str | None = None
     cookie_secure: bool = True
     auth_link_ttl_seconds: int = 300
