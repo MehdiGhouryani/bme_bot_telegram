@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
@@ -57,6 +57,21 @@ class WebSettings:
     cookie_secure: bool = True
     auth_link_ttl_seconds: int = 300
     session_ttl_seconds: int = 604800
+    ai_primary_model: str = "gemini/gemini-3.6-flash"
+    ai_fallback_models: tuple[str, ...] = (
+        "groq/openai/gpt-oss-120b",
+        "groq/qwen/qwen3.8-27b",
+        "openrouter/meta-llama/llama-3.3-70b-instruct:free",
+    )
+    gemini_api_key: str | None = field(default=None, repr=False)
+    groq_api_key: str | None = field(default=None, repr=False)
+    openrouter_api_key: str | None = field(default=None, repr=False)
+    ai_request_timeout_seconds: int = 60
+    ai_chain_timeout_seconds: int = 240
+    ai_default_max_output_tokens: int = 600
+    ai_max_output_tokens_cap: int = 4096
+    admin_ids: tuple[str, ...] = ()
+    main_admin_id: str | None = None
 
     @classmethod
     def from_env(
@@ -87,6 +102,42 @@ class WebSettings:
             default=Path("users.db"),
             root=root,
         )
+        fallback_models = tuple(
+            model.strip()
+            for model in source.get(
+                "AI_FALLBACK_MODELS",
+                "groq/openai/gpt-oss-120b,groq/qwen/qwen3.8-27b,"
+                "openrouter/meta-llama/llama-3.3-70b-instruct:free",
+            ).split(",")
+            if model.strip()
+        )
+        request_timeout = _as_int(
+            source.get("AI_REQUEST_TIMEOUT_SECONDS"),
+            default=60,
+            minimum=1,
+            maximum=300,
+            name="AI_REQUEST_TIMEOUT_SECONDS",
+        )
+        chain_timeout = _as_int(
+            source.get("AI_CHAIN_TIMEOUT_SECONDS"),
+            default=240,
+            minimum=request_timeout,
+            maximum=900,
+            name="AI_CHAIN_TIMEOUT_SECONDS",
+        )
+        output_token_cap = _as_int(
+            source.get("AI_MAX_OUTPUT_TOKENS_CAP"),
+            default=4096,
+            minimum=512,
+            maximum=8192,
+            name="AI_MAX_OUTPUT_TOKENS_CAP",
+        )
+        static_admin_ids = tuple(
+            admin_id.strip()
+            for admin_id in source.get("ADMIN_CHAT_ID", "").split(",")
+            if admin_id.strip()
+        )
+
         return cls(
             project_root=root,
             data_dir=data_dir,
@@ -110,6 +161,31 @@ class WebSettings:
                 minimum=3600,
                 maximum=2592000,
                 name="WEB_SESSION_TTL_SECONDS",
+            ),
+            ai_primary_model=(
+                source.get("AI_PRIMARY_MODEL", "gemini/gemini-3.6-flash").strip()
+                or "gemini/gemini-3.6-flash"
+            ),
+            ai_fallback_models=fallback_models,
+            gemini_api_key=source.get("GEMINI_API_KEY"),
+            groq_api_key=source.get("GROQ_API_KEY"),
+            openrouter_api_key=source.get("OPENROUTER_API_KEY"),
+            ai_request_timeout_seconds=request_timeout,
+            ai_chain_timeout_seconds=chain_timeout,
+            ai_default_max_output_tokens=min(
+                _as_int(
+                    source.get("AI_DEFAULT_MAX_OUTPUT_TOKENS"),
+                    default=600,
+                    minimum=128,
+                    maximum=8192,
+                    name="AI_DEFAULT_MAX_OUTPUT_TOKENS",
+                ),
+                output_token_cap,
+            ),
+            ai_max_output_tokens_cap=output_token_cap,
+            admin_ids=static_admin_ids,
+            main_admin_id=source.get("MAIN_ADMIN_CHAT_ID") or (
+                static_admin_ids[0] if static_admin_ids else None
             ),
         )
 
