@@ -313,3 +313,35 @@ async def run_weekly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> Non
                 "equipment backup threshold notification failed error_type=%s",
                 type(notify_error).__name__,
             )
+
+
+
+async def run_monthly_equipment_backup(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Create a private local monthly snapshot of medical_device.db."""
+    if not config.EQUIPMENT_MONTHLY_BACKUP_ENABLED:
+        return
+
+    try:
+        path = await asyncio.to_thread(
+            create_backup,
+            config.EQUIPMENT_DB_PATH,
+            config.EQUIPMENT_BACKUP_DIR,
+            config.EQUIPMENT_MONTHLY_BACKUP_KEEP,
+            prefix="medical_device-monthly-",
+        )
+    except Exception as exc:
+        logger.exception("monthly medical_device.db backup failed")
+        try:
+            await admin_utils.notify_admins(
+                context,
+                f"⚠️ بکاپ ماهانه medical_device.db ناموفق بود: {type(exc).__name__}",
+            )
+        except Exception:
+            logger.exception("failed to notify admins about monthly equipment backup failure")
+        return
+
+    logger.info(
+        "monthly medical_device.db backup created locally filename=%s size_bytes=%d",
+        os.path.basename(path),
+        os.path.getsize(path),
+    )
