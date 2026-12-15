@@ -149,7 +149,8 @@ jobs:
        (contains(toJSON(github.event.commits), 'content/rewrites/') ||
         contains(toJSON(github.event.commits), 'data/equipment_taxonomy.json') ||
         contains(toJSON(github.event.commits), 'data/equipment_menu.json') ||
-        contains(toJSON(github.event.commits), 'tools/apply_equipment_rewrites.py')))
+        contains(toJSON(github.event.commits), 'tools/apply_equipment_rewrites.py') ||
+        contains(toJSON(github.event.commits), 'web/src/lib/equipment-visuals.ts')))
     needs: [pytest, frontend, browser-baseline]
     runs-on: ubuntu-latest
     timeout-minutes: 20
