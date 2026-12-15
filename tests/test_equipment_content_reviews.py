@@ -50,7 +50,7 @@ def test_xray_draft_is_limited_to_general_radiography():
     types = _table_only(rewrite["types"]).casefold()
     related = rewrite["related_technologies"].casefold()
 
-    for modality in ("computed tomography", "mammography", "fluoroscopy", "dxa"):
+    for modality in ("ct", "mammography", "fluoroscopy", "dxa"):
         assert modality not in types
         assert modality in related
     assert "digital radiography" in types
@@ -794,10 +794,10 @@ def test_general_xray_scope_and_current_patient_shielding_guidance():
     related = rewrite["related_technologies"].casefold()
     safety = rewrite["safety"].casefold()
     assert "general radiography" in rewrite["definition"].casefold()
-    for modality in ("computed tomography", "mammography", "fluoroscopy", "dxa"):
+    for modality in ("ct", "mammography", "fluoroscopy", "dxa"):
         assert modality in related
     assert "patient shielding" in safety
-    assert "routine" in safety
+    assert "روتین" in safety
     assert "automatic exposure control" in safety
     assert "پرسنل" in rewrite["safety"]
     assert "اپرون" not in safety
@@ -807,10 +807,10 @@ def test_general_xray_scope_and_current_patient_shielding_guidance():
 def test_ct_safety_uses_protocol_optimization_and_dose_indices():
     rewrite = _load_rewrite("ct_scan")
     safety = rewrite["safety"].casefold()
-    for term in ("ctdivol", "dlp", "scan", "patient shielding", "contrast"):
+    for term in ("ctdivol", "dlp", "اسکن", "شیلد", "ماده‌ی حاجب"):
         assert term in safety
     assert "routine" in safety
-    assert "automatic" in safety
+    assert "خودکار" in safety
     assert "اندیکاسیون بالینی" in rewrite["safety"]
     _validate_field(rewrite, "safety")
 
@@ -820,7 +820,7 @@ def test_mammography_does_not_overstate_cyst_characterization_or_contraindicatio
     definition = rewrite["definition"].casefold()
     related = rewrite["related_technologies"].casefold()
     safety = rewrite["safety"]
-    assert "screening" in definition and "diagnostic" in definition
+    assert "غربالگری" in definition and "تشخیصی" in definition
     assert "کیست" in definition and "توده‌ی جامد" in definition
     assert "breast ultrasound" in related
     assert "به‌تنهایی همیشه" in rewrite["definition"]
@@ -832,9 +832,9 @@ def test_mammography_does_not_overstate_cyst_characterization_or_contraindicatio
 def test_fluoroscopy_safety_covers_patient_dose_and_occupational_protection():
     rewrite = _load_rewrite("fluoroscopy")
     safety = rewrite["safety"].casefold()
-    for term in ("pulse rate", "frame rate", "collimation", "cumulative air kerma", "kap/dap", "dosimeter", "shield"):
+    for term in ("نرخ پالس", "نرخ فریم", "collimation", "cumulative air kerma", "kap/dap", "دوزیمتر", "شیلد"):
         assert term in safety
-    assert "ceiling" in safety
+    assert "سقفی" in safety
     _validate_field(rewrite, "safety")
 
 
@@ -844,7 +844,58 @@ def test_panorama_uses_current_dental_patient_shielding_guidance():
     related = rewrite["related_technologies"].casefold()
     assert "cbct" in related
     assert "ada" in safety and "aaomr" in safety
-    assert "thyroid" in safety and "not" in safety
+    assert "تیروئید" in safety and "نمی‌شوند" in safety
     assert "routine" in safety
     assert "collimation" in safety
+    _validate_field(rewrite, "safety")
+
+
+
+def test_ultrasound_safety_uses_alara_and_correct_probe_disinfection():
+    rewrite = _load_rewrite("ultrasound")
+    safety = rewrite["safety"].casefold()
+    for term in ("alara", "thermal index", "mechanical index", "low-level disinfection", "high-level disinfection", "single-use"):
+        assert term in safety
+    assert "پوشش پروب جایگزین hld نیست" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_obgyn_ultrasound_avoids_routine_spectral_doppler_and_reprocesses_internal_probe():
+    rewrite = _load_rewrite("obgyn")
+    safety = rewrite["safety"].casefold()
+    for term in ("spectral doppler", "thermal index", "high-level disinfection", "single-use"):
+        assert term in safety
+    assert "روتین" in safety and "اندیکاسیون روشن" in safety
+    assert "m-mode" in safety and "b-mode" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_echo_distinguishes_tte_external_and_tee_internal_probe_processing():
+    rewrite = _load_rewrite("echocardiography")
+    safety = rewrite["safety"].casefold()
+    assert "tte" in safety and "low-level disinfection" in safety
+    assert "tee" in safety and "high-level disinfection" in safety
+    assert "single-use cover" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_fetal_doppler_is_not_a_mini_ctg_and_warns_against_untrained_otc_use():
+    rewrite = _load_rewrite("fetal_heart_rate")
+    structure = rewrite["structure"].casefold()
+    safety = rewrite["safety"].casefold()
+    assert "toco" not in structure and "fetal scalp electrode" not in structure
+    assert "otc" in safety and "آموزش‌ندیده" in safety
+    assert "در نظر گرفته نشده‌اند" in safety and "ctg" in safety
+    _validate_field(rewrite, "structure")
+    _validate_field(rewrite, "safety")
+
+
+def test_ctg_explains_indirect_toco_and_context_dependent_interpretation():
+    rewrite = _load_rewrite("fetals")
+    definition = rewrite["definition"].casefold()
+    safety = rewrite["safety"].casefold()
+    assert "غیرمستقیم" in definition and "does not directly measure" in definition
+    assert "maternal pulse" in safety
+    assert "antepartum" in safety and "intrapartum" in safety
+    assert "تشخیص قطعی نیست" in rewrite["definition"]
     _validate_field(rewrite, "safety")

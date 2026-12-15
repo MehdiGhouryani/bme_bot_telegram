@@ -503,7 +503,7 @@
         "echocardiography",
         "obgyn"
       ],
-      "issue": "ultrasound صفحه‌ی عمومی/روش پایه است؛ echocardiography و OB/GYN کاربردهای تخصصی آن‌اند، نه فناوری‌های مستقل. در echo، TTE/TEE مسیر پروب، Doppler/3D حالت و Stress پروتکل است؛ در OB/GYN مسیر پروب از حالت 2D/3D/4D/Doppler جدا شد. CTG پایش جنین است نه تصویربرداری."
+      "issue": "بازبینی محتوایی و ایمنی تکمیل شد: ultrasound روش پایه است؛ echo و OB/GYN کاربردهای تخصصی‌اند. TTE/TEE و مسیرهای OB/GYN از حالت‌های تصویربرداری جدا شدند. ALARA، TI/MI، محدودیت داپلر طیفی در اوایل بارداری و سطوح ضدعفونی پروب (LLD خارجی/HLD داخلی) در محتوا ثبت شدند."
     },
     {
       "priority": "high",
@@ -555,7 +555,7 @@
         "neonatal_monitors",
         "maternal"
       ],
-      "issue": "fetal_heart_rate به داپلر مستقل و متناوب FHR محدود شده؛ fetals سامانه CTG کامل (FHR + فعالیت رحم) است. FSE سیگنال ECG جنین و IUPC فشار رحم را ثبت می‌کند و دو حسگر متفاوت‌اند. neonatal_monitors پایش پس از تولد است. maternal فقط یک ورودی legacy در منو است و در دیتابیس 70 رکوردی ردیف مستقلی ندارد؛ فایل maternal.py صرفاً پیش‌نویس صفحه‌ی مجموعه است و تا تصمیم درباره‌ی افزودن رکورد واقعی مانیتور مادر یا حذف/جایگزینی ورودی منو نباید روی DB اعمال شود."
+      "issue": "بازبینی محتوایی تکمیل شد: Fetal Doppler فقط FHR متناوب را ثبت می‌کند؛ CTG شامل FHR و فعالیت رحم است (TOCO غیرمستقیم، FSE سیگنال ECG جنین، IUPC فشار رحم)؛ مانیتور نوزاد پس از تولد به کار می‌رود. تفسیر CTG باید در زمینه‌ی بالینی و با تفکیک antepartum/intrapartum انجام شود. دو مورد باز: تصویر رکورد fetal_heart_rate هنوز نمودار CTG است و به تصویر مناسب داپلر نیاز دارد؛ maternal فقط ورودی legacy/صفحه‌ی مجموعه بدون رکورد مستقل دیتابیس است. رکورد جدید یا تغییر DB بدون تأیید و داده‌ی معتبر ساخته نشود."
     },
     {
       "priority": "medium",
@@ -667,12 +667,12 @@
     },
     "ultrasound": {
       "entity_kind": "imaging_equipment_family",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "echocardiography",
         "obgyn"
       ],
-      "notes": "Types به حالت‌های تصویربرداری (B/M/3D/4D/Doppler/CEUS/elastography) محدود است؛ اکوکاردیوگرافی و OB/GYN کاربردهای تخصصی دارای صفحات جدا هستند. اولتراسوند پرتو یونیزان ندارد، اما نباید بدون اندیکاسیون یا با توان/زمان غیرضروری استفاده شود."
+      "notes": "بازبینی محتوایی و ایمنی انجام شد. Types به حالت‌های تصویربرداری محدود است؛ اکوکاردیوگرافی و OB/GYN کاربردهای تخصصی‌اند. ALARA شامل خروجی کمینه، پایش TI/MI و حداقل زمان است. پروب خارجی LLD و پروب داخلی مانند ترانس‌واژینال/ترانس‌رکتال/ترانس‌ازوفاژیال پس از هر بیمار HLD و پوشش یک‌بارمصرف لازم دارد؛ پوشش جایگزین HLD نیست."
     },
     "obgyn": {
       "entity_kind": "specialized_obgyn_ultrasound_application",
@@ -680,7 +680,7 @@
       "related_ids": [
         "ultrasound"
       ],
-      "notes": "ترانس‌ابدومینال/واژینال/پرینه‌آل مسیر پروب؛ 2D/3D/4D و Doppler حالت تصویربرداری؛ portable/stationary فرم دستگاه است. CTG پایش جنین است، نه تصویربرداری."
+      "notes": "بازبینی انجام شد. مسیر پروب از حالت تصویربرداری جداست. ایمنی جنین بر اندیکاسیون پزشکی، ALARA، پایش TI/MI، پرهیز از داپلر طیفی روتین در اوایل بارداری و استفاده‌ی بالینی هدفمند تأکید دارد. پروب ترانس‌واژینال پس از هر معاینه HLD و پوشش یک‌بارمصرف نیاز دارد."
     },
     "panoramic": {
       "entity_kind": "dental_panoramic_radiography_system",
@@ -818,12 +818,12 @@
     },
     "fetal_heart_rate": {
       "entity_kind": "fetal_monitoring_device",
-      "review_status": "content_review_required",
+      "review_status": "label_review_required",
       "related_ids": [
         "fetals",
         "neonatal_monitors"
       ],
-      "notes": "باید به پایش مستقل ضربان قلب جنین (مانند Fetal Doppler) محدود شود. تصویر فعلی یک نمودار CTG با حسگر ضربان جنین و انقباض رحم است و به سامانه کامل CTG/fetals تعلق دارد؛ تصویر مناسب داپلر جنین لازم است."
+      "notes": "بازبینی محتوایی انجام شد و صفحه به داپلر مستقل و متناوب FHR محدود شد؛ اجزای CTG مانند TOCO، پدهای انقباض و FSE از ساختار آن حذف شدند. باقی‌مانده: تصویر فعلی با نمودار CTG هم‌خوان نیست و به دارایی تصویری مناسب Fetal Doppler نیاز دارد؛ تا اصلاح تصویر، label_review_required باقی می‌ماند."
     },
     "fetals": {
       "entity_kind": "cardiotocography_system",
@@ -833,7 +833,7 @@
         "maternal",
         "neonatal_monitors"
       ],
-      "notes": "CTG خارجی از FHR Doppler + TOCO استفاده می‌کند؛ پایش داخلی FSE سیگنال ECG جنین و IUPC فشار رحم را اندازه می‌گیرد. FSE و IUPC دو حسگر با کارکرد متفاوت‌اند؛ wireless/central monitoring پیکربندی است."
+      "notes": "بازبینی انجام شد. CTG شامل FHR و فعالیت رحم است؛ TOCO فعالیت رحم را غیرمستقیم ثبت می‌کند، FSE سیگنال ECG جنین و IUPC فشار داخل رحم را می‌سنجد. تفسیر باید با وضعیت مادر/جنین و زمینه‌ی antepartum یا intrapartum انجام شود؛ نمودار به‌تنهایی تشخیص نیست."
     },
     "prosthes": {
       "entity_kind": "prosthetics_orthotics_collection",
@@ -1098,7 +1098,7 @@
       "related_ids": [
         "ultrasound"
       ],
-      "notes": "اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler و 3D حالت تصویربرداری و Stress پروتکل معاینه‌اند، نه انواع مستقل دستگاه."
+      "notes": "بازبینی انجام شد. اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler/3D حالت و Stress پروتکل‌اند. ایمنی TTE خارجی با LLD و TEE داخلی با HLD پس از هر بیمار و پوشش یک‌بارمصرف تفکیک شد؛ ALARA و TI/MI لحاظ شدند."
     },
     "neonatal_monitors": {
       "entity_kind": "neonatal_multiparameter_monitor",
@@ -1107,7 +1107,7 @@
         "fetals",
         "maternal"
       ],
-      "notes": "پایش پس از تولد. HR/ECG، تنفس، SpO2، NIBP و دما پارامتر/ماژول‌اند؛ multiparameter، cardiorespiratory/apnea و standalone neonatal pulse oximeter خانواده‌های سامانه‌اند. Incubator/warmer حمایت حرارتی است نه مانیتور."
+      "notes": "بازبینی محتوایی تکمیل شد. این خانواده به پایش پس از تولد محدود است؛ CTG جنین، انکوباتور و وارمر خانواده‌های جدا هستند. سازگاری حسگر با وزن/سن، حفاظت پوست، تنظیم و پاسخ به آلارم و تفسیر در بستر بالینی تصریح شد."
     },
     "defibr": {
       "entity_kind": "external_defibrillator_system",
