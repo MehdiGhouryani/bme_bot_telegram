@@ -1004,6 +1004,44 @@ async def test_revoked_admin_cannot_toggle_maintenance(temp_equipment_db, monkey
 
 
 @pytest.mark.asyncio
+async def test_revoked_admin_disables_all_pending_confirmation_keyboards(temp_equipment_db, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
+    bot = SimpleNamespace(edit_message_reply_markup=AsyncMock())
+    context = _context(
+        bot=bot,
+        user_data={
+            "maint_admin_pending": {
+                "chat_id": 111, "confirmation_chat_id": 111,
+                "confirmation_message_id": 501,
+            },
+            "maint_admin_delete_pending": {
+                "chat_id": 111, "message_id": 502,
+            },
+            "maint_admin_section_delete_pending": {
+                "chat_id": 111, "message_id": 503,
+            },
+        },
+    )
+    query = FakeQuery("maint_admin_item:xray:common_failures")
+    update = _callback_update(query)
+
+    result = await mae.show_item_menu(update, context)
+
+    assert result == ConversationHandler.END
+    assert bot.edit_message_reply_markup.await_count == 3
+    assert bot.edit_message_reply_markup.await_args_list == [
+        pytest.call(chat_id=111, message_id=501, reply_markup=None),
+        pytest.call(chat_id=111, message_id=502, reply_markup=None),
+        pytest.call(chat_id=111, message_id=503, reply_markup=None),
+    ]
+    assert not any(key in context.user_data for key in (
+        "maint_admin_pending",
+        "maint_admin_delete_pending",
+        "maint_admin_section_delete_pending",
+    ))
+
+
+@pytest.mark.asyncio
 async def test_revoked_admin_cannot_save_pending_maintenance_item(temp_equipment_db, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["999"])
     context = _context(user_data={
