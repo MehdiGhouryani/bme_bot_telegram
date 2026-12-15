@@ -102,6 +102,7 @@ def export_snapshot(database: Path, menu_path: Path, taxonomy_path: Path) -> dic
                 "name": values["name"],
                 "menu_path": paths.get(values["name"], []),
                 "taxonomy": assignments.get(values["name"]),
+                "entity_review": taxonomy.get("record_metadata", {}).get(values["name"]),
                 "content": content,
                 "content_lengths": {
                     key: len(value) for key, value in content.items()
