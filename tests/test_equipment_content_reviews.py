@@ -321,7 +321,7 @@ def test_therapy_laser_separates_treatment_modes_from_hazard_classes():
     for hazard_class in ("class 1", "class 2", "class 3b", "class 4"):
         assert hazard_class not in types
     assert "continuous wave" in related
-    assert "3b" in rewrite["safety"] and "4" in rewrite["safety"]
+    assert "3b" in rewrite["safety"].casefold() and "4" in rewrite["safety"]
     _validate_field(rewrite, "types")
 
 
