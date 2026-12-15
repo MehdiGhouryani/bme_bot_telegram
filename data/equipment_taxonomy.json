@@ -365,9 +365,9 @@
       "id": "resuscitation",
       "label_fa": "دستگاه های تنفس مصنوعی",
       "kind": "ambiguous_collection",
-      "target_subcategory": "emergency_cardiac_support",
+      "target_subcategory": "respiratory_support_therapy",
       "status": "identity_review_required",
-      "reason": "عنوان و جایگاه منو با دستگاه‌های تنفس مصنوعی/احیا هم‌پوشانی دارد؛ پیش از ایجاد رکورد باید هویت دقیق مشخص شود."
+      "reason": "عنوان فعلی منو به دستگاه تنفس مصنوعی اشاره می‌کند و با ventilators هم‌پوشانی دارد؛ نوع entity و محتوای مستقل باید بررسی شود."
     },
     {
       "id": "ambu_bags",
@@ -485,6 +485,22 @@
         "home_respiratory_equipment"
       ],
       "issue": "بررسی مرز اکسیژن‌ساز با مجموعه تجهیزات تنفسی خانگی"
+    },
+    {
+      "ids": [
+        "neonatal_monitors",
+        "fetal_heart_rate",
+        "fetals",
+        "maternal"
+      ],
+      "issue": "تفکیک مانیتور نوزاد، CTG، فتال داپلر و سیستم‌های پایش مادر/جنین؛ از ادغام بر اساس نام پرهیز شود"
+    },
+    {
+      "ids": [
+        "audiogram",
+        "audiometry_equipment"
+      ],
+      "issue": "بررسی اینکه audiogram به خروجی آزمون اشاره دارد یا دستگاه audiometer؛ شناسه فعلی تا پایان تطبیق ثابت بماند"
     }
   ]
 }
