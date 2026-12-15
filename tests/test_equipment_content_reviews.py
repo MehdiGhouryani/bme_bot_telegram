@@ -250,7 +250,7 @@ def test_tens_is_distinct_from_muscle_stimulation_and_device_form_factors():
     rewrite = _load_rewrite("tens_units")
     types = _table_only(rewrite["types"]).casefold()
     related = rewrite["related_technologies"].casefold()
-    assert "temporary pain" in rewrite["definition"].casefold()
+    assert "تسکین موقت" in rewrite["definition"]
     assert "ems" not in types
     assert "ems" in related
     assert "multichannel" in types
