@@ -899,3 +899,45 @@ def test_ctg_explains_indirect_toco_and_context_dependent_interpretation():
     assert "antepartum" in safety and "intrapartum" in safety
     assert "تشخیص قطعی نیست" in rewrite["definition"]
     _validate_field(rewrite, "safety")
+
+
+
+def test_pet_uses_positron_annihilation_and_coincidence_detection():
+    rewrite = _load_rewrite("pet_scan")
+    operation = rewrite["operation"].casefold()
+    assert "positron" in operation
+    assert "annihilation" in operation
+    assert "coincidence" in operation
+    assert "511 kev" in operation
+    assert "دو فوتون" in operation
+    _validate_field(rewrite, "operation")
+
+
+def test_pet_distinguishes_standalone_hybrid_and_spect_modalities():
+    rewrite = _load_rewrite("pet_scan")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "standalone pet" in types
+    assert "pet/ct" in types and "pet/mr" in types
+    assert "portable" not in types
+    assert "spect" in related and "gamma camera" in related
+    assert "مدالیته‌ی جداگانه" in related
+    _validate_field(rewrite, "types")
+
+
+def test_pet_safety_accounts_for_radiotracer_and_ct_dose_and_tracer_specific_prep():
+    rewrite = _load_rewrite("pet_scan")
+    safety = rewrite["safety"].casefold()
+    for term in ("alara", "radiotracer", "pet/ct", "pregnancy", "breastfeeding"):
+        assert term in safety
+    assert "نوع ردیاب" in safety
+    assert "پرتو" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_pet_does_not_equate_increased_uptake_with_cancer():
+    rewrite = _load_rewrite("pet_scan")
+    advantages = rewrite["advantages_disadvantages"]
+    assert "التهاب" in advantages and "عفونت" in advantages
+    assert "تشخیص قطعی بدخیمی نیست" in advantages
+    _validate_field(rewrite, "advantages_disadvantages")
