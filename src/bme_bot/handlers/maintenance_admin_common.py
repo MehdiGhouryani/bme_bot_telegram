@@ -23,6 +23,7 @@ async def _confirmation_matches(
     token_key: str,
     callback_patterns: tuple[str, ...],
     message_id_key: str,
+    strict_message_id: bool = False,
     stale_message: str,
     wrong_message: str,
 ) -> bool:
@@ -39,9 +40,10 @@ async def _confirmation_matches(
 
     expected_message_id = pending.get(message_id_key)
     actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
-    if expected_message_id is not None and (
-        type(expected_message_id) is not int or actual_message_id != expected_message_id
-    ):
+    should_check_message_id = (
+        expected_message_id is not None if strict_message_id else type(expected_message_id) is int
+    )
+    if should_check_message_id and actual_message_id != expected_message_id:
         await query.answer(wrong_message, show_alert=True)
         return False
     return True

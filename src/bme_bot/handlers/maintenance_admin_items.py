@@ -157,6 +157,7 @@ async def _edit_confirmation_matches(query, pending: dict, action: str) -> bool:
         token_key="confirmation_token",
         callback_patterns=(f"maint_admin_edit_{action}:{{token}}",),
         message_id_key="confirmation_message_id",
+        strict_message_id=True,
         stale_message="این دکمه مربوط به پیش‌نمایش قدیمی است.",
         wrong_message="این دکمه مربوط به پیام دیگری است.",
     )
