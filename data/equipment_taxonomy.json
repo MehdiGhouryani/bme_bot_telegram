@@ -584,7 +584,7 @@
         "prosthetics",
         "external_fixators"
       ],
-      "issue": "prosthes پروتز و ارتز را با هم پوشش می‌دهد و با prosthetics هم‌پوشانی دارد؛ مرز ارتز، پروتز و فیکساتور مشخص شود."
+      "issue": "prosthes صفحه‌ی مجموعه‌ای برای دو خانواده‌ی جداست: پروتز جایگزین عضو غایب و ارتز از عضو موجود حمایت/اصلاح می‌کند. prosthetics جزئیات پروتز اندام را دارد؛ external_fixators سامانه جراحی تثبیت استخوان است و نباید با پروتز/ارتز ادغام شود. انواع فیکساتور بر اساس پیکربندی قاب بازنویسی شدند."
     },
     {
       "priority": "medium",
@@ -837,21 +837,20 @@
       "notes": "سامانه CTG با پایش ضربان قلب جنین و فعالیت رحمی تعریف می‌شود؛ تصویر فعلی دستگاه CTG است. از FHR Doppler مستقل تفکیک شود."
     },
     "prosthes": {
-      "entity_kind": "mixed_orthotics_prosthetics_family",
-      "review_status": "content_review_required",
+      "entity_kind": "prosthetics_orthotics_collection",
+      "review_status": "collection_review_required",
       "related_ids": [
-        "prosthetics",
-        "external_fixators"
+        "prosthetics"
       ],
-      "notes": "هم پروتز و هم ارتز را پوشش می‌دهد؛ زیرشاخه‌ها و مرز با prosthetics باید روشن شود."
+      "notes": "صفحه‌ی مجموعه‌ای است که دو خانواده‌ی متفاوت را معرفی می‌کند: Prosthesis جایگزین عضو غایب/ازدست‌رفته؛ Orthosis از عضو موجود حمایت یا راستای آن را اصلاح می‌کند. جزئیات پروتز اندام به prosthetics منتقل شده؛ external_fixators دستگاه جراحی تثبیت استخوان است و عضو این مجموعه نیست."
     },
     "prosthetics": {
-      "entity_kind": "limb_prosthetics_family",
-      "review_status": "content_review_required",
+      "entity_kind": "external_limb_prosthesis_family",
+      "review_status": "provisional",
       "related_ids": [
         "prosthes"
       ],
-      "notes": "با بخش پروتز در prosthes هم‌پوشانی دارد؛ تفکیک بر اساس دامنه محتوایی و نوع محصول."
+      "notes": "دامنه به پروتز اندام فوقانی/تحتانی محدود شد. سطح قطع عضو از روش کنترل (passive/body-powered/myoelectric) تفکیک شد؛ osseointegration روش اتصال است، sports کاربرد خاص، و neural/biohybrid بیشتر پژوهشی‌اند."
     },
     "home_respiratory_equipment": {
       "entity_kind": "equipment_collection",
@@ -1007,6 +1006,11 @@
         "tens_units"
       ],
       "notes": "EMS/NMES با الکترود پوستی انقباض عضله ایجاد می‌کند. کاربرد توان‌بخشی پزشکی از Muscle Conditioning غیرپزشکی و FES عملکردی تفکیک شد؛ portable/home/multichannel ویژگی طراحی‌اند."
+    },
+    "external_fixators": {
+      "entity_kind": "external_orthopedic_fixation_system",
+      "review_status": "provisional",
+      "notes": "فیکساتور خارجی دستگاه جراحی تثبیت استخوان با پین/سیم و قاب بیرونی است؛ با prosthesis و orthosis ادغام نشود. انواع بر اساس پیکربندی قاب: unilateral/monolateral، circular، hybrid و hexapod/spatial. FDA complication list شامل pin-tract infection، delayed union و شکستگی است."
     }
   }
 }
