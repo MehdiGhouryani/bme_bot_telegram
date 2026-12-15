@@ -941,6 +941,37 @@ async def test_exit_to_device_ends_conversation_and_clears_pending(temp_equipmen
 
 
 @pytest.mark.asyncio
+async def test_exit_to_device_clears_all_pending_confirmation_keyboards(temp_equipment_db):
+    bot = SimpleNamespace(edit_message_reply_markup=AsyncMock())
+    context = _context(
+        bot=bot,
+        user_data={
+            "maint_admin_pending": {
+                "chat_id": 111, "message_id": 550,
+                "confirmation_chat_id": 111, "confirmation_message_id": 551,
+            },
+            "maint_admin_delete_pending": {"chat_id": 111, "message_id": 552},
+            "maint_admin_section_delete_pending": {"chat_id": 111, "message_id": 553},
+        },
+    )
+    query = FakeQuery("maint_admin_exit:xray")
+
+    result = await mae.exit_to_device(_callback_update(query), context)
+
+    assert result == ConversationHandler.END
+    assert bot.edit_message_reply_markup.await_args_list == [
+        call(chat_id=111, message_id=551, reply_markup=None),
+        call(chat_id=111, message_id=552, reply_markup=None),
+        call(chat_id=111, message_id=553, reply_markup=None),
+    ]
+    assert not any(key in context.user_data for key in (
+        "maint_admin_pending",
+        "maint_admin_delete_pending",
+        "maint_admin_section_delete_pending",
+    ))
+
+
+@pytest.mark.asyncio
 async def test_exit_to_device_rejects_fabricated_device(temp_equipment_db):
     query = FakeQuery("maint_admin_exit:not_real")
     result = await mae.exit_to_device(_callback_update(query), _context())
