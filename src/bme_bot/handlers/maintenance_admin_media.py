@@ -66,8 +66,8 @@ async def _preview_media_replacement(update: Update, context: ContextTypes.DEFAU
         await update.effective_message.reply_text("نوع رسانه با آیتم انتخاب‌شده مطابقت ندارد؛ فایل درست را بفرستید.")
         return AWAITING_MEDIA
     new_caption = caption if caption is not None else pending.get("old_caption")
-    if new_caption is not None and utf16_len(new_caption) > 1024:
-        await update.effective_message.reply_text("کپشن بیش از ۱۰۲۴ واحد UTF-16 است.")
+    if new_caption is not None and utf16_len(new_caption) > 4096:
+        await update.effective_message.reply_text("متن رسانه بیش از ۴۰۹۶ واحد UTF-16 است.")
         return AWAITING_MEDIA
     token = uuid.uuid4().hex
     preview = (
