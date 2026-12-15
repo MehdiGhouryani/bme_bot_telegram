@@ -279,8 +279,8 @@ def test_prosthesis_and_orthosis_are_separate_families():
     related = rewrite["related_technologies"].casefold()
     assert "prosthesis" in types
     assert "orthosis" in types
-    assert "replace" in rewrite["definition"].casefold()
-    assert "support" in rewrite["definition"].casefold()
+    assert "prosthesis" in rewrite["definition"].casefold()
+    assert "orthosis" in rewrite["definition"].casefold()
     assert "external fixator" in related
     assert "پروتز یا ارتز" in related
 
@@ -294,7 +294,7 @@ def test_limb_prosthetics_page_does_not_duplicate_orthotics():
         assert control in types
     assert "orthosis" not in types
     assert "osseointegration" in related
-    assert "research" in related
+    assert "پژوهشی" in related
 
 
 def test_external_fixator_types_follow_frame_configuration():
@@ -306,6 +306,6 @@ def test_external_fixator_types_follow_frame_configuration():
     for vague in ("floating", "advanced", "simple"):
         assert vague not in types
     assert "internal fixation" in related
-    assert "pin-tract" in rewrite["safety"].casefold()
+    assert "مسیر پین" in rewrite["safety"]
     assert "تنظیم خودسرانه ممنوع" in rewrite["safety"]
     _validate_field(rewrite, "types")
