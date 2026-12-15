@@ -125,8 +125,8 @@ def _validate_new_item(
         raise ValueError("media items require a valid, non-empty Telegram file_id")
     if text_content is not None and not isinstance(text_content, str):
         raise ValueError("media caption must be a string or None")
-    if text_content is not None and utf16_len(text_content) > 1024:
-        raise ValueError("media captions must not exceed Telegram's 1024 UTF-16-unit limit")
+    if text_content is not None and utf16_len(text_content) > 4096:
+        raise ValueError("stored maintenance text must not exceed Telegram's 4096 UTF-16-unit limit")
 
 async def _ensure_item_revisions_table(conn) -> None:
     """Create per-section content revisions for optimistic concurrency checks."""
@@ -605,6 +605,8 @@ async def update_item_text(
     _validate_item_id(item_id)
     if not isinstance(text_content, str) or not text_content.strip():
         raise ValueError("text_content must be a non-empty string")
+    if utf16_len(text_content) > 4096:
+        raise ValueError("text content must not exceed Telegram's 4096 UTF-16-unit limit")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
@@ -639,26 +641,14 @@ async def update_item_text(
                 return False
 
             async with conn.execute(
-                "SELECT content_type FROM device_maintenance_items "
+                "SELECT 1 FROM device_maintenance_items "
                 "WHERE id = ? AND device_name = ? AND item_key = ?",
                 (item_id, device_name, item_key),
             ) as cursor:
-                item_row = await cursor.fetchone()
-            if not item_row:
+                item_exists = await cursor.fetchone()
+            if not item_exists:
                 await conn.rollback()
                 return False
-
-            content_type = item_row[0]
-            if content_type == "text":
-                max_length = 4096
-            elif content_type in {"photo", "video"}:
-                max_length = 1024
-            else:
-                raise ValueError(f"unsupported maintenance content_type: {content_type!r}")
-            if utf16_len(text_content) > max_length:
-                raise ValueError(
-                    f"maintenance text/caption must not exceed Telegram's {max_length} UTF-16-unit limit"
-                )
 
             await conn.execute(
                 "UPDATE device_maintenance_items SET text_content = ? "

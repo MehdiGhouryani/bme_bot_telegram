@@ -148,54 +148,6 @@ async def test_add_item_rejects_invalid_content_payload(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("content_type", ["photo", "video"])
-async def test_add_item_enforces_telegram_media_caption_limit(temp_equipment_db, content_type):
-    accepted_caption = "😀" * 512
-    assert await mr.add_item(
-        "xray", "common_failures", content_type, accepted_caption, f"{content_type}-file",
-    ) is True
-
-    with pytest.raises(ValueError, match="1024 UTF-16"):
-        await mr.add_item(
-            "xray", "common_failures", content_type, "😀" * 513, f"{content_type}-too-long",
-        )
-
-    assert (await mr.get_items("xray", "common_failures")) == [
-        (content_type, accepted_caption, f"{content_type}-file"),
-    ]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "content_type,max_length",
-    [("text", 4096), ("photo", 1024), ("video", 1024)],
-)
-async def test_update_item_text_uses_content_specific_telegram_limit(
-    temp_equipment_db, content_type, max_length,
-):
-    file_id = None if content_type == "text" else f"{content_type}-file"
-    await mr.add_item("xray", "common_failures", content_type, "متن اولیه", file_id)
-    item_id, _kind, _text, _file_id, _order, revision = (
-        await mr.get_items_with_ids("xray", "common_failures")
-    )[0]
-
-    accepted = "😀" * (max_length // 2)
-    assert await mr.update_item_text(
-        "xray", "common_failures", item_id, accepted, expected_revision=revision,
-    ) is True
-
-    with pytest.raises(ValueError, match=f"{max_length} UTF-16"):
-        await mr.update_item_text(
-            "xray", "common_failures", item_id, "😀" * (max_length // 2 + 1),
-            expected_revision=revision + 1,
-        )
-
-    snapshot = await mr.get_item_snapshot(item_id)
-    assert snapshot[3] == accepted
-    assert snapshot[6] == revision + 1
-
-
-@pytest.mark.asyncio
 async def test_add_item_rejects_unknown_maintenance_section(temp_equipment_db):
     with pytest.raises(ValueError):
         await mr.add_item("xray", "not_a_real_section", "text", "محتوا", None)
@@ -663,6 +615,32 @@ async def test_replace_maintenance_media_enforces_telegram_caption_limit(temp_eq
 
 
 @pytest.mark.asyncio
+async def test_update_media_caption_supports_follow_up_text_length(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "photo", "کپشن اولیه", "photo-file")
+    item_id, _kind, _caption, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    long_caption = "😀" * 600
+
+    assert await mr.update_item_text(
+        "xray", "common_failures", item_id, long_caption, expected_revision=revision,
+    ) is True
+    snapshot = await mr.get_item_snapshot(item_id)
+    assert snapshot[3] == long_caption
+    assert snapshot[6] == revision + 1
+
+
+@pytest.mark.asyncio
+async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
+    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
+    item_id, _kind, _text, _file_id, _order, revision = (
+        await mr.get_items_with_ids("xray", "common_failures")
+    )[0]
+    with pytest.raises(ValueError, match="4096"):
+        await mr.update_item_text(
+            "xray", "common_failures", item_id, "😀" * 2049,
+            expected_revision=revision,
+        )@pytest.mark.asyncio
 async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
     item_id, _kind, _text, _file_id, _order, revision = (
