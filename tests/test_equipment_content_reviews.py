@@ -798,7 +798,7 @@ def test_general_xray_scope_and_current_patient_shielding_guidance():
         assert modality in related
     assert "شیلد بیمار" in safety
     assert "روتین" in safety
-    assert "automatic exposure control" in safety
+    assert "کنترل خودکار تابش" in safety
     assert "پرسنل" in rewrite["safety"]
     assert "اپرون" not in safety
     _validate_field(rewrite, "safety")
@@ -832,7 +832,7 @@ def test_mammography_does_not_overstate_cyst_characterization_or_contraindicatio
 def test_fluoroscopy_safety_covers_patient_dose_and_occupational_protection():
     rewrite = _load_rewrite("fluoroscopy")
     safety = rewrite["safety"].casefold()
-    for term in ("نرخ پالس", "نرخ فریم", "collimation", "cumulative air kerma", "kap/dap", "دوزیمتر", "شیلد"):
+    for term in ("نرخ پالس", "نرخ فریم", "میدان تابش", "cumulative air kerma", "kap/dap", "دوزیمتر", "شیلد"):
         assert term in safety
     assert "سقفی" in safety
     _validate_field(rewrite, "safety")
@@ -846,7 +846,7 @@ def test_panorama_uses_current_dental_patient_shielding_guidance():
     assert "ada" in safety and "aaomr" in safety
     assert "تیروئید" in safety and "نمی‌شوند" in safety
     assert "روتین" in safety
-    assert "collimation" in safety
+    assert "میدان تابش" in safety
     _validate_field(rewrite, "safety")
 
 
@@ -947,9 +947,10 @@ def test_pet_does_not_equate_increased_uptake_with_cancer():
 def test_endoscopy_reprocessing_distinguishes_flexible_scopes_and_critical_accessories():
     rewrite = _load_rewrite("endoscopy")
     safety = rewrite["safety"].casefold()
-    for term in ("high-level disinfection", "sterilization", "leak test", "single-use", "aer"):
+    for term in ("high-level disinfection", "leak test", "single-use", "aer"):
         assert term in safety
     assert "اسکوپ‌های انعطاف‌پذیر" in rewrite["safety"]
+    assert "استریل شوند" in safety
     assert "لاپاراسکوپ" in rewrite["safety"]
     _validate_field(rewrite, "safety")
 
@@ -961,4 +962,33 @@ def test_tonometer_uses_current_lld_guidance_and_escalates_for_infection_risk():
         assert term in safety
     assert "hld روتین را توصیه نمی‌کند" in safety
     assert "گلوکوم" in rewrite["definition"]
+    _validate_field(rewrite, "safety")
+
+
+
+def test_blood_analyzer_safety_covers_specimens_aerosols_sharps_and_quality():
+    rewrite = _load_rewrite("blood_analyzers")
+    safety = rewrite["safety"].casefold()
+    for term in ("ppe", "aerosol", "sharps container", "sds", "carryover"):
+        assert term in safety
+    assert "نمونه‌ی خون" in rewrite["safety"]
+    assert "کنترل داخلی" in rewrite["safety"]
+    _validate_field(rewrite, "safety")
+
+
+def test_spectrophotometer_safety_covers_uv_interlocks_solvents_and_cuvettes():
+    rewrite = _load_rewrite("spectrophotometers")
+    safety = rewrite["safety"].casefold()
+    for term in ("uv", "interlock", "sds", "cuvette"):
+        assert term in safety
+    assert "خاموش" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_electrophoresis_safety_covers_high_voltage_and_chemical_hazards():
+    rewrite = _load_rewrite("electrophoresis")
+    safety = rewrite["safety"].casefold()
+    for term in ("high voltage", "power off", "acrylamide", "ethidium bromide", "uv"):
+        assert term in safety
+    assert "ولتاژ بالا" in safety
     _validate_field(rewrite, "safety")

@@ -612,7 +612,7 @@
         "spectrophotometers",
         "electrophoresis"
       ],
-      "issue": "blood_analyzers باید بر اساس خانواده‌ی آنالایزر (hematology/chemistry/coagulation/blood gas/immunoassay) طبقه‌بندی شود، نه نام آزمون‌هایی مانند CBC/الکترولیت/سرولوژی. spectrophotometer بر اساس ناحیه طیفی و پیکربندی نوری؛ fluorescence ابزار جدا. electrophoresis بر اساس slab-gel/capillary؛ IEF/2D روش، SPEP کاربرد و mass spectrometry/chromatography تکنیک‌های مستقل‌اند."
+      "issue": "بازبینی محتوایی و ایمنی تکمیل شد: Blood Analyzer بر اساس خانواده‌ی واقعی دستگاه، Spectrophotometer بر اساس دامنه‌ی طیفی/پیکربندی نوری و Electrophoresis بر اساس slab-gel/capillary طبقه‌بندی شدند. آزمون‌ها و پارامترها از انواع دستگاه تفکیک شدند؛ ریسک زیستی نمونه، UV، حلال‌ها، ولتاژ بالا و مواد شیمیایی در safety تکمیل شد."
     },
     {
       "priority": "medium",
@@ -901,7 +901,7 @@
         "spectrophotometers",
         "electrophoresis"
       ],
-      "notes": "Types بر اساس خانواده‌ی واقعی آنالایزر: hematology، clinical chemistry، coagulation/hemostasis، blood gas و immunoassay. CBC/PT/INR/electrolyte/serology آزمون یا پارامترند، نه نوع دستگاه؛ ISE/photometry/flow cytometry اصول اندازه‌گیری‌اند."
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. خانواده‌ها بر اساس hematology، clinical chemistry، coagulation/hemostasis، blood gas و immunoassay تفکیک شدند؛ CBC/PT/INR/الکترولیت آزمون‌اند، نه نوع دستگاه. ایمنی بر ارزیابی ریسک نمونه، کنترل آئروسل، PPE متناسب، sharps، جلوگیری از carryover و QC تأکید دارد."
     },
     "electrophoresis": {
       "entity_kind": "clinical_electrophoresis_apparatus",
@@ -910,7 +910,7 @@
         "blood_analyzers",
         "spectrophotometers"
       ],
-      "notes": "دستگاه بر اساس قالب slab-gel یا capillary طبقه‌بندی شد؛ agarose/PAGE/cellulose acetate محیط جداسازی، IEF/2D روش تخصصی و SPEP/immunofixation کاربرد آزمایش‌اند. Mass spectrometry/chromatography روش‌های جدا هستند."
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. slab-gel و capillary پیکربندی دستگاه؛ agarose/PAGE محیط جداسازی؛ IEF/2D روش و SPEP کاربرد آزمایش‌اند. خطر ولتاژ بالا، acrylamide monomer، EtBr، UV و دفع پسماند تفکیک و اصلاح شد."
     },
     "surgical_instruments": {
       "entity_kind": "surgical_instrument_family",
@@ -1094,7 +1094,7 @@
         "blood_analyzers",
         "electrophoresis"
       ],
-      "notes": "UV-Vis و NIR دامنه‌های طیفی‌اند؛ single/double beam و diode-array پیکربندی اپتیکی/آشکارسازند. Fluorometer ابزار نشر فلورسانس و جدا از جذب‌سنجی معمول است؛ ممکن است spectrophotometer در chemistry analyzer یکپارچه باشد."
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. UV-Vis/NIR دامنه‌ی طیفی؛ single/double beam و diode-array پیکربندی‌اند؛ fluorometer بر پایه‌ی نشر نور، ابزار جداست. خطر UV، interlock، حلال‌ها، کووت و محافظت از سطوح اپتیکی به safety افزوده شد."
     },
     "ct_scan": {
       "entity_kind": "computed_tomography_system",
