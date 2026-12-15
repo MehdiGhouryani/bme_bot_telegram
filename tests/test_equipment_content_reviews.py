@@ -1114,3 +1114,33 @@ def test_cgm_distinguishes_interstitial_glucose_and_device_specific_calibration(
     assert "fingerstick" in safety
     assert "همه‌ی مدل‌ها" in safety
     _validate_field(rewrite, "safety")
+
+
+
+def test_manual_bp_is_operator_dependent_and_uses_korotkoff_technique():
+    rewrite = _load_rewrite("manual_pressure")
+    definition = rewrite["definition"]
+    safety = rewrite["safety"]
+    assert "Korotkoff sounds" in definition
+    assert "وابسته است" in definition and "تضمین‌کننده‌ی دقت بالاتر نیست" in definition
+    assert "۲ تا ۳ میلی‌متر جیوه" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_audiometry_equipment_is_a_collection_not_an_audiogram_or_single_audiometer():
+    rewrite = _load_rewrite("audiometry_equipment")
+    definition = rewrite["definition"]
+    types = _table_only(rewrite["types"]).casefold()
+    assert "خانواده" in definition and "آدیوگرام نمودار" in definition
+    for device in ("pure-tone audiometer", "tympanometer", "oae", "abr/assr"):
+        assert device in types
+    _validate_field(rewrite, "types")
+
+
+def test_ecg_monitoring_includes_event_logging_and_device_specific_limits():
+    rewrite = _load_rewrite("ecg_monitors")
+    safety = rewrite["safety"]
+    assert "event marker" in safety and "زمان علائم" in safety
+    assert "مدل وابسته است" in safety
+    assert "ارزیابی فوری" in safety
+    _validate_field(rewrite, "safety")

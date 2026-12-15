@@ -519,7 +519,7 @@
         "audiogram",
         "audiometry_equipment"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: Audiometer دستگاه سنجش آستانه است؛ Audiogram نمودار نتیجه است. روش هوایی/استخوانی/گفتاری از پیکربندی دستی/خودکار/قابل‌حمل تفکیک شد. رکورد دوم به‌عنوان خانواده‌ی تجهیزات شنوایی‌سنجی نگه داشته می‌شود؛ هم‌پوشانی و تصویر ترکیبی هنوز نیازمند تصمیم alias/label است."
+      "issue": "بازبینی محتوایی تکمیل شد: audiogram ID به Audiometer (دستگاه) اشاره دارد؛ Audiometry Equipment به‌عنوان خانواده‌ی مستقل شامل audiometer، tympanometer، OAE و ABR/ASSR بازتعریف شد. آدیوگرام نمودار خروجی است، نه دستگاه. ادغام/تغییر شناسه‌ها انجام نشده است."
     },
     {
       "priority": "high",
@@ -545,7 +545,7 @@
         "ecg",
         "ecg_monitors"
       ],
-      "issue": "ECG تشخیصی از پایش طولانی‌مدت جداست. تصویر دو رکورد byte-identical و مانیتور کنار تخت است؛ تصویر eeg_machines احتمالاً دستگاه ECG تشخیصی است و نامزد جابه‌جایی تصویری است. چهار بخش تعمیراتی ecg حفظ شود."
+      "issue": "بازبینی محتوایی تکمیل شد: ECG تشخیصی کوتاه‌مدت از Holter/Event/Patch/telemetry جداست؛ ۱۰ الکترود ۱۲ لید استاندارد را می‌سازند و تفسیر خودکار جایگزین متخصص نیست. ایمنی پوست/چسب، ثبت علائم و محدودیت‌های دستگاه پایش طولانی‌مدت تکمیل شد."
     },
     {
       "priority": "medium",
@@ -777,11 +777,11 @@
     },
     "audiometry_equipment": {
       "entity_kind": "audiometry_equipment_family",
-      "review_status": "duplicate_candidate",
+      "review_status": "reclassified",
       "related_ids": [
         "audiogram"
       ],
-      "notes": "به‌عنوان صفحه‌ی خانواده/مجموعه‌ی تجهیزات شنوایی‌سنجی نگه داشته شود؛ با Audiometer در رکورد audiogram هم‌پوشانی دارد. تفاوت دقیق دامنه و تصمیم alias/ادغام باید پس از بررسی منو و تصاویر نهایی شود؛ فعلاً شناسه‌ها حذف نشوند."
+      "notes": "به‌عنوان خانواده/مجموعه‌ی تجهیزات شنوایی‌سنجی بازتعریف شد: Pure-Tone/Speech Audiometer، Tympanometer، OAE و ABR/ASSR. با رکورد audiogram که canonical name آن Audiometer است تفاوت دارد؛ آدیوگرام نمودار نتیجه است. دو شناسه حفظ شده‌اند و ادغام انجام نشده است."
     },
     "portable_glucose": {
       "entity_kind": "blood_glucose_meter",
@@ -812,12 +812,12 @@
     },
     "manual_pressure": {
       "entity_kind": "manual_blood_pressure_monitor",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "automatic_pressure",
         "home_blood"
       ],
-      "notes": "فشارسنج دستی از نظر فناوری با نوع خودکار/اوسیلومتریک مستقل است و باید جدا بماند. مرز آنروئید، جیوه‌ای و نیمه‌خودکار در پیش‌نویس نیازمند بازبینی دقیق‌تر است."
+      "notes": "بازبینی محتوایی تکمیل شد. روش سمعی با Korotkoff sounds و تخلیه‌ی کنترل‌شده‌ی کاف (حدود 2–3 mmHg/s) توضیح داده شد؛ دقت وابسته به مهارت، کاف، پوزیشن و کالیبراسیون است و برتری ذاتی نسبت به روش خودکار ادعا نمی‌شود."
     },
     "home_blood": {
       "entity_kind": "home_blood_pressure_monitor_family",
@@ -838,11 +838,11 @@
     },
     "ecg_monitors": {
       "entity_kind": "cardiac_patient_monitor",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "ecg"
       ],
-      "notes": "پایش ریتم/ECG طولانی‌مدت (Holter، Event و Patch) با ECG تشخیصی کوتاه‌مدت یکی نیست. تصویر فعلی byte-identical با ecg و مربوط به مانیتور کنار تخت است؛ تصویر مستقل و متناسب با خانواده مانیتورینگ لازم است."
+      "notes": "بازبینی محتوایی تکمیل شد. Holter/Event/Patch/telemetry برای پایش طولانی‌مدت از ECG تشخیصی کوتاه‌مدت جدا هستند؛ ایمنی پوست/چسب، جای‌گذاری، event marker/ثبت علائم، محدودیت آب/شارژ وابسته به مدل و عدم جایگزینی ارزیابی فوری علائم شدید ثبت شد."
     },
     "fetal_heart_rate": {
       "entity_kind": "fetal_monitoring_device",
