@@ -1,0 +1,490 @@
+{
+  "schema_version": 1,
+  "taxonomy_version": "0.1.0-draft",
+  "status": "draft",
+  "source_snapshot": {
+    "repository": "MehdiGhouryani/bme_bot_telegram",
+    "commit": "1cbc486809a06d03f8cd64102fa0ca04c223c2ef",
+    "database_file": "medical_device.db",
+    "information_rows": 70
+  },
+  "classification_policy": [
+    "هر رکورد فعلی دقیقاً یک مسیر اصلی سه‌سطحی دارد؛ شناسه information.name پایدار می‌ماند.",
+    "تخصص پزشکی، محل استفاده و نوع کارکرد به‌صورت facet مستقل نگه‌داری می‌شوند و دسته اصلی را تکثیر نمی‌کنند.",
+    "شباهت نام یا محتوا به‌تنهایی مجوز ادغام رکوردها نیست؛ متن، تصویر، تعمیرات و ارجاعات باید مقایسه شوند.",
+    "کدهای EMDN/GMDN/FDA فقط پس از تطبیق دقیق با منبع رسمی ثبت می‌شوند؛ هیچ کدی حدس زده نمی‌شود.",
+    "این فایل در این نسخه پیش‌نویس است و هنوز منبع runtime منو نیست."
+  ],
+  "categories": [
+    {
+      "id": "diagnostic_imaging",
+      "name_fa": "تجهیزات تصویربرداری و معاینه بصری",
+      "name_en": "Diagnostic Imaging & Visual Examination",
+      "subcategories": [
+        {
+          "id": "radiology_and_cross_sectional_imaging",
+          "name_fa": "تصویربرداری رادیولوژی و مقطعی",
+          "name_en": "Radiology & Cross-sectional Imaging",
+          "device_ids": [
+            "xray",
+            "ct_scan",
+            "mri",
+            "ultrasound",
+            "mammography",
+            "fluoroscopy",
+            "pet_scan"
+          ]
+        },
+        {
+          "id": "endoscopic_and_optical_examination",
+          "name_fa": "معاینه آندوسکوپیک و اپتیکی",
+          "name_en": "Endoscopic & Optical Examination",
+          "device_ids": [
+            "endoscopy",
+            "otoscope",
+            "ear_endoscopes",
+            "laryngoscope",
+            "ophthalmoscope",
+            "slit_lamp",
+            "dermatoscopes"
+          ]
+        },
+        {
+          "id": "specialty_imaging",
+          "name_fa": "تصویربرداری تخصصی",
+          "name_en": "Specialty Imaging",
+          "device_ids": [
+            "panoramic",
+            "obgyn"
+          ]
+        },
+        {
+          "id": "ophthalmic_diagnostic_measurement",
+          "name_fa": "اندازه‌گیری و تشخیص چشم‌پزشکی",
+          "name_en": "Ophthalmic Diagnostic Measurement",
+          "device_ids": [
+            "tonometer"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "laboratory_ivd",
+      "name_fa": "تجهیزات آزمایشگاهی و تشخیص برون‌تنی",
+      "name_en": "Laboratory & In Vitro Diagnostics",
+      "subcategories": [
+        {
+          "id": "clinical_laboratory_analysis",
+          "name_fa": "آنالیز و سنجش آزمایشگاهی",
+          "name_en": "Clinical Laboratory Analysis",
+          "device_ids": [
+            "blood_analyzers",
+            "spectrophotometers",
+            "electrophoresis"
+          ]
+        },
+        {
+          "id": "molecular_diagnostics",
+          "name_fa": "تشخیص مولکولی",
+          "name_en": "Molecular Diagnostics",
+          "device_ids": []
+        }
+      ]
+    },
+    {
+      "id": "physiological_diagnostics_monitoring",
+      "name_fa": "تجهیزات تشخیصی عملکردی و پایش بیمار",
+      "name_en": "Physiological Diagnostics & Patient Monitoring",
+      "subcategories": [
+        {
+          "id": "cardiovascular_diagnostics_monitoring",
+          "name_fa": "تشخیص و پایش قلبی‌عروقی",
+          "name_en": "Cardiovascular Diagnostics & Monitoring",
+          "device_ids": [
+            "ecg",
+            "echocardiography",
+            "ecg_monitors",
+            "automatic_pressure",
+            "manual_pressure",
+            "home_blood"
+          ]
+        },
+        {
+          "id": "neurophysiology",
+          "name_fa": "تشخیص نوروفیزیولوژی",
+          "name_en": "Neurophysiology",
+          "device_ids": [
+            "eeg",
+            "emg",
+            "eeg_machines"
+          ]
+        },
+        {
+          "id": "respiratory_function_diagnostics",
+          "name_fa": "تشخیص عملکرد تنفسی",
+          "name_en": "Respiratory Function Diagnostics",
+          "device_ids": [
+            "spirometer",
+            "polysomnography",
+            "pulse_oximetry"
+          ]
+        },
+        {
+          "id": "audiology",
+          "name_fa": "شنوایی‌سنجی و تشخیص شنوایی",
+          "name_en": "Audiology",
+          "device_ids": [
+            "audiogram",
+            "audiometry_equipment"
+          ]
+        },
+        {
+          "id": "metabolic_monitoring",
+          "name_fa": "پایش متابولیک",
+          "name_en": "Metabolic Monitoring",
+          "device_ids": [
+            "portable_glucose",
+            "contine_glucose",
+            "home_glucose"
+          ]
+        },
+        {
+          "id": "maternal_fetal_neonatal_monitoring",
+          "name_fa": "پایش مادر، جنین و نوزاد",
+          "name_en": "Maternal, Fetal & Neonatal Monitoring",
+          "device_ids": [
+            "neonatal_monitors",
+            "fetal_heart_rate",
+            "fetals"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "therapeutic_interventional",
+      "name_fa": "تجهیزات درمانی و مداخله‌ای",
+      "name_en": "Therapeutic & Interventional Equipment",
+      "subcategories": [
+        {
+          "id": "cardiovascular_intervention_implants",
+          "name_fa": "مداخلات و تجهیزات کاشتنی قلبی‌عروقی",
+          "name_en": "Cardiovascular Intervention & Implantables",
+          "device_ids": [
+            "pacemaker",
+            "implantable",
+            "catheters",
+            "stents"
+          ]
+        },
+        {
+          "id": "renal_replacement_therapy",
+          "name_fa": "درمان جایگزینی عملکرد کلیه",
+          "name_en": "Renal Replacement Therapy",
+          "device_ids": [
+            "dialysis"
+          ]
+        },
+        {
+          "id": "neuromodulation",
+          "name_fa": "تحریک و تعدیل عصبی",
+          "name_en": "Neuromodulation",
+          "device_ids": [
+            "tms_machines"
+          ]
+        },
+        {
+          "id": "therapeutic_laser_systems",
+          "name_fa": "سامانه‌های لیزردرمانی تخصصی",
+          "name_en": "Specialty Therapeutic Laser Systems",
+          "device_ids": [
+            "therapy_laser",
+            "derma_laser",
+            "dental_lasers"
+          ]
+        },
+        {
+          "id": "dental_treatment_systems",
+          "name_fa": "سامانه‌های درمانی دندان‌پزشکی",
+          "name_en": "Dental Treatment Systems",
+          "device_ids": [
+            "dental_units"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "surgical_anesthesia_life_support",
+      "name_fa": "تجهیزات جراحی، بیهوشی، احیا و حمایت حیاتی",
+      "name_en": "Surgical, Anesthesia, Resuscitation & Life Support",
+      "subcategories": [
+        {
+          "id": "operating_room_surgical_equipment",
+          "name_fa": "تجهیزات جراحی و اتاق عمل",
+          "name_en": "Surgical & Operating Room Equipment",
+          "device_ids": [
+            "surgical_instruments",
+            "electrocautery",
+            "surgical_laser",
+            "robo_surgical"
+          ]
+        },
+        {
+          "id": "infusion_and_circulatory_support",
+          "name_fa": "پمپ‌های تزریق و پشتیبانی گردش خون",
+          "name_en": "Infusion & Circulatory Support Pumps",
+          "device_ids": [
+            "infusion_pumps",
+            "blood_pumps"
+          ]
+        },
+        {
+          "id": "emergency_cardiac_support",
+          "name_fa": "احیای قلبی و حمایت اورژانسی",
+          "name_en": "Cardiac Resuscitation & Emergency Support",
+          "device_ids": [
+            "defibr"
+          ]
+        },
+        {
+          "id": "respiratory_support_therapy",
+          "name_fa": "حمایت و درمان تنفسی",
+          "name_en": "Respiratory Support & Therapy",
+          "device_ids": [
+            "ventilators",
+            "nebulizers",
+            "oxygen",
+            "home_respiratory_equipment"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rehabilitation_orthopedics_patient_support",
+      "name_fa": "تجهیزات توانبخشی، ارتوپدی و پشتیبانی بیمار",
+      "name_en": "Rehabilitation, Orthopedic & Patient Support",
+      "subcategories": [
+        {
+          "id": "physiotherapy_electrotherapy",
+          "name_fa": "فیزیوتراپی و الکتروتراپی",
+          "name_en": "Physiotherapy & Electrotherapy",
+          "device_ids": [
+            "physical_therapy",
+            "electrotherapy",
+            "tens_units",
+            "ems_units"
+          ]
+        },
+        {
+          "id": "orthotics_prosthetics",
+          "name_fa": "ارتز، پروتز و تثبیت ارتوپدی",
+          "name_en": "Orthotics, Prosthetics & Orthopedic Fixation",
+          "device_ids": [
+            "prosthes",
+            "prosthetics",
+            "external_fixators"
+          ]
+        },
+        {
+          "id": "patient_mobility_pressure_care",
+          "name_fa": "جابجایی بیمار و مراقبت از فشار",
+          "name_en": "Patient Mobility & Pressure Care",
+          "device_ids": [
+            "pressure_relief",
+            "patient_lifts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "general_hospital_reprocessing",
+      "name_fa": "تجهیزات عمومی بیمارستانی و بازفرآوری",
+      "name_en": "General Hospital & Reprocessing Equipment",
+      "subcategories": [
+        {
+          "id": "hospital_beds_transport_trolleys",
+          "name_fa": "تخت، برانکارد و ترالی بیمارستانی",
+          "name_en": "Hospital Beds, Stretchers & Trolleys",
+          "device_ids": []
+        },
+        {
+          "id": "sterilization_reprocessing",
+          "name_fa": "استریلیزاسیون و بازفرآوری",
+          "name_en": "Sterilization & Reprocessing",
+          "device_ids": []
+        }
+      ]
+    }
+  ],
+  "database_only_ids": [
+    "pacemaker",
+    "home_respiratory_equipment"
+  ],
+  "legacy_unmapped": [
+    {
+      "id": "PCR",
+      "label_fa": "(PCR) پی سی آر",
+      "kind": "rewrite_only",
+      "target_subcategory": "molecular_diagnostics",
+      "status": "content_review_required",
+      "source_path": "content/rewrites/PCR.py",
+      "reason": "شناسه در منو و فایل بازنویسی وجود دارد، اما ردیف information در snapshot دیتابیس ندارد."
+    },
+    {
+      "id": "maternal",
+      "label_fa": "مانیتورهای مادر",
+      "kind": "menu_only",
+      "target_subcategory": "maternal_fetal_neonatal_monitoring",
+      "status": "entity_type_review_required",
+      "reason": "در منو به‌صورت دستگاه آمده، اما ردیف اطلاعات مستقل در دیتابیس ندارد."
+    },
+    {
+      "id": "hospital_beds",
+      "label_fa": "تخت‌های بیمارستانی",
+      "kind": "menu_only",
+      "target_subcategory": "hospital_beds_transport_trolleys",
+      "status": "content_missing",
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+    },
+    {
+      "id": "sterilizers",
+      "label_fa": "استریلیزاتورها",
+      "kind": "menu_only",
+      "target_subcategory": "sterilization_reprocessing",
+      "status": "content_missing",
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+    },
+    {
+      "id": "medical_trolleys",
+      "label_fa": "ترالی‌ها",
+      "kind": "menu_only",
+      "target_subcategory": "hospital_beds_transport_trolleys",
+      "status": "content_missing",
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+    },
+    {
+      "id": "resuscitation",
+      "label_fa": "دستگاه های تنفس مصنوعی",
+      "kind": "ambiguous_collection",
+      "target_subcategory": "emergency_cardiac_support",
+      "status": "identity_review_required",
+      "reason": "عنوان و جایگاه منو با دستگاه‌های تنفس مصنوعی/احیا هم‌پوشانی دارد؛ پیش از ایجاد رکورد باید هویت دقیق مشخص شود."
+    },
+    {
+      "id": "ambu_bags",
+      "label_fa": "آمبوبگ ها",
+      "kind": "menu_only",
+      "target_subcategory": "emergency_cardiac_support",
+      "status": "content_missing",
+      "reason": "منو دارد؛ ردیف اطلاعات مستقل در snapshot دیتابیس ندارد."
+    },
+    {
+      "id": "cpr",
+      "label_fa": "دستگاه های CPR",
+      "kind": "maintenance_only",
+      "target_subcategory": "emergency_cardiac_support",
+      "status": "preserve_maintenance_reference",
+      "reason": "ردیف information ندارد اما ارجاعات تعمیراتی دارد؛ حذف یا تغییر شناسه ممنوع است."
+    }
+  ],
+  "facets": {
+    "clinical_specialty": [
+      "cardiology",
+      "radiology",
+      "neurology",
+      "respiratory",
+      "laboratory",
+      "audiology",
+      "ophthalmology",
+      "dentistry",
+      "obstetrics_gynecology",
+      "dermatology",
+      "orthopedics",
+      "rehabilitation",
+      "neonatal_care"
+    ],
+    "care_setting": [
+      "hospital",
+      "icu",
+      "operating_room",
+      "emergency",
+      "clinic",
+      "laboratory",
+      "dental_clinic",
+      "home_care",
+      "ambulance"
+    ],
+    "equipment_role": [
+      "diagnostic",
+      "monitoring",
+      "therapeutic",
+      "interventional",
+      "surgical",
+      "life_support",
+      "rehabilitation",
+      "patient_support",
+      "sterilization"
+    ]
+  },
+  "review_queue": [
+    {
+      "ids": [
+        "audiogram",
+        "audiometry_equipment"
+      ],
+      "issue": "احتمال هم‌پوشانی شنوایی‌سنجی؛ مقایسه محتوا پیش از تصمیم"
+    },
+    {
+      "ids": [
+        "eeg",
+        "eeg_machines"
+      ],
+      "issue": "مرز EEG عمومی و نسخه‌های تخصصی باید روشن شود"
+    },
+    {
+      "ids": [
+        "automatic_pressure",
+        "manual_pressure",
+        "home_blood"
+      ],
+      "issue": "تفکیک روش اندازه‌گیری و محل استفاده؛ از ادغام بر اساس نام پرهیز شود"
+    },
+    {
+      "ids": [
+        "portable_glucose",
+        "home_glucose",
+        "contine_glucose"
+      ],
+      "issue": "تفکیک گلوکومتر نقطه‌ای، خانگی و پایش مداوم"
+    },
+    {
+      "ids": [
+        "ultrasound",
+        "obgyn"
+      ],
+      "issue": "بررسی اینکه رکورد OB/GYN دستگاه مستقل است یا نوع/کاربرد سونوگرافی عمومی"
+    },
+    {
+      "ids": [
+        "therapy_laser",
+        "derma_laser",
+        "dental_lasers",
+        "surgical_laser"
+      ],
+      "issue": "تفکیک کاربرد درمانی، تخصصی و جراحی"
+    },
+    {
+      "ids": [
+        "prosthes",
+        "prosthetics"
+      ],
+      "issue": "تفکیک پروتز/ارتز عمومی از پروتزهای ارتوپدی و ایمپلنت"
+    },
+    {
+      "ids": [
+        "oxygen",
+        "home_respiratory_equipment"
+      ],
+      "issue": "بررسی مرز اکسیژن‌ساز با مجموعه تجهیزات تنفسی خانگی"
+    }
+  ]
+}
