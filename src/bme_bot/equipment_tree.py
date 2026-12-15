@@ -43,6 +43,20 @@ def _validate_tree(tree: dict) -> None:
             f"شامل کاراکتر '{DEVICE_ACTION_SEPARATOR}' هستند."
         )
 
+    aliases = tree.get("callback_aliases", {})
+    if not isinstance(aliases, dict):
+        raise ValueError("callback_aliases must be an object")
+    alias_values = list(aliases.values())
+    if len(alias_values) != len(set(alias_values)):
+        raise ValueError("callback_aliases must be unique")
+    for device, alias in aliases.items():
+        if device not in tree.get("device_line", {}):
+            raise ValueError(f"callback alias references unknown device {device!r}")
+        if not isinstance(alias, str) or not alias.strip() or DEVICE_ACTION_SEPARATOR in alias:
+            raise ValueError(f"invalid callback alias for {device!r}")
+        if alias in all_ids:
+            raise ValueError(f"callback alias {alias!r} collides with a menu or device ID")
+
     _shared.validate_tree(tree)
 
 
@@ -70,11 +84,13 @@ def _validate_callback_lengths(tree: dict) -> None:
 
     actions = _shared.get_allowed_actions(tree)
     worst_len, worst = 0, ""
+    aliases = tree.get("callback_aliases", {})
     for device in tree.get("device_line", {}):
+        callback_id = aliases.get(device, device)
         for action in actions:
             for candidate in (
-                f"{device}{DEVICE_ACTION_SEPARATOR}{action}",
-                f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}{device}{DEVICE_ACTION_SEPARATOR}{action}",
+                f"{callback_id}{DEVICE_ACTION_SEPARATOR}{action}",
+                f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}{callback_id}{DEVICE_ACTION_SEPARATOR}{action}",
             ):
                 size = len(candidate.encode("utf-8"))
                 if size > worst_len:
@@ -126,21 +142,34 @@ def get_allowed_actions() -> frozenset:
     return _shared.get_allowed_actions(_load_tree())
 
 
+def _callback_device_id(device: str) -> str:
+    return _load_tree().get("callback_aliases", {}).get(device, device)
+
+
 def encode_device_action(device: str, action: str) -> str:
-    return f"{device}{DEVICE_ACTION_SEPARATOR}{action}"
+    return f"{_callback_device_id(device)}{DEVICE_ACTION_SEPARATOR}{action}"
+
+
+def encode_admin_edit_field(device: str, action: str) -> str:
+    return (
+        f"{ADMIN_EDIT_FIELD_PREFIX}{DEVICE_ACTION_SEPARATOR}"
+        f"{_callback_device_id(device)}{DEVICE_ACTION_SEPARATOR}{action}"
+    )
 
 
 def decode_device_action(data: str):
     tree = _load_tree()
     parts = data.split(DEVICE_ACTION_SEPARATOR, 2)
     if len(parts) == 2:
-        device, action = parts
+        callback_id, action = parts
         legacy_line = None
     elif len(parts) == 3:
-        device, action, legacy_line = parts
+        callback_id, action, legacy_line = parts
     else:
         return None
 
+    reverse_aliases = {alias: device for device, alias in tree.get("callback_aliases", {}).items()}
+    device = reverse_aliases.get(callback_id, callback_id)
     if not _shared.is_device(tree, device) or action not in _shared.get_allowed_actions(tree):
         return None
     line = _shared.get_device_line(tree, device)

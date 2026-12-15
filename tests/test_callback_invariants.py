@@ -57,7 +57,7 @@ def test_every_device_detail_button_fits_limit_and_roundtrips():
 
 def test_every_admin_edit_button_fits_limit_and_roundtrips():
     for device, action in _all_device_action_pairs():
-        data = f"{equipment_tree.ADMIN_EDIT_FIELD_PREFIX}:{device}:{action}"
+        data = equipment_tree.encode_admin_edit_field(device, action)
         assert _size(data) <= TELEGRAM_CALLBACK_MAX_BYTES, data
         assert equipment_tree.decode_admin_edit_field(data) == (device, action), data
 
@@ -78,3 +78,10 @@ def test_other_colon_callbacks_are_never_claimed_by_device_route():
     ]
     for data in foreign:
         assert equipment_tree.decode_device_action(data) is None, data
+
+
+def test_long_device_admin_callbacks_use_short_alias_and_decode_canonically():
+    data = equipment_tree.encode_admin_edit_field("home_respiratory_equipment", "advantages_disadvantages")
+    assert len(data.encode("utf-8")) <= TELEGRAM_CALLBACK_MAX_BYTES
+    assert data.startswith("admin_edit_field:home_resp:")
+    assert equipment_tree.decode_admin_edit_field(data) == ("home_respiratory_equipment", "advantages_disadvantages")

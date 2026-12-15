@@ -1299,5 +1299,8 @@
         "action": "safety"
       }
     ]
-  ]
+  ],
+  "callback_aliases": {
+    "home_respiratory_equipment": "home_resp"
+  }
 }

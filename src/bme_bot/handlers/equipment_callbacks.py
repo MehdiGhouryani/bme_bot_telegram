@@ -118,7 +118,7 @@ def with_admin_edit_button(
         edit_row = [
             styled_button(
                 "✏️ ویرایش متن معرفی", PRIMARY,
-                callback_data=f"admin_edit_field:{device}:{action}",
+                callback_data=menu_builder.encode_admin_edit_field(device, action),
             ),
             styled_button(
                 "🖼 افزودن/تغییر تصویر", PRIMARY,
@@ -129,7 +129,7 @@ def with_admin_edit_button(
         edit_row = [
             styled_button(
                 "✏️ ویرایش این متن", PRIMARY,
-                callback_data=f"admin_edit_field:{device}:{action}",
+                callback_data=menu_builder.encode_admin_edit_field(device, action),
             )
         ]
     return InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [edit_row])

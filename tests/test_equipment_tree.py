@@ -214,3 +214,10 @@ def test_all_78_menu_devices_round_trip_all_seven_action_callbacks():
 def test_legacy_callback_line_is_accepted_after_category_reorganization():
     decoded = equipment_tree.decode_device_action("home_blood:definition:daily_care_equipment")
     assert decoded == ("home_blood", "definition", "blood_pressure_devices")
+
+
+def test_short_device_alias_roundtrips_to_canonical_id():
+    assert equipment_tree.encode_device_action("home_respiratory_equipment", "definition") == "home_resp:definition"
+    assert equipment_tree.decode_device_action("home_resp:definition") == (
+        "home_respiratory_equipment", "definition", "respiratory_equipment"
+    )

@@ -39,6 +39,7 @@ is_menu = equipment_tree.is_menu
 is_device = equipment_tree.is_device
 get_device_line = equipment_tree.get_device_line
 encode_device_action = equipment_tree.encode_device_action
+encode_admin_edit_field = equipment_tree.encode_admin_edit_field
 decode_device_action = equipment_tree.decode_device_action
 decode_admin_edit_field = equipment_tree.decode_admin_edit_field
 
