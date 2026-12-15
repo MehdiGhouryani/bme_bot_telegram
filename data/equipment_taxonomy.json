@@ -486,7 +486,7 @@
         "fluoroscopy",
         "panoramic"
       ],
-      "issue": "پیش‌نویس‌های X-ray عمومی، CT، ماموگرافی، فلوروسکوپی و پانورامیک از هم تفکیک شدند. DXA در snapshot دیتابیس 70 رکوردی، رکورد مستقل یا منوی جدا ندارد و فقط در متن قدیمی X-ray اشاره شده؛ افزودن آن به‌عنوان رکورد جدید نیازمند تصمیم جداگانه است. تثبیت مسیرهای نهایی منو پس از تکمیل ممیزی انجام می‌شود."
+      "issue": "بازبینی محتوایی تعریف، Types، فناوری‌های مرتبط و Safety برای X-ray عمومی، CT، ماموگرافی، فلوروسکوپی و پانورامیک انجام شد. DXA در snapshot دیتابیس 70 رکوردی ردیف مستقل یا منوی جدا ندارد و فقط به‌عنوان فناوری مرتبط در X-ray آمده است؛ افزودن آن به‌عنوان رکورد جدید نیازمند تصمیم جداگانه است."
     },
     {
       "priority": "high",
@@ -494,7 +494,7 @@
         "mammography",
         "ultrasound"
       ],
-      "issue": "Breast Ultrasound از Types ماموگرافی حذف و به‌عنوان آزمون مستقل مبتنی بر امواج صوتی در related ثبت شد؛ جایگزین خودکار ماموگرافی نیست."
+      "issue": "مرزبندی تأیید شد: ماموگرافی روش پرتو X و اولتراسوند پستان روش مستقل مبتنی بر امواج صوتی است. اولتراسوند در موارد منتخب برای افتراق کیست مایع از توده‌ی جامد کمک می‌کند؛ ماموگرافی به‌تنهایی همیشه این تمایز را انجام نمی‌دهد. بازبینی محتوایی این دو بخش انجام شد."
     },
     {
       "priority": "high",
@@ -648,22 +648,22 @@
   "record_metadata": {
     "xray": {
       "entity_kind": "imaging_equipment_family",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "ct_scan",
         "mammography",
         "fluoroscopy",
         "panoramic"
       ],
-      "notes": "پیش‌نویس Types به رادیوگرافی عمومی محدود شده؛ CT، ماموگرافی، فلوروسکوپی و تصویربرداری دندانی روش/سامانه‌های جدا هستند. DXA در snapshot دیتابیس 70 رکوردی هیچ رکورد مستقل یا منوی جداگانه‌ای ندارد و فقط در متن X-ray اشاره شده؛ افزودن آن به‌عنوان رکورد جدید باید در مرحله‌ی تصمیم نهایی بررسی شود."
+      "notes": "بازبینی محتوایی تعریف، انواع، فناوری‌های مرتبط و ایمنی انجام شد. صفحه به General Radiography محدود است؛ DR/CR فناوری ثبت و fixed/mobile پیکربندی‌اند. شیلد گناد و جنین در تصویربرداری تشخیصی X-ray به‌صورت روتین توصیه نمی‌شود. DXA در snapshot فعلی 70 رکوردی ردیف مستقل ندارد؛ تصمیم افزودن آن باز است."
     },
     "mammography": {
       "entity_kind": "imaging_equipment",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "ultrasound"
       ],
-      "notes": "Breast Ultrasound از Types حذف و فقط به‌عنوان آزمون مستقل و مکمل در related_technologies نگه داشته شده است؛ FDA و ACR/RadiologyInfo ماموگرافی و اولتراسوند را روش‌های متمایز معرفی می‌کنند. بازبینی سایر بخش‌های محتوا ادامه دارد."
+      "notes": "بازبینی محتوایی تعریف، انواع و فناوری‌های مرتبط انجام شد. ماموگرافی برای غربالگری و بررسی تشخیصی است، اما به‌تنهایی همیشه کیست را از توده‌ی جامد تفکیک نمی‌کند؛ اولتراسوند روش مکمل مستقل است. DBT و CEM انواع ماموگرافی‌اند؛ ultrasound و MRI مدالیته‌های مرتبط و مستقل‌اند. توصیه‌ی عمومی ثابت برای فاصله‌ی غربالگری یا منع مطلق در زخم/عفونت حذف شد."
     },
     "ultrasound": {
       "entity_kind": "imaging_equipment_family",
@@ -685,7 +685,7 @@
     "panoramic": {
       "entity_kind": "dental_panoramic_radiography_system",
       "review_status": "provisional",
-      "notes": "تصویر پانورامیک 2D با حرکت قوسی منبع و آشکارساز ایجاد می‌شود. CBCT سه‌بعدی روش جداست؛ سامانه‌ی ترکیبی می‌تواند هر دو را داشته باشد، اما CBCT نوع پانورامیک نیست."
+      "notes": "بازبینی محتوایی انجام شد. پانورامیک تصویربرداری دوبعدی با حرکت قوسی است؛ CBCT سه‌بعدی و روش جداگانه است. طبق توصیه‌های ADA/AAOMR، پیش‌بند شکمی و محافظ تیروئید بیمار در تصویربرداری دندانی از جمله پانورامیک به‌صورت روتین توصیه نمی‌شود؛ مقررات محلی باید رعایت شوند."
     },
     "pet_scan": {
       "entity_kind": "nuclear_medicine_imaging_equipment",
@@ -1085,12 +1085,12 @@
     "ct_scan": {
       "entity_kind": "computed_tomography_system",
       "review_status": "provisional",
-      "notes": "CT با چرخش تیوب/آشکارساز، تصاویر مقطعی و حجمی بازسازی می‌کند. Single-slice/MDCT معماری، dual-energy فناوری طیفی؛ axial/helical روش اخذ و CTA/HRCT/low-dose/perfusion پروتکل‌اند. CBCT هندسه‌ی جداگانه دارد."
+      "notes": "بازبینی محتوایی تعریف و تفکیک اسکنر/پروتکل انجام شد. Single-slice و MDCT معماری، dual-energy فناوری طیفی، axial/helical روش اخذ و CTA/HRCT/low-dose/perfusion پروتکل‌اند. CBCT هندسه‌ی جداگانه است. ایمنی بر توجیه اسکن، پروتکل متناسب با بیمار، محدودکردن scan range/phases و پایش CTDIvol/DLP تأکید دارد؛ شیلد بیمار به‌صورت روتین توصیه نمی‌شود."
     },
     "fluoroscopy": {
       "entity_kind": "fluoroscopy_system",
       "review_status": "provisional",
-      "notes": "تصویربرداری پویا با پرتو X پیوسته یا پالسی. Fixed R/F، mobile C-arm و mini C-arm پیکربندی نصب‌اند؛ flat-panel/image intensifier نوع آشکارساز و pulsed/continuous حالت اخذ داده‌اند. DSA روش پردازش/کاربرد آنژیوگرافی است."
+      "notes": "بازبینی محتوایی انجام شد. Fixed R/F، mobile C-arm و mini C-arm پیکربندی‌اند؛ pulsed/continuous حالت اخذ و flat-panel/image intensifier نوع آشکارسازند. کنترل دوز شامل نرخ پالس/فریم، نرخ دوز، زمان تابش، collimation، فاصله و ثبت شاخص‌های دوز است. PPE و شیلدهای کمکی برای کارکنان از شیلد بیمار تفکیک شدند."
     },
     "echocardiography": {
       "entity_kind": "specialized_cardiac_ultrasound_application",

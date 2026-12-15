@@ -786,3 +786,65 @@ def test_tms_separates_pulse_protocols_from_coil_and_navigation():
     assert "seizure" in rewrite["safety"].casefold()
     assert "hearing protection" in rewrite["safety"].casefold()
     _validate_field(rewrite, "types")
+
+
+
+def test_general_xray_scope_and_current_patient_shielding_guidance():
+    rewrite = _load_rewrite("xray")
+    related = rewrite["related_technologies"].casefold()
+    safety = rewrite["safety"].casefold()
+    assert "general radiography" in rewrite["definition"].casefold()
+    for modality in ("computed tomography", "mammography", "fluoroscopy", "dxa"):
+        assert modality in related
+    assert "patient shielding" in safety
+    assert "routine" in safety
+    assert "automatic exposure control" in safety
+    assert "پرسنل" in rewrite["safety"]
+    assert "اپرون" not in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_ct_safety_uses_protocol_optimization_and_dose_indices():
+    rewrite = _load_rewrite("ct_scan")
+    safety = rewrite["safety"].casefold()
+    for term in ("ctdivol", "dlp", "scan", "patient shielding", "contrast"):
+        assert term in safety
+    assert "routine" in safety
+    assert "automatic" in safety
+    assert "اندیکاسیون بالینی" in rewrite["safety"]
+    _validate_field(rewrite, "safety")
+
+
+def test_mammography_does_not_overstate_cyst_characterization_or_contraindications():
+    rewrite = _load_rewrite("mammography")
+    definition = rewrite["definition"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    safety = rewrite["safety"]
+    assert "screening" in definition and "diagnostic" in definition
+    assert "کیست" in definition and "توده‌ی جامد" in definition
+    assert "breast ultrasound" in related
+    assert "به‌تنهایی همیشه" in rewrite["definition"]
+    assert "تا بهبودی کامل" not in safety
+    assert "منع مطلق" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_fluoroscopy_safety_covers_patient_dose_and_occupational_protection():
+    rewrite = _load_rewrite("fluoroscopy")
+    safety = rewrite["safety"].casefold()
+    for term in ("pulse rate", "frame rate", "collimation", "cumulative air kerma", "kap/dap", "dosimeter", "shield"):
+        assert term in safety
+    assert "ceiling" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_panorama_uses_current_dental_patient_shielding_guidance():
+    rewrite = _load_rewrite("panoramic")
+    safety = rewrite["safety"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "cbct" in related
+    assert "ada" in safety and "aaomr" in safety
+    assert "thyroid" in safety and "not" in safety
+    assert "routine" in safety
+    assert "collimation" in safety
+    _validate_field(rewrite, "safety")
