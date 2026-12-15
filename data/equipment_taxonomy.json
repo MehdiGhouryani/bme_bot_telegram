@@ -4,10 +4,10 @@
   "status": "approved",
   "source_snapshot": {
     "repository": "MehdiGhouryani/bme_bot_telegram",
-    "commit": "pending_ci_apply",
+    "commit": "0daf8858ed8022f9c81ea56164f494f24c3c6306",
     "database_file": "medical_device.db",
     "information_rows": 70,
-    "database_blob_sha": "pending_ci_apply",
+    "database_blob_sha": "58b93a61c1ac88b8719d0390793c9549c30e814b",
     "taxonomy_version": "1.0.0",
     "menu_devices": 78
   },
