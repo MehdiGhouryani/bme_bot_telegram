@@ -253,7 +253,7 @@ def test_tens_is_distinct_from_muscle_stimulation_and_device_form_factors():
     assert "تسکین موقت" in rewrite["definition"]
     assert "ems" not in types
     assert "ems" in related
-    assert "multichannel" in types
+    assert "multi-channel" in types
     assert "pems" not in types
     assert "pacemaker" in rewrite["safety"].casefold()
     _validate_field(rewrite, "types")
@@ -535,7 +535,7 @@ def test_echocardiography_is_a_specialized_ultrasound_application():
     rewrite = _load_rewrite("echocardiography")
     types = _table_only(rewrite["types"]).casefold()
     related = rewrite["related_technologies"].casefold()
-    assert "specialized ultrasound" in rewrite["definition"].casefold()
+    assert "specialized cardiac ultrasound" in rewrite["definition"].casefold()
     for method in ("tte", "tee", "doppler", "stress", "3d"):
         assert method in types
     assert "cardiac mri" in related
@@ -562,7 +562,7 @@ def test_ultrasound_description_does_not_claim_unconditional_safety():
     rewrite = _load_rewrite("ultrasound")
     definition = rewrite["definition"]
     assert "پرتو یونیزان استفاده نمی‌کند" in definition
-    assert "بدون اندیکاسیون" in definition
+    assert "دارای اندیکاسیون" in definition and "حداقل توان/زمان" in definition
 
 
 
