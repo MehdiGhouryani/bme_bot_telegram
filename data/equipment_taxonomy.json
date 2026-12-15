@@ -612,7 +612,7 @@
         "spectrophotometers",
         "electrophoresis"
       ],
-      "issue": "خانواده‌های آنالایزر و روش‌های تحلیلی باید از نظر نوع تجهیز و کاربرد IVD دقیق‌تر شوند."
+      "issue": "blood_analyzers باید بر اساس خانواده‌ی آنالایزر (hematology/chemistry/coagulation/blood gas/immunoassay) طبقه‌بندی شود، نه نام آزمون‌هایی مانند CBC/الکترولیت/سرولوژی. spectrophotometer بر اساس ناحیه طیفی و پیکربندی نوری؛ fluorescence ابزار جدا. electrophoresis بر اساس slab-gel/capillary؛ IEF/2D روش، SPEP کاربرد و mass spectrometry/chromatography تکنیک‌های مستقل‌اند."
     },
     {
       "priority": "medium",
@@ -882,21 +882,22 @@
       "notes": "به مجموعه‌ی روش‌های تحریک الکتریکی محدود شد: TENS، NMES/EMS، FES و IFC. اولتراسوند، لیزر و موج شوکی از Types خارج و به عوامل فیزیکی مرتبط منتقل شدند؛ DC/AC ویژگی سیگنال‌اند نه نوع دستگاه."
     },
     "blood_analyzers": {
-      "entity_kind": "laboratory_analyzer_family",
-      "review_status": "content_review_required",
+      "entity_kind": "clinical_blood_analyzer_family",
+      "review_status": "provisional",
       "related_ids": [
         "spectrophotometers",
         "electrophoresis"
       ],
-      "notes": "CBC، بیوشیمی، الکترولیت، ایمونولوژی، سرولوژی و Blood Gas در یک خانواده جمع شده‌اند؛ دامنه هر زیرگروه باید دقیق باشد."
+      "notes": "Types بر اساس خانواده‌ی واقعی آنالایزر: hematology، clinical chemistry، coagulation/hemostasis، blood gas و immunoassay. CBC/PT/INR/electrolyte/serology آزمون یا پارامترند، نه نوع دستگاه؛ ISE/photometry/flow cytometry اصول اندازه‌گیری‌اند."
     },
     "electrophoresis": {
-      "entity_kind": "laboratory_method_and_equipment",
-      "review_status": "content_review_required",
+      "entity_kind": "clinical_electrophoresis_apparatus",
+      "review_status": "provisional",
       "related_ids": [
-        "blood_analyzers"
+        "blood_analyzers",
+        "spectrophotometers"
       ],
-      "notes": "الکتروفورز نام روش جداسازی و نیز سامانه/تجهیزات اجرای آن است؛ عنوان صفحه باید ماهیت تجهیزاتی را روشن کند."
+      "notes": "دستگاه بر اساس قالب slab-gel یا capillary طبقه‌بندی شد؛ agarose/PAGE/cellulose acetate محیط جداسازی، IEF/2D روش تخصصی و SPEP/immunofixation کاربرد آزمایش‌اند. Mass spectrometry/chromatography روش‌های جدا هستند."
     },
     "surgical_instruments": {
       "entity_kind": "surgical_instrument_family",
@@ -1072,6 +1073,15 @@
         "ear_endoscopes"
       ],
       "notes": "اندوسکوپ بر اساس ساختار صلب/انعطاف‌پذیر و تخصص/ناحیه طبقه‌بندی شد. Otoscopy با اتوسکوپ دستی است؛ Otoendoscopy زیرگروه اندوسکوپی گوش است. بازفرآوری ابزار قابل‌استفاده مجدد باید طبق IFU و فرایند اعتبارسنجی‌شده انجام شود."
+    },
+    "spectrophotometers": {
+      "entity_kind": "spectrophotometer",
+      "review_status": "provisional",
+      "related_ids": [
+        "blood_analyzers",
+        "electrophoresis"
+      ],
+      "notes": "UV-Vis و NIR دامنه‌های طیفی‌اند؛ single/double beam و diode-array پیکربندی اپتیکی/آشکارسازند. Fluorometer ابزار نشر فلورسانس و جدا از جذب‌سنجی معمول است؛ ممکن است spectrophotometer در chemistry analyzer یکپارچه باشد."
     }
   }
 }

@@ -401,3 +401,44 @@ def test_general_endoscopy_separates_otoscopy_from_otoendoscopy():
     assert "rigid" in rewrite["definition"].casefold()
     assert "flexible" in rewrite["definition"].casefold()
     _validate_field(rewrite, "types")
+
+
+
+def test_blood_analyzers_are_classified_by_device_family_not_test_name():
+    rewrite = _load_rewrite("blood_analyzers")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for family in ("hematology analyzer", "clinical chemistry analyzer", "coagulation", "blood gas analyzer", "immunoassay analyzer"):
+        assert family in types
+    for test_name in ("cbc", "pt/inr", "aptt", "electrolyte"):
+        assert test_name not in types
+        assert test_name in related
+    assert "اصل تحلیلی" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_spectrophotometer_separates_spectral_range_from_optical_configuration():
+    rewrite = _load_rewrite("spectrophotometers")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for feature in ("uv-visible", "near-infrared", "single-beam", "double-beam", "diode-array"):
+        assert feature in types
+    assert "fluorescence" not in types
+    assert "fluorometer" in related
+    assert "chemistry analyzer" in related
+    _validate_field(rewrite, "types")
+
+
+def test_electrophoresis_instrument_separates_format_from_method_and_application():
+    rewrite = _load_rewrite("electrophoresis")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "slab-gel" in types
+    assert "capillary electrophoresis" in types
+    for method in ("isoelectric focusing", "2d electrophoresis"):
+        assert method not in types
+        assert method in related
+    for assay in ("spep", "immunofixation"):
+        assert assay in related
+    assert "electron microscopy" not in related
+    _validate_field(rewrite, "types")
