@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -67,6 +68,14 @@ def capture(output: Path) -> None:
                             assert response and response.ok, f"{engine} {width} {route}: navigation failed"
                             expect(page.locator("main h1")).to_be_visible(timeout=15000)
                             assert page.locator("html").get_attribute("dir") == "rtl"
+                            if route == "/":
+                                expect(page.locator("main h1")).to_have_text("دسترسی آسان به دنیای مهندسی پزشکی")
+                                expect(page.locator('main img[src="/brand-symbol.svg"]')).to_have_count(1)
+                                expect(page.locator('header img[src="/brand-symbol.svg"]')).to_have_count(0)
+                                expect(page.locator(".home-access-note")).to_have_count(0)
+                                assert page.locator(".brand-emblem img").evaluate(
+                                    "(img) => getComputedStyle(img).animationName"
+                                ) == "none"
                             if route == "/equipment":
                                 expect(page.locator('main a[href^="/equipment/"]').first).to_be_visible(timeout=15000)
                             if route == "/assistant":
@@ -89,6 +98,7 @@ def capture(output: Path) -> None:
                         if width in (390, 1440):
                             page.goto(WEB, wait_until="domcontentloaded")
                             expect(page.locator("main h1")).to_be_visible()
+                            expect(page.locator("html")).to_have_attribute("data-theme", re.compile("^(light|dark)$"))
                             for theme in ("light", "dark"):
                                 if page.locator("html").get_attribute("data-theme") != theme:
                                     page.get_by_role("button", name="تغییر حالت نمایش").click()
@@ -96,6 +106,17 @@ def capture(output: Path) -> None:
                                 page.evaluate("document.fonts.ready")
                                 page.screenshot(path=str(output / f"{engine}-{width}-home-{theme}.png"), full_page=True, scale="device", animations="disabled")
                                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                        if engine == "chromium" and width == 390:
+                            page.emulate_media(reduced_motion="no-preference")
+                            page.goto(WEB, wait_until="domcontentloaded")
+                            expect(page.locator(".brand-emblem img")).to_be_visible()
+                            assert page.locator(".brand-emblem img").evaluate(
+                                "(img) => getComputedStyle(img).animationName"
+                            ) == "brand-float"
+                            page.emulate_media(reduced_motion="reduce")
+                            assert page.locator(".brand-emblem img").evaluate(
+                                "(img) => getComputedStyle(img).animationName"
+                            ) == "none"
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:
                         page.close()

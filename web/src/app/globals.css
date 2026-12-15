@@ -106,7 +106,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .home-intro{max-width:700px;margin-bottom:36px}
 .home-intro h1{font-size:clamp(34px,5vw,54px);line-height:1.4;letter-spacing:-1.2px;margin:12px 0;font-weight:800}
 .home-intro h1 span{color:#087da5}
-.home-intro p,.home-access-note{color:var(--muted);margin:0;font-size:15px}
+.home-intro p{color:var(--muted);margin:0;font-size:15px}
 .home-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .home-path{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:26px;background:var(--surface);border:1px solid var(--line);border-radius:18px;transition:border-color .2s,box-shadow .2s}
 .home-path:hover,.education-primary:hover{border-color:var(--cyan-deep);box-shadow:var(--shadow)}
@@ -115,7 +115,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .home-path h2,.education-primary h2{margin:0;font-size:20px;line-height:1.6}
 .home-path p,.education-primary p{margin:0;color:var(--muted);font-size:14px;line-height:1.9}
 .path-action{margin-top:auto;padding-top:8px;font-weight:800;font-size:14px;color:#087da5}
-.home-access-note{margin-top:20px;font-size:13px}
 .education-primary{display:flex;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:30px;transition:border-color .2s,box-shadow .2s}
 .education-primary>div{flex:1;min-width:0}
 .education-primary-arrow{color:var(--cyan-deep);font-size:23px}
@@ -149,8 +148,9 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
 .home-intro h1{font-size:clamp(27px,5vw,44px);letter-spacing:-.8px;margin:8px 0}
 .home-intro h1 span{color:var(--brand-red)}
 .brand-emblem{position:relative;width:144px;height:144px;margin:0 auto 12px;display:grid;place-items:center}
-.brand-emblem img,.brand-emblem canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
-.brand-emblem[data-rendered=true] img{visibility:hidden}
+.brand-emblem img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;animation:brand-float 2.4s ease-in-out 2}
+@keyframes brand-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(-2deg)}}
+@media(prefers-reduced-motion:reduce){.brand-emblem img{animation:none}}
 .home-section{max-width:780px;padding-block:30px 44px}
 .home-path{display:grid;grid-template-columns:44px minmax(0,1fr);gap:3px 14px;align-items:center;padding:18px;border-radius:18px;background:var(--surface)}
 .home-path .path-icon{grid-row:1/4}
@@ -159,7 +159,6 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
 .home-path p{color:var(--muted)}
 .home-path .path-action{color:var(--cyan-deep);padding-top:4px;font-size:13px}
 .path-assistant .path-icon{background:var(--surface-soft);color:var(--brand-red)}
-.home-access-note{text-align:center}
 .theme-toggle{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-size:21px;line-height:1}
 .library-resources{margin-top:28px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .library-resources summary{cursor:pointer;font-weight:650;min-height:44px;padding:9px 0}
@@ -175,7 +174,7 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
  .theme-toggle{min-width:40px}
  .home-section{padding-block:18px 32px}
  .brand-emblem{width:118px;height:118px;margin-bottom:6px}
- .home-intro h1{font-size:29px}.home-intro p{font-size:14px}
+ .home-intro h1{font-size:clamp(23px,6.4vw,29px);line-height:1.6;letter-spacing:-.4px;text-wrap:balance}.home-intro p{font-size:14px}
  .home-paths{gap:10px}.home-path{padding:16px;min-height:118px}.home-path p{font-size:13px}
  .page-section{padding-block:22px 40px}.page-heading h1{font-size:26px}
  .catalog-sidebar{min-width:0}.category-option{min-height:44px;font-size:13px}
@@ -185,4 +184,4 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
  .site-footer{margin-top:12px}.footer-inner{padding-block:18px}
 }
 .telegram-user-name{max-width:112px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;font-weight:650;padding:6px 10px;border:1px solid var(--line);background:var(--surface-soft);border-radius:99px;color:var(--ink)}
-@media(max-width:720px){.telegram-user-name{max-width:70px;padding:5px 7px;font-size:11px}.header-inner:has(.telegram-user-name) .brand-copy{display:none}}
+@media(max-width:720px){.telegram-user-name{max-width:70px;padding:5px 7px;font-size:11px}}

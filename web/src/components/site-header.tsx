@@ -46,17 +46,6 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="container header-inner">
         {session && <span className="telegram-user-name" title={[session.first_name, session.last_name].filter(Boolean).join(" ")}>{session.first_name || session.username || "حساب من"}</span>}
-        <Link className="brand" href="/" aria-label="StudentsBME، صفحه اصلی" onClick={() => setMenuOpen(false)}>
-          <span className="brand-mark">
-            {/* Existing repository logo; keep the source asset unchanged. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand-symbol.svg" alt="" width="38" height="38" />
-          </span>
-          <span className="brand-copy">
-            <strong>StudentsBME</strong>
-          </span>
-        </Link>
-
         <button
           className="mobile-menu-toggle"
           type="button"

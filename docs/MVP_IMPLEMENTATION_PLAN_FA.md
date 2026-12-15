@@ -58,7 +58,7 @@
 
 ## ۵. فاز یک — تکمیل وب‌اپ عمومی
 
-**تصمیم جدید کاربر:** طراحی mobile-first داخل Telegram، دو تم light/dark، فونت Vazirmatn، فقط کتابخانه تجهیزات و دستیار AI؛ محتوای آموزش تکمیلی داخل کتابخانه، مسیر /education به کتابخانه منتقل شود. لوگوی قرمز قلب/چرخ‌دنده از تصویر کاربر، بدون نوشته، با هندسه Three.js و fallback برداری هم‌شکل. ورود خودکار Mini App با HMAC-SHA256، کنترل auth_date، منع replay در migration 2، حفظ ban و نشست HttpOnly؛ نام تأییدشده در بالای سمت راست. برای production، migration و Token سمت سرور، HTTPS و Mini App واقعی BotFather لازم است؛ تست واقعی Telegram و تصاویر CI لازم‌اند.
+**تصمیم جدید کاربر:** طراحی mobile-first داخل Telegram، دو تم light/dark، فونت Vazirmatn، فقط کتابخانه تجهیزات و دستیار AI؛ محتوای آموزش تکمیلی داخل کتابخانه، مسیر /education به کتابخانه منتقل شود. لوگوی قرمز قلب/چرخ‌دنده از تصویر کاربر، بدون نوشته، با SVG برداری و حرکت ملایم CSS؛ Three.js و وابستگی WebGL حذف شدند، حرکت ۲ چرخه کوتاه و رعایت reduced-motion. لوگو فقط در مرکز خانه، عنوان «دسترسی آسان به دنیای مهندسی پزشکی»، حذف متن ورود زیر کارت‌ها. ورود خودکار Mini App با HMAC-SHA256، کنترل auth_date، منع replay در migration 2، حفظ ban و نشست HttpOnly؛ نام تأییدشده در بالای سمت راست. برای production، migration و Token سمت سرور، HTTPS و Mini App واقعی BotFather لازم است؛ تست واقعی Telegram و تصاویر CI لازم‌اند.
 
 ### طراحی UX
 

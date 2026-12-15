@@ -25,7 +25,7 @@ export default function HomePage() {
     <section className="container home-section">
       <div className="home-intro">
         <BrandEmblem />
-        <h1>مهندسی پزشکی، <span>ساده‌تر.</span></h1>
+        <h1>دسترسی آسان به <span>دنیای مهندسی پزشکی</span></h1>
         <p>از شناخت تجهیزات تا پرسش و پاسخ تخصصی، در یک فضای آموزشی.</p>
       </div>
 
@@ -40,7 +40,6 @@ export default function HomePage() {
         ))}
       </div>
 
-      <p className="home-access-note">مطالعه محتوای آموزشی بدون ورود؛ استفاده از دستیار با حساب تلگرام.</p>
     </section>
   );
 }
