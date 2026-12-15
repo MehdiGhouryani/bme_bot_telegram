@@ -1034,3 +1034,41 @@ def test_pulse_oximetry_discloses_skin_pigmentation_and_signal_limitations():
     assert "به یک عدد" in safety
     assert "اندازه‌گیری مستقیم گاز خون" in rewrite["definition"]
     _validate_field(rewrite, "safety")
+
+
+
+def test_eeg_separates_evoked_potentials_and_sleep_studies_from_eeg_types():
+    rewrite = _load_rewrite("eeg")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "routine eeg" in types and "video eeg" in types
+    assert "ambulatory eeg" in types and "sleep-deprived eeg" in types
+    assert "evoked potentials" not in types
+    assert "sleep apnea" not in types and "narcolepsy" not in types
+    assert "psg" in related and "mslt" in related and "sep" in related
+    _validate_field(rewrite, "types")
+
+
+def test_eeg_acquisition_system_uses_variable_10_20_montage_not_fixed_electrode_count():
+    rewrite = _load_rewrite("eeg_machines")
+    definition = rewrite["definition"]
+    types = _table_only(rewrite["types"]).casefold()
+    assert "10–20" in definition or "10-20" in definition
+    assert "تعداد کانال‌ها" in definition
+    assert "19 تا 21 الکترود" not in types
+    assert "amplifier" in definition.casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_polysomnography_distinguishes_full_psg_hsat_and_mslt():
+    rewrite = _load_rewrite("polysomnography")
+    definition = rewrite["definition"].casefold()
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for channel in ("eeg", "eog", "emg", "ecg", "spo2"):
+        assert channel in definition
+    assert "attended in-lab psg" in types
+    assert "home psg" not in types
+    assert "home sleep apnea test" in related and "mslt" in related
+    assert "نارکولپسی" in rewrite["definition"] and "به‌تنهایی" in rewrite["definition"]
+    _validate_field(rewrite, "types")

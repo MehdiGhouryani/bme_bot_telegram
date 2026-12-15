@@ -511,7 +511,7 @@
         "eeg",
         "eeg_machines"
       ],
-      "issue": "هم‌پوشانی مفهومی دو صفحه تأیید شد؛ متن‌ها یکسان نیستند، اما خانواده دستگاهی مشترک است. تصویر eeg_machines در واقع ECG است؛ تصویر eeg درست است. هر دو شناسه و دارایی تا تصمیم نهایی حفظ شوند."
+      "issue": "بازبینی محتوایی تکمیل شد: هر دو شناسه یک خانواده‌ی EEG هستند؛ eeg بر روش‌های ثبت و eeg_machines بر سخت‌افزار acquisition تمرکز دارد. Evoked potentials از انواع EEG خارج و PSG/MSLT از EEG روتین جدا شدند. تصویر eeg_machines هنوز ECG است؛ alias/ادغام و جایگزینی تصویر فقط پس از حفظ هر دو شناسه و دارایی معتبر انجام شود."
     },
     {
       "priority": "high",
@@ -664,6 +664,13 @@
         "pulse_oximetry"
       ],
       "issue": "بازبینی محتوایی تکمیل شد: SpO₂ برآورد نوری است، نه ABG مستقیم. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط افزوده شد؛ احتمال بیش‌برآورد در پوست تیره‌تر و لزوم تفسیر همراه علائم/روند تصریح شد."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "polysomnography"
+      ],
+      "issue": "بازبینی محتوایی تکمیل شد: PSG برای sleep staging به EEG/EOG/chin EMG و کانال‌های تکمیلی نیاز دارد؛ HSAT معمولاً مرحله‌بندی خواب ندارد و PSG خانگی نیست. نارکولپسی معمولاً با PSG شبانه و سپس MSLT بررسی می‌شود؛ split-night و PAP titration پروتکل‌اند، نه نوع سخت‌افزار."
     }
   ],
   "record_metadata": {
@@ -727,12 +734,12 @@
     },
     "polysomnography": {
       "entity_kind": "sleep_diagnostic_system",
-      "review_status": "reclassified",
+      "review_status": "provisional",
       "related_ids": [
         "eeg",
         "pulse_oximetry"
       ],
-      "notes": "سامانه چندپارامتری تشخیص خواب است؛ صرفاً دستگاه تشخیص عملکرد تنفسی نیست."
+      "notes": "بازبینی محتوایی تکمیل شد. PSG برای sleep staging به EEG/EOG/chin EMG و کانال‌های تکمیلی ECG، airflow، respiratory effort و SpO₂ نیاز دارد. HSAT معمولاً مرحله‌بندی خواب ندارد و PSG خانگی نیست؛ ارزیابی نارکولپسی معمولاً PSG شبانه و سپس MSLT می‌خواهد. Split-night و PAP titration پروتکل‌اند، نه نوع سخت‌افزار."
     },
     "pulse_oximetry": {
       "entity_kind": "patient_monitoring_device",
@@ -758,7 +765,7 @@
       "related_ids": [
         "eeg_machines"
       ],
-      "notes": "هم‌خانواده‌ی eeg_machines است؛ تفاوت متن‌ها به‌تنهایی دو نوع دستگاه مستقل را ثابت نمی‌کند. تصویر این رکورد یک سامانه EEG با کلاهک الکترودی است؛ تصویر eeg_machines در واقع دستگاه ECG با لیدهای اندامی و کاغذ ثبت نوار قلب است و برای EEG نادرست است. هیچ‌کدام سابقه تعمیراتی ندارند. پیش از ادغام، شناسه‌ها و دارایی تصویری حفظ شوند."
+      "notes": "بازبینی محتوایی انجام شد: EEG فعالیت الکتریکی سطح سر را ثبت می‌کند؛ انواع شامل routine، sleep-deprived، sleep، video و ambulatory/long-term video EEG هستند. Evoked Potentials آزمون جدا و PSG/MSLT مطالعات خواب مستقل‌اند؛ EEG به‌تنهایی آپنه یا نارکولپسی را تشخیص نمی‌دهد. با eeg_machines خانواده‌ی دستگاهی مشترک دارد؛ تصمیم alias/ادغام و اصلاح تصویر رکورد دوم باز است."
     },
     "eeg_machines": {
       "entity_kind": "neurophysiology_diagnostic_equipment",
@@ -766,7 +773,7 @@
       "related_ids": [
         "eeg"
       ],
-      "notes": "هم‌پوشانی مفهومی با eeg دارد و نوع مستقل دستگاهی برای آن اثبات نشده است. تصویر فعلی به‌وضوح دستگاه ECG است، نه EEG؛ نامزد انتقال تصویر به رکورد ecg پس از تأیید نهایی. شناسه رکورد تا زمان مهاجرت حفظ شود."
+      "notes": "بازبینی محتوایی انجام شد: صفحه به سخت‌افزار acquisition system (electrode montage 10–20/10–10، amplifier، filter، ADC، software/video) محدود شد. با رکورد eeg یک خانواده‌ی دستگاهی دارد و به‌عنوان alias/توضیح سخت‌افزار نگه داشته شده تا تصمیم منو/DB گرفته شود. تصویر فعلی این شناسه ECG است، نه EEG؛ تا تأمین تصویر درست، label_review_required نیز از نظر دارایی تصویری باز می‌ماند."
     },
     "audiometry_equipment": {
       "entity_kind": "audiometry_equipment_family",
