@@ -49,10 +49,10 @@
 - [x] ممیزی ساختاری ۳۴ شاخه و ۱۲ PR؛ #19 منتقل و بسته شد. ۳ شاخه بدون commit منحصربه‌فرد: feature/admin-content-edit-hardening، fix/stability-maintenance-ux، hardening/pr7-maintenance-base. ۲ شاخه one و riazi بدون نیای مشترک‌اند؛ حذف ممنوع تا بررسی مستقل. ۱۶ شاخه واگرای دیگر خارج از ۱۲ PR بررسی‌شده، نیازمند تطبیق محتوا.
 - [ ] حذف شاخه‌های اثبات‌شده زائد (ابزار اتصال فعلی حذف branch را پشتیبانی نمی‌کند) و تعیین تکلیف شاخه‌های واگرا. شاخه‌های merged/obsolete فقط پس از اثبات حفظ کامل commit/diff قابل جمع‌آوری‌اند؛ شاخه‌های unique، #19 و زنجیره AI حفظ شوند تا تصمیم مستند و کد منتقل/تست شود.
 - [ ] بررسی ۹ هشدار CI؛ هشدار intentional با دلیل، مشکل واقعی رفع شود؛ blanket suppression ممنوع.
-- [ ] تفکیک تدریجی maintenance_repository (~934 خط) پس از تست قرارداد؛ تست چندفرایندی و تزریق شکست/rollback و outbox. بررسی app.py و config و handlerهای بزرگ بدون refactor گسترده بی‌دلیل.
+- [ ] تفکیک تدریجی maintenance_repository (~934 خط) پس از تست قرارداد؛ تست چندفرایندی و تزریق شکست/rollback و outbox تأیید شده‌اند. تفکیک مدیریت زیربخش‌ها به _maintenance_sections.py با API عمومی ثابت انجام شد؛ CI این refactor و بررسی نهایی باقی مانده‌اند. بررسی app.py و config و handlerهای بزرگ بدون refactor گسترده بی‌دلیل.
 - [ ] baseline CI، audit دیتابیس و تست عدم تغییر رفتار. معیار پایان: مخزن کوچک و قابل فهم، فقط دو MD، هیچ کار منحصر به‌فرد از دست نرود.
 
-- پاک‌سازی asset: assets/readmeLogo.jpg دقیقاً با web/public/brand-logo.jpg یک blob بود؛ فایل بدون استفاده حذف و نسخه مورد استفاده وب حفظ شد. تست‌های چندفرایندی و rollback تعمیرات اضافه شده‌اند؛ نتیجه CI جدید باید تأیید شود.
+- پاک‌سازی asset: assets/readmeLogo.jpg دقیقاً با web/public/brand-logo.jpg یک blob بود؛ فایل بدون استفاده حذف و نسخه مورد استفاده وب حفظ شد. تست‌های چندفرایندی و rollback تعمیرات در ef54e07 اضافه و در CI #49548210949 تأیید شدند: 1260 passed، 9 warnings.
 
 ## ۵. فاز یک — تکمیل وب‌اپ عمومی
 
