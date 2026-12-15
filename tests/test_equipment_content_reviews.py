@@ -576,7 +576,7 @@ def test_ctg_separates_external_fhr_toco_and_internal_sensors():
     assert "intrauterine pressure catheter" in types
     assert "fetal doppler" in related
     assert "neonatal monitor" in related
-    assert "iucp" not in types
+    assert "iupc" in types
     _validate_field(rewrite, "types")
 
 
