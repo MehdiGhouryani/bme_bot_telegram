@@ -528,3 +528,38 @@ def test_panorama_is_2d_and_cbct_is_a_separate_modality():
     assert "cephalometric" in related
     assert "2d" in rewrite["definition"].casefold()
     _validate_field(rewrite, "types")
+
+
+
+def test_echocardiography_is_a_specialized_ultrasound_application():
+    rewrite = _load_rewrite("echocardiography")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "specialized ultrasound" in rewrite["definition"].casefold()
+    for method in ("tte", "tee", "doppler", "stress", "3d"):
+        assert method in types
+    assert "cardiac mri" in related
+    assert "cardiac ct" in related
+    _validate_field(rewrite, "types")
+
+
+def test_obgyn_ultrasound_separates_probe_routes_and_imaging_modes():
+    rewrite = _load_rewrite("obgyn")
+    types = rewrite["types"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    for route in ("transabdominal", "transvaginal", "transperineal"):
+        assert route in types
+    for mode in ("2d", "3d/4d", "doppler"):
+        assert mode in types
+    table = _table_only(rewrite["types"]).casefold()
+    assert "portable" not in table and "stationary" not in table
+    assert "ctg" in related
+    assert "پرتو یونیزان" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_ultrasound_description_does_not_claim_unconditional_safety():
+    rewrite = _load_rewrite("ultrasound")
+    definition = rewrite["definition"]
+    assert "پرتو یونیزان استفاده نمی‌کند" in definition
+    assert "بدون اندیکاسیون" in definition

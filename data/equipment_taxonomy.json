@@ -494,7 +494,7 @@
         "mammography",
         "ultrasound"
       ],
-      "issue": "Breast Ultrasound در Types ماموگرافی درج شده، درحالی‌که روش تصویربرداری متفاوتی است."
+      "issue": "Breast Ultrasound از Types ماموگرافی حذف و به‌عنوان آزمون مستقل مبتنی بر امواج صوتی در related ثبت شد؛ جایگزین خودکار ماموگرافی نیست."
     },
     {
       "priority": "high",
@@ -503,7 +503,7 @@
         "echocardiography",
         "obgyn"
       ],
-      "issue": "مرز سونوگرافی عمومی، اکوکاردیوگرافی و سونوگرافی تخصصی زنان و زایمان باید مشخص شود."
+      "issue": "ultrasound صفحه‌ی عمومی/روش پایه است؛ echocardiography و OB/GYN کاربردهای تخصصی آن‌اند، نه فناوری‌های مستقل. در echo، TTE/TEE مسیر پروب، Doppler/3D حالت و Stress پروتکل است؛ در OB/GYN مسیر پروب از حالت 2D/3D/4D/Doppler جدا شد. CTG پایش جنین است نه تصویربرداری."
     },
     {
       "priority": "high",
@@ -672,15 +672,15 @@
         "echocardiography",
         "obgyn"
       ],
-      "notes": "Types به حالت‌ها و فناوری‌های تصویربرداری محدود شده است؛ اکوکاردیوگرافی و سامانه‌ی تخصصی OB/GYN در related_technologies به‌عنوان کاربردهای دارای صفحه‌ی مستقل معرفی می‌شوند. ترانس‌واژینال/ترانس‌رکتال مسیر پروب‌اند، نه نوع مستقل دستگاه. بازبینی سایر بخش‌های محتوا ادامه دارد."
+      "notes": "Types به حالت‌های تصویربرداری (B/M/3D/4D/Doppler/CEUS/elastography) محدود است؛ اکوکاردیوگرافی و OB/GYN کاربردهای تخصصی دارای صفحات جدا هستند. اولتراسوند پرتو یونیزان ندارد، اما نباید بدون اندیکاسیون یا با توان/زمان غیرضروری استفاده شود."
     },
     "obgyn": {
-      "entity_kind": "specialty_imaging_equipment",
+      "entity_kind": "specialized_obgyn_ultrasound_application",
       "review_status": "provisional",
       "related_ids": [
         "ultrasound"
       ],
-      "notes": "سامانه سونوگرافی تخصصی زنان و زایمان است؛ تخصص به‌عنوان facet نیز ثبت شود."
+      "notes": "ترانس‌ابدومینال/واژینال/پرینه‌آل مسیر پروب؛ 2D/3D/4D و Doppler حالت تصویربرداری؛ portable/stationary فرم دستگاه است. CTG پایش جنین است، نه تصویربرداری."
     },
     "panoramic": {
       "entity_kind": "dental_panoramic_radiography_system",
@@ -1089,6 +1089,14 @@
       "entity_kind": "fluoroscopy_system",
       "review_status": "provisional",
       "notes": "تصویربرداری پویا با پرتو X پیوسته یا پالسی. Fixed R/F، mobile C-arm و mini C-arm پیکربندی نصب‌اند؛ flat-panel/image intensifier نوع آشکارساز و pulsed/continuous حالت اخذ داده‌اند. DSA روش پردازش/کاربرد آنژیوگرافی است."
+    },
+    "echocardiography": {
+      "entity_kind": "specialized_cardiac_ultrasound_application",
+      "review_status": "provisional",
+      "related_ids": [
+        "ultrasound"
+      ],
+      "notes": "اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler و 3D حالت تصویربرداری و Stress پروتکل معاینه‌اند، نه انواع مستقل دستگاه."
     }
   }
 }
