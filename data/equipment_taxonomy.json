@@ -603,7 +603,7 @@
         "ear_endoscopes",
         "endoscopy"
       ],
-      "issue": "اتوسکوپ و اندوسکوپ گوش ابزارهای نزدیک اما متفاوت‌اند؛ دامنه معاینه و نوع ابزار حفظ شود."
+      "issue": "اتوسکوپ مستقیم دستگاه دستی با نور/بزرگ‌نمایی/اسپکولوم است؛ اتوآندوسکوپ اسکوپ صلب/انعطاف‌پذیر با اپتیک/دوربین است. Otoscopy معاینه با اتوسکوپ و Otoendoscopy روش اندوسکوپی گوش است؛ این دو در صفحه‌ی Endoscopy تفکیک شدند. LED، دیجیتال و زاویه‌ی اپتیک ویژگی/پیکربندی‌اند نه انواع مستقل."
     },
     {
       "priority": "medium",
@@ -1046,6 +1046,32 @@
         "dental_lasers"
       ],
       "notes": "Types بر اساس منبع لیزر و کاربرد جراحی (CO2، Argon، Diode، Nd:YAG، Ho:YAG، Excimer) بازنویسی شد. EVLT یک روش است، IPL غیرلیزر و dermatology/dental laser صفحات تخصصی جدا هستند. کلاس ایمنی از نوع/کاربرد دستگاه تفکیک شد."
+    },
+    "otoscope": {
+      "entity_kind": "direct_otoscope",
+      "review_status": "provisional",
+      "related_ids": [
+        "ear_endoscopes",
+        "endoscopy"
+      ],
+      "notes": "اتوسکوپ مستقیم دستگاه دستی با منبع نور، بزرگ‌نمایی اپتیکی و اسپکولوم برای مجرای گوش خارجی و پرده گوش است. Video/Digital پیکربندی تصویربرداری؛ LED نوع منبع نور؛ Pneumatic قابلیت ارزیابی تحرک پرده است. با otoendoscope اشتباه نشود."
+    },
+    "ear_endoscopes": {
+      "entity_kind": "otoendoscope_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "otoscope",
+        "endoscopy"
+      ],
+      "notes": "اتوآندوسکوپ صلب/انعطاف‌پذیر با اپتیک و نور برای مشاهده تخصصی گوش است. 0/30/45 درجه ویژگی زاویه دید؛ video/HD پیکربندی تصویر؛ 3D بدون مشخصات مدل نباید نوع عمومی معرفی شود. استفاده از اسکوپ صلب نیازمند مهارت برای پیشگیری از آسیب است."
+    },
+    "endoscopy": {
+      "entity_kind": "endoscope_family_collection",
+      "review_status": "provisional",
+      "related_ids": [
+        "ear_endoscopes"
+      ],
+      "notes": "اندوسکوپ بر اساس ساختار صلب/انعطاف‌پذیر و تخصص/ناحیه طبقه‌بندی شد. Otoscopy با اتوسکوپ دستی است؛ Otoendoscopy زیرگروه اندوسکوپی گوش است. بازفرآوری ابزار قابل‌استفاده مجدد باید طبق IFU و فرایند اعتبارسنجی‌شده انجام شود."
     }
   }
 }

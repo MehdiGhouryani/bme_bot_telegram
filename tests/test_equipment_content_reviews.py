@@ -361,3 +361,43 @@ def test_surgical_laser_separates_laser_medium_from_procedure_and_specialty():
     assert "procedure" in related
     assert "ipl" in related
     _validate_field(rewrite, "types")
+
+
+
+def test_direct_otoscope_is_distinct_from_otoendoscope():
+    rewrite = _load_rewrite("otoscope")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "speculum" in rewrite["definition"].casefold()
+    assert "external ear canal" in rewrite["definition"].casefold()
+    assert "pneumatic" in types
+    assert "led" not in types
+    assert "otoendoscope" in related
+    assert "tympanometer" in related
+    _validate_field(rewrite, "types")
+
+
+def test_ear_endoscope_types_are_scope_configurations_not_imaging_claims():
+    rewrite = _load_rewrite("ear_endoscopes")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "rigid" in types
+    assert "flexible" in types
+    assert "3d" not in types
+    assert "direct otoscope" in related
+    assert "otomicroscope" in related
+    assert "آسیب" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_general_endoscopy_separates_otoscopy_from_otoendoscopy():
+    rewrite = _load_rewrite("endoscopy")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "otoendoscopy" in types
+    assert "otoscopy" not in types
+    assert "otoscopy" in related
+    assert "otoendoscopy" in related
+    assert "rigid" in rewrite["definition"].casefold()
+    assert "flexible" in rewrite["definition"].casefold()
+    _validate_field(rewrite, "types")
