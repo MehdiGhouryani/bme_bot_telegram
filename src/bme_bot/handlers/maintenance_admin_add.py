@@ -14,7 +14,7 @@ from ..keyboards import menu_builder, reply_keyboards
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from ..utils.text_chunking import utf16_len
 from .maintenance_admin_common import (
-    _clear_pending_preview_keyboard,
+    _clear_pending_keyboard,
     _ensure_current_admin,
     _not_found_alert,
 )
@@ -61,7 +61,7 @@ async def start_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return ConversationHandler.END
 
     previous_pending = context.user_data.get("maint_admin_pending")
-    await _clear_pending_preview_keyboard(context, previous_pending)
+    await _clear_pending_keyboard(context, previous_pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
 
@@ -112,7 +112,7 @@ async def _cancel_add_on_menu_button(
     if not isinstance(pending, dict) or pending.get("kind") != "add":
         return False
 
-    await _clear_pending_preview_keyboard(context, pending)
+    await _clear_pending_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     await update.effective_message.reply_text("افزودن تعمیرات با انتخاب دکمهٔ منو لغو شد؛ چیزی ذخیره نشد.")
     text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
@@ -228,7 +228,7 @@ async def _preview_add_item(
     new_message_id = getattr(confirmation_message, "message_id", None)
     new_message_id = new_message_id if type(new_message_id) is int else None
     if old_message_id and old_message_id != new_message_id:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
 
     pending["pending_text"] = text_content
     pending["pending_file_id"] = file_id
