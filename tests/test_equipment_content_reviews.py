@@ -1056,7 +1056,7 @@ def test_eeg_acquisition_system_uses_variable_10_20_montage_not_fixed_electrode_
     assert "10–20" in definition or "10-20" in definition
     assert "تعداد کانال‌ها" in definition
     assert "19 تا 21 الکترود" not in types
-    assert "amplifier" in definition.casefold()
+    assert "تقویت‌کننده" in definition
     _validate_field(rewrite, "types")
 
 
@@ -1065,7 +1065,7 @@ def test_polysomnography_distinguishes_full_psg_hsat_and_mslt():
     definition = rewrite["definition"].casefold()
     types = _table_only(rewrite["types"]).casefold()
     related = rewrite["related_technologies"].casefold()
-    for channel in ("eeg", "eog", "emg", "ecg", "spo2"):
+    for channel in ("eeg", "eog", "emg", "ecg", "spo₂"):
         assert channel in definition
     assert "attended in-lab psg" in types
     assert "home psg" not in types
