@@ -428,17 +428,47 @@
   "review_queue": [
     {
       "ids": [
-        "audiogram",
-        "audiometry_equipment"
+        "xray",
+        "ct_scan",
+        "mri",
+        "ultrasound",
+        "mammography",
+        "fluoroscopy",
+        "pet_scan",
+        "panoramic"
       ],
-      "issue": "احتمال هم‌پوشانی شنوایی‌سنجی؛ مقایسه محتوا پیش از تصمیم"
+      "issue": "رکورد xray چند modality مستقل از جمله CT، ماموگرافی، فلوروسکوپی، DEXA و تصویربرداری دندانی را در Types خود دارد؛ تعیین مرز رادیوگرافی عمومی و استخراج subtypeها بدون حذف محتوا"
+    },
+    {
+      "ids": [
+        "ultrasound",
+        "echocardiography",
+        "obgyn"
+      ],
+      "issue": "بررسی overlap سونوگرافی عمومی، اکوکاردیوگرافی و رکورد OB/GYN؛ در محتوای OB/GYN نوع portable ultrasound آمده است"
     },
     {
       "ids": [
         "eeg",
         "eeg_machines"
       ],
-      "issue": "مرز EEG عمومی و نسخه‌های تخصصی باید روشن شود"
+      "issue": "محتوای دو رکورد شامل EEG روتین/ویدئویی است؛ مقایسه کامل فیلدها و تعمیرات پیش از تصمیم درباره ادغام یا تفکیک"
+    },
+    {
+      "ids": [
+        "audiogram",
+        "audiometry_equipment"
+      ],
+      "issue": "شناسه audiogram از نظر اصطلاح‌شناسی به نمودار آزمون اشاره می‌کند، اما محتوا درباره audiometer است؛ هم‌پوشانی دو رکورد بررسی شود، شناسه فعلی فعلاً ثابت بماند"
+    },
+    {
+      "ids": [
+        "physical_therapy",
+        "electrotherapy",
+        "tens_units",
+        "ems_units"
+      ],
+      "issue": "محتوای electrotherapy شامل EMS است و رکوردهای مستقل TENS/EMS هم وجود دارند؛ مرز خانواده، modality و دستگاه مستقل روشن شود"
     },
     {
       "ids": [
@@ -446,7 +476,7 @@
         "manual_pressure",
         "home_blood"
       ],
-      "issue": "تفکیک روش اندازه‌گیری و محل استفاده؛ از ادغام بر اساس نام پرهیز شود"
+      "issue": "تفکیک فشارسنج خودکار، دستی و خانگی بر اساس فناوری/کاربرد؛ از ادغام صرفاً بر اساس محل استفاده پرهیز شود"
     },
     {
       "ids": [
@@ -454,37 +484,22 @@
         "home_glucose",
         "contine_glucose"
       ],
-      "issue": "تفکیک گلوکومتر نقطه‌ای، خانگی و پایش مداوم"
-    },
-    {
-      "ids": [
-        "ultrasound",
-        "obgyn"
-      ],
-      "issue": "بررسی اینکه رکورد OB/GYN دستگاه مستقل است یا نوع/کاربرد سونوگرافی عمومی"
-    },
-    {
-      "ids": [
-        "therapy_laser",
-        "derma_laser",
-        "dental_lasers",
-        "surgical_laser"
-      ],
-      "issue": "تفکیک کاربرد درمانی، تخصصی و جراحی"
-    },
-    {
-      "ids": [
-        "prosthes",
-        "prosthetics"
-      ],
-      "issue": "تفکیک پروتز/ارتز عمومی از پروتزهای ارتوپدی و ایمپلنت"
+      "issue": "تفکیک گلوکومتر نقطه‌ای/خانگی از CGM؛ احتمال تکرار محتوای دو رکورد اول بررسی شود"
     },
     {
       "ids": [
         "oxygen",
         "home_respiratory_equipment"
       ],
-      "issue": "بررسی مرز اکسیژن‌ساز با مجموعه تجهیزات تنفسی خانگی"
+      "issue": "محتوای home_respiratory_equipment شامل اکسیژن‌ساز است؛ بررسی دامنه CPAP/BiPAP و تکرار با oxygen"
+    },
+    {
+      "ids": [
+        "prosthes",
+        "prosthetics",
+        "external_fixators"
+      ],
+      "issue": "تفکیک پروتز اندام، پروتز/ارتز ارتوپدی و فیکساتور؛ تعیین entity type و دامنه کاربرد"
     },
     {
       "ids": [
@@ -493,14 +508,24 @@
         "fetals",
         "maternal"
       ],
-      "issue": "تفکیک مانیتور نوزاد، CTG، فتال داپلر و سیستم‌های پایش مادر/جنین؛ از ادغام بر اساس نام پرهیز شود"
+      "issue": "تفکیک مانیتور نوزاد، فتال داپلر و CTG؛ maternal فعلاً ورودی منویی بدون ردیف اطلاعات است"
     },
     {
       "ids": [
-        "audiogram",
-        "audiometry_equipment"
+        "therapy_laser",
+        "derma_laser",
+        "dental_lasers",
+        "surgical_laser"
       ],
-      "issue": "بررسی اینکه audiogram به خروجی آزمون اشاره دارد یا دستگاه audiometer؛ شناسه فعلی تا پایان تطبیق ثابت بماند"
+      "issue": "تفکیک لیزر درمانی عمومی، پوست، دندان‌پزشکی و جراحی بر اساس کاربرد و تخصص"
+    },
+    {
+      "ids": [
+        "blood_analyzers",
+        "spectrophotometers",
+        "electrophoresis"
+      ],
+      "issue": "blood_analyzers یک خانواده چندکاره شامل هماتولوژی، بیوشیمی، الکترولیت و ایمونواسی است؛ نوع entity و زیرشاخه‌های محتوایی بررسی شود"
     }
   ]
 }
