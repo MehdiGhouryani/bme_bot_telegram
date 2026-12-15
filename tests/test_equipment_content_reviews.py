@@ -309,3 +309,55 @@ def test_external_fixator_types_follow_frame_configuration():
     assert "مسیر پین" in rewrite["safety"]
     assert "تنظیم خودسرانه ممنوع" in rewrite["safety"]
     _validate_field(rewrite, "types")
+
+
+
+def test_therapy_laser_separates_treatment_modes_from_hazard_classes():
+    rewrite = _load_rewrite("therapy_laser")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "pbm" in types and "lllt" in types
+    assert "hilt" in types
+    for hazard_class in ("class 1", "class 2", "class 3b", "class 4"):
+        assert hazard_class not in types
+    assert "continuous wave" in related
+    assert "3b" in rewrite["safety"] and "4" in rewrite["safety"]
+    _validate_field(rewrite, "types")
+
+
+def test_dermatology_laser_excludes_ipl_from_laser_types():
+    rewrite = _load_rewrite("derma_laser")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for laser in ("co2", "er:yag", "alexandrite", "nd:yag", "pdl"):
+        assert laser in types
+    assert "ipl" not in types
+    assert "ipl" in related
+    assert "non-laser" in related
+    _validate_field(rewrite, "types")
+
+
+def test_dental_laser_types_are_based_on_laser_medium_and_tissue_use():
+    rewrite = _load_rewrite("dental_lasers")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for laser in ("diode", "nd:yag", "er:yag", "er,cr:ysgg", "co2"):
+        assert laser in types
+    assert "pdt" in related
+    assert "electrosurgery" in related
+    assert "همه‌ی درمان‌ها تضمین‌شده" not in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_surgical_laser_separates_laser_medium_from_procedure_and_specialty():
+    rewrite = _load_rewrite("surgical_laser")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for laser in ("co2", "argon", "diode", "nd:yag", "ho:yag", "excimer"):
+        assert laser in types
+    for excluded in ("alexandrite", "ruby"):
+        assert excluded not in types
+    assert "evlt" in related
+    assert "procedure" in related
+    assert "ipl" in related
+    _validate_field(rewrite, "types")

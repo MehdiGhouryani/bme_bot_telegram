@@ -594,7 +594,7 @@
         "dental_lasers",
         "surgical_laser"
       ],
-      "issue": "انواع لیزر بر اساس کاربرد درمانی و تخصصی هم‌پوشانی دارند؛ modality، کاربرد و تخصص به‌صورت جدا ثبت شوند."
+      "issue": "طبقه‌بندی لیزرها باید سه محور را جدا کند: منبع/طول موج، کاربرد/تخصص و حالت تابش؛ کلاس 1/2/3B/4 کلاس خطر است نه نوع درمان. IPL نور پالسی غیرلیزری است؛ EVLT روش درمانی است نه نوع منبع لیزر. صفحات فیزیوتراپی، پوست، دندان و جراحی جدا نگه داشته شدند."
     },
     {
       "priority": "medium",
@@ -1011,6 +1011,41 @@
       "entity_kind": "external_orthopedic_fixation_system",
       "review_status": "provisional",
       "notes": "فیکساتور خارجی دستگاه جراحی تثبیت استخوان با پین/سیم و قاب بیرونی است؛ با prosthesis و orthosis ادغام نشود. انواع بر اساس پیکربندی قاب: unilateral/monolateral، circular، hybrid و hexapod/spatial. FDA complication list شامل pin-tract infection، delayed union و شکستگی است."
+    },
+    "therapy_laser": {
+      "entity_kind": "therapeutic_photobiomodulation_laser",
+      "review_status": "provisional",
+      "related_ids": [
+        "derma_laser",
+        "dental_lasers",
+        "surgical_laser"
+      ],
+      "notes": "به PBM/LLLT و HILT در فیزیوتراپی محدود شد. کلاس‌های 1/2/3B/4 طبقه‌بندی خطر محصول‌اند، نه نوع درمان؛ pulse/continuous حالت تابش است. لیزرهای CO2/Nd:YAG/Er:YAG جراحی/پوست/دندان به‌عنوان فناوری مرتبط ثبت شدند."
+    },
+    "derma_laser": {
+      "entity_kind": "dermatologic_laser_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "surgical_laser"
+      ],
+      "notes": "Types بر اساس محیط/طول موج لیزرهای CO2، Er:YAG، Alexandrite، Nd:YAG و PDL بازنویسی شد. IPL از انواع خارج شد چون نور چندطول‌موجی غیرلیزری است؛ Q-switched/Picosecond حالت پالس است نه محیط لیزری مستقل."
+    },
+    "dental_lasers": {
+      "entity_kind": "dental_laser_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "surgical_laser"
+      ],
+      "notes": "Types بر اساس محیط/طول موج diode، Nd:YAG، Er:YAG، Er,Cr:YSGG و CO2 تفکیک شد؛ کاربرد hard/soft tissue تابع جذب بافت و پارامترهاست. PBM/PDT و electrosurgery در related technologies قرار گرفتند."
+    },
+    "surgical_laser": {
+      "entity_kind": "surgical_laser_system_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "derma_laser",
+        "dental_lasers"
+      ],
+      "notes": "Types بر اساس منبع لیزر و کاربرد جراحی (CO2، Argon، Diode، Nd:YAG، Ho:YAG، Excimer) بازنویسی شد. EVLT یک روش است، IPL غیرلیزر و dermatology/dental laser صفحات تخصصی جدا هستند. کلاس ایمنی از نوع/کاربرد دستگاه تفکیک شد."
     }
   }
 }
