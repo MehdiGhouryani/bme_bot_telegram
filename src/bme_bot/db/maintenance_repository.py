@@ -674,11 +674,13 @@ async def update_item_media(
         raise ValueError("replacement media must be a photo or video")
     if not isinstance(file_id, str) or not file_id.strip() or len(file_id) > 4096:
         raise ValueError("replacement media requires a valid Telegram file_id")
+    if not isinstance(update_caption, bool):
+        raise ValueError("update_caption must be a boolean")
     if update_caption:
         if caption is not None and not isinstance(caption, str):
             raise ValueError("caption must be text or None")
-        if caption is not None and utf16_len(caption) > 1024:
-            raise ValueError("media captions must not exceed Telegram's 1024 UTF-16-unit limit")
+        if caption is not None and utf16_len(caption) > 4096:
+            raise ValueError("stored maintenance text must not exceed Telegram's 4096 UTF-16-unit limit")
     if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
         raise ValueError("expected_revision must be a non-negative integer")
 
