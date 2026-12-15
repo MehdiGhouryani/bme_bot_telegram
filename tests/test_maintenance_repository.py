@@ -6,6 +6,7 @@
 # این پروژه برای جدول‌های medical_device.db.
 
 import asyncio
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -663,3 +664,76 @@ async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
             "xray", "common_failures", item_id, "😀" * 2049,
             expected_revision=revision,
         )
+
+
+@pytest.mark.asyncio
+async def test_cross_process_add_order_and_idempotency(temp_equipment_db):
+    await mr.setup_tables()
+    script = """
+import asyncio
+import sys
+from bme_bot import config
+from bme_bot.db import maintenance_repository as mr
+
+config.EQUIPMENT_DB_PATH = sys.argv[1]
+print("ready", flush=True)
+sys.stdin.readline()
+result = asyncio.run(mr.add_item(
+    "xray", "common_failures", "text", sys.argv[2], None,
+    operation_id=sys.argv[3], admin_id=42,
+))
+print(int(result), flush=True)
+"""
+    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT / "src")}
+    processes = []
+    try:
+        for content, operation_id in (("first", "op-a"), ("first", "op-a"), ("second", "op-b")):
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-c", script, str(temp_equipment_db), content, operation_id,
+                env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            processes.append(proc)
+        ready = await asyncio.wait_for(
+            asyncio.gather(*(p.stdout.readline() for p in processes)), timeout=20,
+        )
+        assert ready == [b"ready\n"] * 3
+        results = await asyncio.wait_for(
+            asyncio.gather(*(p.communicate(b"\n") for p in processes)), timeout=30,
+        )
+        for proc, (_, stderr) in zip(processes, results):
+            assert proc.returncode == 0, stderr.decode(errors="replace")
+        assert sorted(int(stdout.strip()) for stdout, _ in results) == [0, 1, 1]
+    finally:
+        for proc in processes:
+            if proc.returncode is None:
+                proc.kill()
+        await asyncio.gather(*(p.wait() for p in processes))
+
+    items = await mr.get_items_with_ids("xray", "common_failures")
+    assert sorted(item[2] for item in items) == ["first", "second"]
+    assert [item[4] for item in items] == [0, 1]
+    pending = await equipment_operation_ledger.get_pending_audit_operations()
+    assert {row["operation_id"] for row in pending} == {"op-a", "op-b"}
+
+
+@pytest.mark.asyncio
+async def test_add_failure_rolls_back_item_and_audit(temp_equipment_db, monkeypatch):
+    await mr.setup_tables()
+    await mr.add_item("xray", "common_failures", "text", "existing", None)
+    before = await mr.get_item_clear_snapshot("xray", "common_failures")
+
+    async def fail_revision(*args):
+        raise RuntimeError("injected revision failure")
+
+    kwargs = {"operation_id": "retry-after-failure", "admin_id": 42}
+    with monkeypatch.context() as patch:
+        patch.setattr(mr, "_bump_item_revision", fail_revision)
+        with pytest.raises(RuntimeError, match="injected revision failure"):
+            await mr.add_item("xray", "common_failures", "text", "new", None, **kwargs)
+
+    assert await mr.get_item_clear_snapshot("xray", "common_failures") == before
+    assert not await equipment_operation_ledger.operation_exists(kwargs["operation_id"])
+    assert await mr.add_item("xray", "common_failures", "text", "new", None, **kwargs)
+    assert await equipment_operation_ledger.operation_exists(kwargs["operation_id"])
+    assert [item[1] for item in await mr.get_items("xray", "common_failures")] == ["existing", "new"]
