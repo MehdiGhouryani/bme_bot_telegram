@@ -1010,7 +1010,8 @@ def test_docx_rejects_duplicate_member_names():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         archive.writestr("word/document.xml", "<document/>")
-        archive.writestr("word/document.xml", "<document>duplicate</document>")
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            archive.writestr("word/document.xml", "<document>duplicate</document>")
 
     with pytest.raises(quiz.DocumentExtractionFailed, match="duplicate"):
         quiz._validate_docx_archive(buf.getvalue())

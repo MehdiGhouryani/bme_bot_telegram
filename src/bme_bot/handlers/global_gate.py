@@ -1,19 +1,4 @@
-# src/bme_bot/handlers/global_gate.py
-#
-# دروازه‌ی سراسری. membership_required فقط دور button_click/callback_handler
-# است — CommandHandler("ask"...)، CommandHandler("ai"...)، CommandHandler("start"...)،
-# و MessageHandler عکس OCR هرکدام مستقل ثبت شده‌اند و از آن عبور نمی‌کنند.
-# یعنی اگر «بن» را فقط داخل membership_required بگذاریم، کاربر بن‌شده همچنان
-# می‌تواند از این ۴ مسیر استفاده کند — بن ناقص می‌شود.
-#
-# رفع طبق الگوی رسمی مستندشده‌ی خودِ python-telegram-bot (ویکی «Frequently
-# requested design patterns»): یک TypeHandler که در پایین‌ترین گروه ثبت
-# می‌شود (باید *قبل* از همه‌ی گروه‌های دیگر اجرا شود؛ در app.py با
-# app.add_handler(TypeHandler(Update, ...), group=-1) ثبت می‌شود) و با
-# raise کردن ApplicationHandlerStop، از رسیدن آپدیت به *هر* handler دیگری
-# (صرف‌نظر از گروه) جلوگیری می‌کند. همین مکانیزم برای ردیابی last_seen_at هم
-# استفاده می‌شود — چون این تنها نقطه‌ای است که تضمین می‌کند برای *هر* تعامل
-# (نه فقط آن‌هایی که از button_click/callback_handler رد می‌شوند) اجرا می‌شود.
+"""Global authorization and update gate, before all feature handlers."""
 
 import logging
 
@@ -33,6 +18,10 @@ _ACCESS_CHECK_UNAVAILABLE = (
 async def enforce_ban_and_track_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """باید در پایین‌ترین گروه (group=-1 یا کمتر) ثبت شود تا پیش از همه‌ی
     handler های دیگر اجرا شود."""
+    # Edits are not new submissions; never replay commands or mutations.
+    if getattr(update, "edited_message", None) is not None or getattr(update, "edited_channel_post", None) is not None:
+        raise ApplicationHandlerStop
+
     user = update.effective_user
     if not user:
         return

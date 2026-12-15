@@ -48,11 +48,13 @@
 - [ ] ثبت head و CI جدید، ممیزی تمام فایل‌ها برای کد مرده/asset تکراری/secret نمونه، حذف فقط با اثبات عدم reference و تست. ابزار ممیزی و منابع بازنویسی تجهیزات بدون دلیل حذف نشوند.
 - [x] ممیزی ساختاری ۳۴ شاخه و ۱۲ PR؛ #19 منتقل و بسته شد. ۳ شاخه بدون commit منحصربه‌فرد: feature/admin-content-edit-hardening، fix/stability-maintenance-ux، hardening/pr7-maintenance-base. ۲ شاخه one و riazi بدون نیای مشترک‌اند؛ حذف ممنوع تا بررسی مستقل. ۱۶ شاخه واگرای دیگر خارج از ۱۲ PR بررسی‌شده، نیازمند تطبیق محتوا.
 - [ ] حذف شاخه‌های اثبات‌شده زائد (ابزار اتصال فعلی حذف branch را پشتیبانی نمی‌کند) و تعیین تکلیف شاخه‌های واگرا. شاخه‌های merged/obsolete فقط پس از اثبات حفظ کامل commit/diff قابل جمع‌آوری‌اند؛ شاخه‌های unique، #19 و زنجیره AI حفظ شوند تا تصمیم مستند و کد منتقل/تست شود.
-- [ ] بررسی ۹ هشدار CI؛ هشدار intentional با دلیل، مشکل واقعی رفع شود؛ blanket suppression ممنوع.
-- [ ] تفکیک تدریجی maintenance_repository (~934 خط) پس از تست قرارداد؛ تست چندفرایندی و تزریق شکست/rollback و outbox تأیید شده‌اند. تفکیک مدیریت زیربخش‌ها به _maintenance_sections.py با API عمومی ثابت انجام شد؛ CI این refactor و بررسی نهایی باقی مانده‌اند. بررسی app.py و config و handlerهای بزرگ بدون refactor گسترده بی‌دلیل.
+- [x] بررسی ۹ هشدار CI: ۷ هشدار PTB ناشی از گردش ترکیبی callback و پیام در ConversationHandler است؛ per_message=True این گردش را می‌شکند، پس تنظیم حفظ می‌شود ([راهنما](https://docs.python-telegram-bot.org/en/v21.4/telegram.ext.conversationhandler.html)). یک هشدار TestClient/HTTPX فقط در تست‌هاست؛ مهاجرت سازگار httpx2 یا transport در فاز تست API بررسی شود ([راهنما](https://starlette.dev/testclient/)). هشدار ZIP عمدی با pytest.warns در همان تست ثبت شد. هیچ suppression سراسری اعمال نشد.
+- [ ] تفکیک تدریجی maintenance_repository (~934 خط) پس از تست قرارداد؛ تست چندفرایندی و تزریق شکست/rollback و outbox تأیید شده‌اند. تفکیک مدیریت زیربخش‌ها به _maintenance_sections.py با API عمومی ثابت انجام شد؛ CI #49549194556 موفق: 1260 passed، هر ۳۲ تابع بدون تغییر بدنه حفظ شده‌اند. بررسی app.py و config و handlerهای بزرگ بدون refactor گسترده بی‌دلیل.
 - [ ] baseline CI، audit دیتابیس و تست عدم تغییر رفتار. معیار پایان: مخزن کوچک و قابل فهم، فقط دو MD، هیچ کار منحصر به‌فرد از دست نرود.
 
 - پاک‌سازی asset: assets/readmeLogo.jpg دقیقاً با web/public/brand-logo.jpg یک blob بود؛ فایل بدون استفاده حذف و نسخه مورد استفاده وب حفظ شد. تست‌های چندفرایندی و rollback تعمیرات در ef54e07 اضافه و در CI #49548210949 تأیید شدند: 1260 passed، 9 warnings.
+
+- سخت‌سازی ورودی: updateهای ویرایش‌شده به‌عنوان عملیات جدید پردازش نشوند؛ کلیدها و شناسه‌های نمونه در .env.example خالی و با تست محافظت شوند. CI تغییرات جدید هنوز تأیید نشده است.
 
 ## ۵. فاز یک — تکمیل وب‌اپ عمومی
 

@@ -36,3 +36,16 @@ def test_log_and_data_dir_were_already_absolute_consistency_check():
     این تست فقط تایید می‌کنه که الگوی مرجع هنوز سرجاشه."""
     assert os.path.isabs(config.LOG_DIR)
     assert os.path.isabs(config.DATA_DIR)
+
+
+def test_example_environment_has_no_active_credentials_or_admin_ids():
+    from dotenv import dotenv_values
+
+    values = dotenv_values(PROJECT_ROOT / ".env.example", interpolate=False)
+    sensitive_keys = [
+        key for key in values
+        if key == "Token" or key in {"ADMIN_CHAT_ID", "MAIN_ADMIN_CHAT_ID"}
+        or key.endswith(("_API_KEY", "_KEY", "_TOKEN"))
+    ]
+    assert {"Token", "ADMIN_CHAT_ID", "GEMINI_API_KEY"} <= set(sensitive_keys)
+    assert all(not values[key] for key in sensitive_keys)

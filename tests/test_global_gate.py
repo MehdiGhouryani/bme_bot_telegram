@@ -3,12 +3,14 @@
 # تست دروازه‌ی سراسری — پوشش «بن ناقص» (membership_required فقط دو
 # دیسپچر اصلی را می‌پوشاند، نه /ask، /ai، /start، یا هندلر عکس OCR).
 
+import datetime
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from telegram import Chat, Message, Update, User
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -168,4 +170,28 @@ async def test_ban_lookup_failure_fails_closed_for_callback_query(monkeypatch):
     query.answer.assert_awaited_once()
     assert query.answer.await_args.kwargs["show_alert"] is True
     assert "امکان بررسی دسترسی" in query.answer.await_args.args[0]
+    context.bot.send_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field,chat_type", [
+    ("edited_message", "private"),
+    ("edited_channel_post", "channel"),
+])
+async def test_edited_messages_never_reenter_feature_handlers(monkeypatch, field, chat_type):
+    check = AsyncMock()
+    touch = AsyncMock()
+    monkeypatch.setattr(users_repository, "is_banned", check)
+    monkeypatch.setattr(users_repository, "touch_last_seen", touch)
+    message = Message(
+        message_id=1, date=datetime.datetime.now(datetime.timezone.utc),
+        chat=Chat(id=42, type=chat_type),
+        from_user=User(id=42, first_name="Test", is_bot=False), text="/ask",
+    )
+    update = Update(update_id=1, **{field: message})
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+    with pytest.raises(ApplicationHandlerStop):
+        await global_gate.enforce_ban_and_track_activity(update, context)
+    check.assert_not_called()
+    touch.assert_not_called()
     context.bot.send_message.assert_not_called()
