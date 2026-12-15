@@ -73,6 +73,8 @@ def capture(output: Path) -> None:
                                 expect(page.locator('main img[src="/brand-symbol.svg"]')).to_have_count(1)
                                 expect(page.locator('header img[src="/brand-symbol.svg"]')).to_have_count(0)
                                 expect(page.locator(".home-access-note")).to_have_count(0)
+                                expect(page.locator(".header-account")).to_be_visible()
+                                expect(page.locator("footer a")).to_have_count(0)
                                 assert page.locator(".brand-emblem img").evaluate(
                                     "(img) => getComputedStyle(img).animationName"
                                 ) == "none"
@@ -106,6 +108,10 @@ def capture(output: Path) -> None:
                                 page.evaluate("document.fonts.ready")
                                 page.screenshot(path=str(output / f"{engine}-{width}-home-{theme}.png"), full_page=True, scale="device", animations="disabled")
                                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                                if width == 390:
+                                    account = page.locator(".header-account").bounding_box()
+                                    toggle = page.get_by_role("button", name="تغییر حالت نمایش").bounding_box()
+                                    assert account and toggle and account["x"] > toggle["x"]
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")

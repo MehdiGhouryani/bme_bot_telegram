@@ -185,3 +185,31 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
 }
 .telegram-user-name{max-width:112px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;font-weight:650;padding:6px 10px;border:1px solid var(--line);background:var(--surface-soft);border-radius:99px;color:var(--ink)}
 @media(max-width:720px){.telegram-user-name{max-width:70px;padding:5px 7px;font-size:11px}}
+
+/* Compact navigation and accessible contrast. */
+.header-account{display:flex;align-items:center;min-width:0}
+.header-account .button{white-space:nowrap;min-height:44px}
+.telegram-user-name{max-width:140px}
+.path-learning .path-icon{color:var(--cyan-deep)}
+.path-assistant .path-icon{color:var(--brand-red)}
+:root[data-theme=dark] .button-primary:hover:not(:disabled){background:#09676f;color:#fff}
+:root[data-theme=dark] .skip-link{background:var(--surface);color:var(--ink)}
+:root[data-theme=dark] .mobile-menu-toggle span{background:var(--ink)}
+.home-path:active{transform:scale(.99)}
+.home-path .path-action{display:inline-flex;align-items:center;gap:6px}
+.footer-inner{display:flex;flex-direction:column;gap:6px;align-items:center;padding-block:16px;text-align:center}
+.footer-inner>small{border:0;padding:0;font-size:11px;line-height:1.8}
+.footer-inner strong{font-size:12px}
+@media(max-width:720px){
+ .header-inner{min-height:60px;padding-top:env(safe-area-inset-top,0px);gap:8px}
+ .header-account .button{padding-inline:10px;font-size:12px}
+ .mobile-menu-toggle{min-width:44px}
+ .theme-toggle{min-width:44px}
+ .main-nav{top:100%}
+ .telegram-user-name{max-width:104px}
+ .home-intro{margin-bottom:18px}
+ .home-section{padding-bottom:22px}
+ .home-path{padding:16px;gap:2px 12px}
+ .home-path h2{font-size:17px}
+ .home-path p{line-height:1.8}
+}

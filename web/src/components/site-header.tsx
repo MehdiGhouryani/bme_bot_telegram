@@ -45,7 +45,13 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="container header-inner">
-        {session && <span className="telegram-user-name" title={[session.first_name, session.last_name].filter(Boolean).join(" ")}>{session.first_name || session.username || "حساب من"}</span>}
+        <div className="header-account">
+          {session ? (
+            <span className="telegram-user-name" title={[session.first_name, session.last_name].filter(Boolean).join(" ")}>{session.first_name || session.username || "حساب من"}</span>
+          ) : (
+            <Link className="button button-outline button-small" href="/sign-in" onClick={() => setMenuOpen(false)}>ورود با تلگرام</Link>
+          )}
+        </div>
         <button
           className="mobile-menu-toggle"
           type="button"
@@ -67,14 +73,10 @@ export function SiteHeader() {
 
         <div className="header-actions">
           <ThemeToggle />
-          {session ? (
-            <>
-              <button className="button button-quiet button-small" type="button" onClick={logout} disabled={loggingOut}>
-                {loggingOut ? "..." : "خروج"}
-              </button>
-            </>
-          ) : (
-            <Link className="button button-outline button-small" href="/sign-in" onClick={() => setMenuOpen(false)}>ورود با تلگرام</Link>
+          {session && (
+            <button className="button button-quiet button-small" type="button" onClick={logout} disabled={loggingOut}>
+              {loggingOut ? "..." : "خروج"}
+            </button>
           )}
         </div>
       </div>

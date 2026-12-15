@@ -4,6 +4,7 @@ const apiOrigin = (process.env.API_ORIGIN || "http://127.0.0.1:8000").replace(/\
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   poweredByHeader: false,
   async headers() {
     const securityHeaders = [
