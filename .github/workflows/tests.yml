@@ -51,6 +51,11 @@ jobs:
           PYTHONPATH: src
         run: python tools/check_equipment_db.py medical_device.db
 
+      - name: Audit draft equipment taxonomy
+        env:
+          PYTHONPATH: src
+        run: python tools/check_equipment_taxonomy.py medical_device.db
+
       - name: Run test suite
         env:
           PYTHONPATH: src
