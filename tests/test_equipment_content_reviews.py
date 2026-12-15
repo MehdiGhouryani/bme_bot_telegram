@@ -17,9 +17,9 @@ def _load_rewrite(device_id: str):
 
 
 def _table_only(value: str) -> str:
-    parts = value.split("\\n\\n", 1)
+    parts = value.split("\n\n", 1)
     table = parts[1] if len(parts) > 1 else parts[0]
-    return table.split("\\n\\n", 1)[0]
+    return table.split("\n\n", 1)[0]
 
 def _validate_field(rewrite, field: str):
     problems = checker.rich_problems(rewrite[field])
