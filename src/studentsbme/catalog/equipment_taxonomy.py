@@ -137,6 +137,52 @@ def validate_equipment_taxonomy(
             f"expected={database_only}, declared={sorted(declared_database_only)}"
         )
 
+    valid_record_ids = database_device_ids | legacy_set
+    metadata = taxonomy.get("record_metadata")
+    if not isinstance(metadata, dict):
+        raise ValueError("record_metadata must be an object")
+    unknown_metadata = sorted(set(metadata) - database_device_ids)
+    if unknown_metadata:
+        raise ValueError(f"record_metadata contains unknown database IDs: {unknown_metadata}")
+    allowed_review_statuses = {
+        "provisional",
+        "content_review_required",
+        "label_review_required",
+        "duplicate_candidate",
+        "reclassified",
+        "collection_review_required",
+    }
+    for device_id, entry in metadata.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"record_metadata[{device_id!r}] must be an object")
+        if not entry.get("entity_kind") or not isinstance(entry.get("entity_kind"), str):
+            raise ValueError(f"record_metadata[{device_id!r}] requires entity_kind")
+        if entry.get("review_status") not in allowed_review_statuses:
+            raise ValueError(f"record_metadata[{device_id!r}] has invalid review_status")
+        if not isinstance(entry.get("notes"), str) or not entry["notes"].strip():
+            raise ValueError(f"record_metadata[{device_id!r}] requires notes")
+        related_ids = entry.get("related_ids", [])
+        if not isinstance(related_ids, list) or any(
+            not isinstance(item, str) or item not in valid_record_ids
+            for item in related_ids
+        ):
+            raise ValueError(f"record_metadata[{device_id!r}] has invalid related_ids")
+
+    review_queue = taxonomy.get("review_queue")
+    if not isinstance(review_queue, list):
+        raise ValueError("review_queue must be a list")
+    for index, item in enumerate(review_queue):
+        if not isinstance(item, dict) or item.get("priority") not in {"high", "medium", "low"}:
+            raise ValueError(f"review_queue[{index}] requires a valid priority")
+        ids = item.get("ids")
+        if not isinstance(ids, list) or not ids or any(
+            not isinstance(device_id, str) or device_id not in valid_record_ids
+            for device_id in ids
+        ):
+            raise ValueError(f"review_queue[{index}] has invalid IDs")
+        if not isinstance(item.get("issue"), str) or not item["issue"].strip():
+            raise ValueError(f"review_queue[{index}] requires an issue")
+
     maintenance_ids = maintenance_device_ids or set()
     unknown_maintenance = sorted(maintenance_ids - database_device_ids - legacy_set)
     if unknown_maintenance:
@@ -152,6 +198,8 @@ def validate_equipment_taxonomy(
         "menu_only_legacy": len(legacy_set),
         "database_only": len(database_only),
         "maintenance_devices": len(maintenance_ids),
+        "metadata_records": len(metadata),
+        "review_items": len(review_queue),
     }
 
 
