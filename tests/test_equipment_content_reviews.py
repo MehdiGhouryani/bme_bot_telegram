@@ -17,9 +17,17 @@ def _load_rewrite(device_id: str):
 
 
 def _table_only(value: str) -> str:
-    parts = value.split("\n\n", 1)
-    table = parts[1] if len(parts) > 1 else parts[0]
-    return table.split("\n\n", 1)[0]
+    lines = value.splitlines()
+    start = next(
+        (index for index, line in enumerate(lines) if line.lstrip().startswith("|")),
+        None,
+    )
+    if start is None:
+        return ""
+    end = start
+    while end < len(lines) and lines[end].lstrip().startswith("|"):
+        end += 1
+    return "\n".join(lines[start:end])
 
 def _validate_field(rewrite, field: str):
     problems = checker.rich_problems(rewrite[field])
@@ -123,7 +131,7 @@ def test_dialysis_delivery_system_separates_hemodialysis_and_peritoneal_dialysis
     assert "apd cycler" in types
     assert "capd" not in types
     assert "capd" in related
-    assert "بدون دستگاه برقی" in rewrite["definition"]
+    assert "به دستگاه برقی نیاز ندارد" in rewrite["definition"]
     for component in ("dialyzer", "water treatment", "blood pump"):
         assert component in related
 
