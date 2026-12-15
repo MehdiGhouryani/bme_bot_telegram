@@ -565,7 +565,7 @@
         "tens_units",
         "ems_units"
       ],
-      "issue": "دو رکورد نخست مجموعه/مدالیته‌اند و TENS/EMS دستگاه‌های مشخص‌تر؛ از تکرار محتوا جلوگیری شود."
+      "issue": "physical_therapy و electrotherapy صفحه‌های مجموعه‌اند؛ TENS و EMS دستگاه‌های مستقل‌اند. electrotherapy به تحریک الکتریکی (TENS/NMES/FES/IFC) محدود شد؛ اولتراسوند/لیزر/موج شوکی عوامل فیزیکی غیربرقی‌اند. در منو TENS/EMS زیر rehabilitation و دو مجموعه زیر orthopedic_therapeutic هستند؛ مسیرهای نهایی پس از تثبیت کل taxonomy بازبینی شوند."
     },
     {
       "priority": "high",
@@ -871,16 +871,16 @@
         "tens_units",
         "ems_units"
       ],
-      "notes": "مجموعه‌ای از تجهیزات تمرین، تحرک، گرما/سرما، الکتروتراپی و ابزارهای سنجش است؛ یک دستگاه واحد نیست."
+      "notes": "صفحه‌ی مجموعه‌ای برای تمرین قدرتی/عملکردی، عوامل فیزیکی درمان و ابزارهای ارزیابی است؛ دستگاه واحد نیست. TENS و EMS صفحه‌های دستگاهی جدا دارند؛ الکتروتراپی یک مجموعه از تحریک الکتریکی است. اولتراسوند، لیزر و موج شوکی انرژی صوتی/نوری/مکانیکی دارند، نه جریان الکتریکی."
     },
     "electrotherapy": {
-      "entity_kind": "therapy_modality_collection",
+      "entity_kind": "electrical_stimulation_modality_collection",
       "review_status": "collection_review_required",
       "related_ids": [
         "tens_units",
         "ems_units"
       ],
-      "notes": "انواع صفحه شامل TENS و EMS است که هرکدام رکورد مستقل دارند؛ از تکرار محتوای کامل آن‌ها جلوگیری شود."
+      "notes": "به مجموعه‌ی روش‌های تحریک الکتریکی محدود شد: TENS، NMES/EMS، FES و IFC. اولتراسوند، لیزر و موج شوکی از Types خارج و به عوامل فیزیکی مرتبط منتقل شدند؛ DC/AC ویژگی سیگنال‌اند نه نوع دستگاه."
     },
     "blood_analyzers": {
       "entity_kind": "laboratory_analyzer_family",
@@ -989,6 +989,24 @@
         "home_respiratory_equipment"
       ],
       "notes": "تهاجمی و غیرتهاجمی به‌عنوان رابط/نوع حمایت جدا شدند. CPAP/BiPAP از Types خارج و در related technologies ثبت شدند؛ حالت‌های volume/pressure control نوع دستگاه نیستند. حمل‌ونقل، منزل و گروه سنی پیکربندی/کاربردند."
+    },
+    "tens_units": {
+      "entity_kind": "transcutaneous_electrical_nerve_stimulator",
+      "review_status": "provisional",
+      "related_ids": [
+        "electrotherapy",
+        "ems_units"
+      ],
+      "notes": "دستگاه TENS برای تحریک سطحی اعصاب و تسکین موقت درد است؛ EMS/NMES برای انقباض عضله به کار می‌رود. دستی/دیجیتال/قابل‌حمل/چندکاناله ویژگی پیکربندی‌اند، نه انواع مستقل."
+    },
+    "ems_units": {
+      "entity_kind": "powered_muscle_stimulator",
+      "review_status": "provisional",
+      "related_ids": [
+        "electrotherapy",
+        "tens_units"
+      ],
+      "notes": "EMS/NMES با الکترود پوستی انقباض عضله ایجاد می‌کند. کاربرد توان‌بخشی پزشکی از Muscle Conditioning غیرپزشکی و FES عملکردی تفکیک شد؛ portable/home/multichannel ویژگی طراحی‌اند."
     }
   }
 }

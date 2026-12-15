@@ -220,3 +220,53 @@ def test_diagnostic_spirometer_is_separate_from_incentive_spirometer():
     assert "incentive spirometer" in related
     assert "وسیله‌ی تمرین" in related
     _validate_field(rewrite, "types")
+
+
+
+def test_physical_therapy_page_is_a_collection_and_separates_equipment_groups():
+    rewrite = _load_rewrite("physical_therapy")
+    types = rewrite["types"].casefold()
+    assert "مجموعه‌ی تجهیزات" in rewrite["definition"]
+    for group in ("تمرین قدرتی", "تحرک", "تحریک الکتریکی", "عوامل فیزیکی", "ارزیابی"):
+        assert group in types
+    assert "tens" in types and "ems" in types
+    _validate_field(rewrite, "types")
+
+
+def test_electrotherapy_collection_contains_electrical_modalities_only():
+    rewrite = _load_rewrite("electrotherapy")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for modality in ("tens", "nmes", "ems", "fes", "interferential"):
+        assert modality in types
+    for non_electrical in ("ultrasound", "laser", "shock wave"):
+        assert non_electrical not in types
+        assert non_electrical in related
+    assert "یک دستگاه واحد نیست" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_tens_is_distinct_from_muscle_stimulation_and_device_form_factors():
+    rewrite = _load_rewrite("tens_units")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "temporary pain" in rewrite["definition"].casefold()
+    assert "ems" not in types
+    assert "ems" in related
+    assert "multichannel" in types
+    assert "pems" not in types
+    assert "pacemaker" in rewrite["safety"].casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_ems_separates_rehabilitation_fes_and_nonmedical_conditioning():
+    rewrite = _load_rewrite("ems_units")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for modality in ("nmes", "fes", "muscle conditioning"):
+        assert modality in types
+    assert "home" not in types
+    assert "portable" not in types
+    assert "tens" in related
+    assert "ایمپلنت الکترونیکی" in rewrite["safety"]
+    _validate_field(rewrite, "types")
