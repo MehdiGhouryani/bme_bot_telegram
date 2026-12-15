@@ -45,8 +45,8 @@
 
 - [x] فهرست مستندات main: README و همین سند؛ گزارش مستقل منسوخ یافت نشد. requirements*.txt فایل اجرایی‌اند.
 - [x] فشرده‌سازی README و جایگزینی گزارش‌ها/وضعیت‌های تکراری سند قدیمی با برنامه مادر؛ تاریخچه در Git محفوظ.
-- [ ] ثبت head و CI جدید، ممیزی تمام فایل‌ها برای کد مرده/asset تکراری/secret نمونه، حذف فقط با اثبات عدم reference و تست. ابزار ممیزی و منابع بازنویسی تجهیزات بدون دلیل حذف نشوند.
-- [x] ممیزی ساختاری ۳۴ شاخه و ۱۲ PR؛ #19 منتقل و بسته شد. ۳ شاخه بدون commit منحصربه‌فرد: feature/admin-content-edit-hardening، fix/stability-maintenance-ux، hardening/pr7-maintenance-base. ۲ شاخه one و riazi بدون نیای مشترک‌اند؛ حذف ممنوع تا بررسی مستقل. ۱۶ شاخه واگرای دیگر خارج از ۱۲ PR بررسی‌شده، نیازمند تطبیق محتوا.
+- [ ] ممیزی فایل‌ها: در head 90b0fc2، ۳۴۵ blob، بدون blob غیرخالی تکراری و بدون مسیر حساس شناخته‌شده؛ CI #49549762943 سبز. ممیزی کد مرده و اسکن محتوای secret/تاریخچه هنوز کامل نیست؛ حذف فقط با اثبات عدم reference و تست. ابزار ممیزی و منابع بازنویسی تجهیزات بدون دلیل حذف نشوند.
+- [x] ممیزی ساختاری ۳۴ شاخه و ۱۲ PR؛ #19 منتقل و بسته شد. ۳ شاخه بدون commit منحصربه‌فرد: feature/admin-content-edit-hardening، fix/stability-maintenance-ux، hardening/pr7-maintenance-base. ۲ شاخه one و riazi بدون نیای مشترک‌اند؛ حذف ممنوع تا بررسی مستقل. ۱۶ شاخه واگرای دیگر خارج از ۱۲ PR نیز در سطح blob با main مقایسه شدند؛ همه حداقل یک فایل متفاوت دارند. اختلاف blob دلیل کافی برای وجود قابلیت مفقود نیست؛ تطبیق semantic در فاز مربوط و حفظ شاخه‌ها تا آن زمان.
 - [ ] حذف شاخه‌های اثبات‌شده زائد (ابزار اتصال فعلی حذف branch را پشتیبانی نمی‌کند) و تعیین تکلیف شاخه‌های واگرا. شاخه‌های merged/obsolete فقط پس از اثبات حفظ کامل commit/diff قابل جمع‌آوری‌اند؛ شاخه‌های unique، #19 و زنجیره AI حفظ شوند تا تصمیم مستند و کد منتقل/تست شود.
 - [x] بررسی ۹ هشدار CI: ۷ هشدار PTB ناشی از گردش ترکیبی callback و پیام در ConversationHandler است؛ per_message=True این گردش را می‌شکند، پس تنظیم حفظ می‌شود ([راهنما](https://docs.python-telegram-bot.org/en/v21.4/telegram.ext.conversationhandler.html)). یک هشدار TestClient/HTTPX فقط در تست‌هاست؛ مهاجرت سازگار httpx2 یا transport در فاز تست API بررسی شود ([راهنما](https://starlette.dev/testclient/)). هشدار ZIP عمدی با pytest.warns در همان تست ثبت شد. هیچ suppression سراسری اعمال نشد.
 - [ ] تفکیک تدریجی maintenance_repository (~934 خط) پس از تست قرارداد؛ تست چندفرایندی و تزریق شکست/rollback و outbox تأیید شده‌اند. تفکیک مدیریت زیربخش‌ها به _maintenance_sections.py با API عمومی ثابت انجام شد؛ CI #49549194556 موفق: 1260 passed، هر ۳۲ تابع بدون تغییر بدنه حفظ شده‌اند. بررسی app.py و config و handlerهای بزرگ بدون refactor گسترده بی‌دلیل.
@@ -54,7 +54,7 @@
 
 - پاک‌سازی asset: assets/readmeLogo.jpg دقیقاً با web/public/brand-logo.jpg یک blob بود؛ فایل بدون استفاده حذف و نسخه مورد استفاده وب حفظ شد. تست‌های چندفرایندی و rollback تعمیرات در ef54e07 اضافه و در CI #49548210949 تأیید شدند: 1260 passed، 9 warnings.
 
-- سخت‌سازی ورودی: updateهای ویرایش‌شده به‌عنوان عملیات جدید پردازش نشوند؛ کلیدها و شناسه‌های نمونه در .env.example خالی و با تست محافظت شوند. CI تغییرات جدید هنوز تأیید نشده است.
+- سخت‌سازی ورودی: updateهای ویرایش‌شده به‌عنوان عملیات جدید پردازش نشوند؛ کلیدها و شناسه‌های نمونه در .env.example خالی و با تست محافظت شوند. CI #49549762943 تأیید شد: 1263 passed، 8 warnings؛ frontend، lint و audit موفق.
 
 ## ۵. فاز یک — تکمیل وب‌اپ عمومی
 
@@ -68,7 +68,7 @@
 - رسانه تعمیرات عمومی فقط در صورت دسترسی و adapter امن؛ نبود رسانه با خطای شفاف، نه لینک خام Telegram.
 - چت: ورود فقط برای AI، نمایش سهمیه واقعی، composer ساده، پیام خوانا و امن، پاسخ streaming فقط با contract/cancellation سالم؛ stop، retry با جلوگیری از مصرف دوگانه، copy، گفتگو جدید، وضعیت session/خطا و حفظ سؤال ارسال‌نشده. اگر ذخیره تاریخچه اضافه شد، opt-in/حذف و retention مشخص؛ متن گفتگو به telemetry نرود.
 - backend: تکمیل usage/me، API error schema، pagination، image MIME/ETag/cache، SSR بدون timeout نامحدود، محدودیت history فعلی ۲۰ پیام/۱۲هزار کاراکتر، context مبتنی بر رکورد، و quota مشترک.
-- [ ] prototype و بازبینی طراحی روی موبایل/دسکتاپ (عرض‌های 360، 390، 768، 1440)؛ قبل از تغییرات وسیع اسکرین‌شات baseline.
+- [ ] prototype و بازبینی طراحی روی موبایل/دسکتاپ (عرض‌های 360، 390، 768، 1440)؛ ابزار tools/check_web_browser.py و job مرورگر با Playwright 1.66.0 روی Chromium/WebKit اضافه شد. خروجی screenshot و layout.json در GitHub Actions، نه Git. قبل از تغییرات وسیع نتیجه CI و تصاویر baseline بررسی شوند؛ dev server و API واقعی محلی، بدون حساب/کلید و بدون ادعای تست production یا AI زنده.
 - [ ] بازآرایی design tokens/componentها و مسیرهای عمومی.
 - [ ] آزمون جست‌وجو/جزئیات/تصویر و خطا؛ ورود/خروج/انقضا؛ چت/سهمیه/لغو/قطع شبکه.
 - [ ] Playwright Chromium و یک موتور دیگر، mobile viewport، keyboard، axe، SSR metadata و build؛ بررسی دستی فارسی، dark/light در صورت فعال بودن، بدون overflow. هدف عملکرد: اندازه‌گیری LCP/INP/CLS در محیط نماینده، LCP≤2.5s، INP≤200ms، CLS≤0.1 در صدک ۷۵ در صورت وجود داده میدانی؛ قبل از آن معیار آزمایشگاهی جدا.

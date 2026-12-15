@@ -1,0 +1,129 @@
+"""Capture public-page baselines against the real local API; no credentials."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "http://127.0.0.1:8000"
+WEB = "http://127.0.0.1:3000"
+PAGES = ("/", "/equipment", "/education", "/assistant", "/sign-in")
+
+
+def wait_ready(url: str, process: subprocess.Popen, timeout: int = 90) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"service exited: {url}")
+        try:
+            with urlopen(url, timeout=3) as response:
+                if response.status == 200:
+                    return
+        except (URLError, OSError):
+            time.sleep(1)
+    raise RuntimeError(f"service not ready: {url}")
+
+
+def stop(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def capture(output: Path) -> None:
+    records = []
+    with sync_playwright() as playwright:
+        for engine, widths in (
+            ("chromium", (360, 390, 768, 1440)),
+            ("webkit", (390, 1440)),
+        ):
+            browser = getattr(playwright, engine).launch()
+            try:
+                for width in widths:
+                    page = browser.new_page(
+                        viewport={"width": width, "height": 900 if width >= 768 else 844},
+                        locale="fa-IR", reduced_motion="reduce",
+                    )
+                    errors = []
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    try:
+                        for route in PAGES:
+                            response = page.goto(WEB + route, wait_until="domcontentloaded")
+                            assert response and response.ok, f"{engine} {width} {route}: navigation failed"
+                            expect(page.locator("main h1")).to_be_visible(timeout=15000)
+                            assert page.locator("html").get_attribute("dir") == "rtl"
+                            if route == "/equipment":
+                                expect(page.locator('main a[href^="/equipment/"]').first).to_be_visible(timeout=15000)
+                            if route == "/assistant":
+                                expect(page.get_by_role("heading", name="برای استفاده از دستیار وارد شوید")).to_be_visible(timeout=15000)
+                            page.evaluate("document.fonts.ready")
+                            name = f"{engine}-{width}-{route.strip('/') or 'home'}"
+                            page.screenshot(path=str(output / f"{name}.png"), full_page=True, animations="disabled")
+                            overflow = page.evaluate(
+                                "Math.max(0, document.documentElement.scrollWidth - innerWidth)"
+                            )
+                            records.append({"engine": engine, "width": width, "route": route, "overflow_px": overflow})
+                        assert not errors, f"{engine} {width}: browser errors: {errors}"
+                    finally:
+                        page.close()
+            finally:
+                browser.close()
+    (output / "layout.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+    print(f"browser baseline: {len(records)} screenshots; overflow cases={sum(r['overflow_px'] > 0 for r in records)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True)
+    output = parser.parse_args().output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(ROOT / "src"),
+        "WEB_EQUIPMENT_DB_PATH": str(ROOT / "medical_device.db"),
+        "WEB_USERS_DB_PATH": str(output / "unused-users.db"),
+        "WEB_TELEGRAM_BOT_USERNAME": "",
+        "GEMINI_API_KEY": "",
+        "GROQ_API_KEY": "",
+        "OPENROUTER_API_KEY": "",
+        "API_ORIGIN": API,
+        "NEXT_TELEMETRY_DISABLED": "1",
+    }
+    processes = []
+    with (output / "api.log").open("w") as api_log, (output / "web.log").open("w") as web_log:
+        try:
+            api = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "bme_web.app:app", "--host", "127.0.0.1", "--port", "8000"],
+                cwd=ROOT, env=env, stdout=api_log, stderr=subprocess.STDOUT,
+            )
+            processes.append(api)
+            wait_ready(API + "/api/v1/health/ready", api)
+            web = subprocess.Popen(
+                ["npm", "run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3000"],
+                cwd=ROOT / "web", env=env, stdout=web_log, stderr=subprocess.STDOUT,
+            )
+            processes.append(web)
+            wait_ready(WEB, web)
+            capture(output)
+        finally:
+            for process in reversed(processes):
+                stop(process)
+
+
+if __name__ == "__main__":
+    main()

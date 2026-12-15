@@ -94,3 +94,37 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
 
+  browser-baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install -r requirements.txt playwright==1.66.0
+          python -m pip check
+          python -m playwright install --with-deps chromium webkit
+          npm ci --prefix web --no-audit --no-fund
+      - name: Capture and smoke-test public web pages
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          PYTHONPATH: src
+        run: python tools/check_web_browser.py --output "$RUNNER_TEMP/web-baseline"
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-browser-baseline
+          path: ${{ runner.temp }}/web-baseline/
+          if-no-files-found: warn
+          retention-days: 14
