@@ -8,7 +8,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 from telegram.ext import ConversationHandler
@@ -1030,9 +1030,9 @@ async def test_revoked_admin_disables_all_pending_confirmation_keyboards(temp_eq
     assert result == ConversationHandler.END
     assert bot.edit_message_reply_markup.await_count == 3
     assert bot.edit_message_reply_markup.await_args_list == [
-        pytest.call(chat_id=111, message_id=501, reply_markup=None),
-        pytest.call(chat_id=111, message_id=502, reply_markup=None),
-        pytest.call(chat_id=111, message_id=503, reply_markup=None),
+        call(chat_id=111, message_id=501, reply_markup=None),
+        call(chat_id=111, message_id=502, reply_markup=None),
+        call(chat_id=111, message_id=503, reply_markup=None),
     ]
     assert not any(key in context.user_data for key in (
         "maint_admin_pending",
