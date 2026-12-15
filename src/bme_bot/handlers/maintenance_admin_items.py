@@ -15,7 +15,7 @@ from ..utils.button_style import DANGER, styled_button
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
 from ..utils.text_chunking import utf16_len
 from .maintenance_admin_common import (
-    _clear_pending_preview_keyboard,
+    _clear_pending_keyboard,
     _ensure_current_admin,
     _not_found_alert,
 )
@@ -87,7 +87,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
         update.effective_message.text, getattr(update.effective_message, "entities", None), flavor=FLAVOR_RICH,
     )
     if new_text in reply_keyboards.ALL_MENU_BUTTON_TEXTS:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
         await update.effective_message.reply_text("ویرایش تعمیرات به‌خاطر انتخاب دکمهٔ منو لغو شد؛ تغییری ذخیره نشد.")
         text, markup = await _render_item_menu_text(pending["device"], pending["item_key"])
@@ -143,7 +143,7 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
     pending["confirmation_message_id"] = reply_id if type(reply_id) is int else None
     pending["operation_id"] = uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance-edit:{token}").hex
     if old_confirmation and old_confirmation != pending["confirmation_message_id"]:
-        await _clear_pending_preview_keyboard(context, {
+        await _clear_pending_keyboard(context, {
             "confirmation_message_id": old_confirmation,
             "confirmation_chat_id": pending["chat_id"],
         })
