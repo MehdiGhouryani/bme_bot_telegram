@@ -56,7 +56,7 @@ from ..utils.admin import is_admin
 from ..utils.button_style import DANGER, styled_button
 from . import maintenance_callbacks
 from .maintenance_admin_common import (
-    _clear_pending_preview_keyboard,
+    _clear_pending_keyboard,
     _ensure_current_admin,
     _not_found_alert,
 )
@@ -446,7 +446,7 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         context.user_data.get("maint_admin_section_delete_pending"),
     )
     for pending in pending_states:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     context.user_data.pop("maint_admin_section_delete_pending", None)
@@ -496,7 +496,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         context.user_data.get("maint_admin_section_delete_pending"),
     )
     for pending in pending_states:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     context.user_data.pop("maint_admin_section_delete_pending", None)
@@ -520,10 +520,10 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
         and (delete_pending.get("chat_id") is None or current_chat_id is None or delete_pending.get("chat_id") == current_chat_id)
     )
     if pending_matches_chat:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
     if delete_matches_chat:
-        await _clear_pending_preview_keyboard(context, delete_pending)
+        await _clear_pending_keyboard(context, delete_pending)
         context.user_data.pop("maint_admin_delete_pending", None)
 
     section_delete_matches_chat = (
@@ -531,7 +531,7 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
         and (section_delete_pending.get("chat_id") is None or current_chat_id is None or section_delete_pending.get("chat_id") == current_chat_id)
     )
     if section_delete_matches_chat:
-        await _clear_pending_preview_keyboard(context, section_delete_pending)
+        await _clear_pending_keyboard(context, section_delete_pending)
         context.user_data.pop("maint_admin_section_delete_pending", None)
 
     if update.effective_chat:
