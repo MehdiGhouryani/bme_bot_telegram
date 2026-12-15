@@ -83,14 +83,11 @@ def test_taxonomy_rejects_undocumented_menu_only_device():
         )
 
 
-def test_taxonomy_rejects_dropping_maintenance_reference():
+def test_taxonomy_rejects_untracked_maintenance_reference():
     taxonomy, menu_ids, database_ids, maintenance_ids = _inputs()
-    broken = copy.deepcopy(taxonomy)
-    broken["legacy_unmapped"] = [
-        item for item in broken["legacy_unmapped"] if item["id"] != "cpr"
-    ]
+    maintenance_ids.add("unknown_maintenance_device")
 
-    with pytest.raises(ValueError, match="legacy menu coverage mismatch"):
+    with pytest.raises(ValueError, match="maintenance references are not preserved"):
         validate_equipment_taxonomy(
-            broken, database_ids, menu_ids, maintenance_ids
+            taxonomy, database_ids, menu_ids, maintenance_ids
         )
