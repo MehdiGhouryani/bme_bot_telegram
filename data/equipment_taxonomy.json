@@ -6,7 +6,8 @@
     "repository": "MehdiGhouryani/bme_bot_telegram",
     "commit": "1cbc486809a06d03f8cd64102fa0ca04c223c2ef",
     "database_file": "medical_device.db",
-    "information_rows": 70
+    "information_rows": 70,
+    "database_blob_sha": "66830eacbb0028dea2cd192217d691bcadb9f353"
   },
   "classification_policy": [
     "هر رکورد فعلی دقیقاً یک مسیر اصلی سه‌سطحی دارد؛ شناسه information.name پایدار می‌ماند.",
@@ -634,6 +635,14 @@
         "laryngoscope"
       ],
       "issue": "کاربرد اصلی مستندشده مدیریت راه هوایی و لوله‌گذاری است؛ از معاینه اپتیکی عمومی جدا شد."
+    },
+    {
+      "priority": "high",
+      "ids": [
+        "pacemaker",
+        "implantable"
+      ],
+      "issue": "pacemaker در دیتابیس است اما در منو نیست؛ با ICD در implantable اشتباه یا ادغام نشود. پس از تطبیق محتوای مستقل، مسیر منویی پیس‌میکر اضافه شود."
     }
   ],
   "record_metadata": {
@@ -939,6 +948,14 @@
       "entity_kind": "respiratory_function_measurement_equipment",
       "review_status": "content_review_required",
       "notes": "Types شامل Incentive Spirometer درمانی نیز هست؛ از اسپیرومتری تشخیصی جدا شود."
+    },
+    "pacemaker": {
+      "entity_kind": "active_implantable_cardiac_device",
+      "review_status": "provisional",
+      "related_ids": [
+        "implantable"
+      ],
+      "notes": "رکورد در دیتابیس وجود دارد اما مسیر منویی ندارد؛ با ICD موجود در implantable متفاوت است و پس از بررسی محتوا باید مسیر مستقل پیس‌میکر به منو افزوده شود."
     }
   }
 }
