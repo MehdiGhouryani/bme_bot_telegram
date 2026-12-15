@@ -73,6 +73,8 @@ def capture(output: Path) -> None:
                                 expect(page.locator('main img[src="/brand-symbol.svg"]')).to_have_count(1)
                                 expect(page.locator('header img[src="/brand-symbol.svg"]')).to_have_count(0)
                                 expect(page.locator(".home-access-note")).to_have_count(0)
+                                expect(page.locator(".header-location")).to_have_text("خانه")
+                                expect(page.get_by_role("link", name="ورود با تلگرام").first).to_be_visible()
                                 expect(page.locator(".header-account")).to_be_visible()
                                 expect(page.locator("footer a")).to_have_count(0)
                                 assert page.locator(".brand-emblem img").evaluate(
@@ -109,9 +111,9 @@ def capture(output: Path) -> None:
                                 page.screenshot(path=str(output / f"{engine}-{width}-home-{theme}.png"), full_page=True, scale="device", animations="disabled")
                                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                                 if width == 390:
+                                    location = page.locator(".header-location").bounding_box()
                                     account = page.locator(".header-account").bounding_box()
-                                    toggle = page.get_by_role("button", name="تغییر حالت نمایش").bounding_box()
-                                    assert account and toggle and account["x"] > toggle["x"]
+                                    assert location and account and location["x"] > account["x"]
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")
@@ -123,6 +125,30 @@ def capture(output: Path) -> None:
                             assert page.locator(".brand-emblem img").evaluate(
                                 "(img) => getComputedStyle(img).animationName"
                             ) == "none"
+                        if width == 390:
+                            # Mock identity only; API signature/replay checks are covered by pytest.
+                            page.route("**/api/v1/auth/me", lambda route: route.fulfill(
+                                json={"user_id": 42, "first_name": "مهدی", "last_name": "آزمایشی",
+                                      "username": "demo_user", "expires_at": 4102444800},
+                            ))
+                            page.goto(WEB, wait_until="domcontentloaded")
+                            account = page.get_by_role("button", name="حساب کاربری: مهدی")
+                            expect(account).to_be_visible()
+                            expect(page.get_by_role("link", name="ورود با تلگرام")).to_have_count(0)
+                            expect(page.locator("#account-panel")).to_be_hidden()
+                            account.click()
+                            expect(page.get_by_role("button", name="خروج از حساب")).to_be_visible()
+                            page.keyboard.press("Escape")
+                            expect(page.locator("#account-panel")).to_be_hidden()
+                            expect(account).to_be_focused()
+                            page.get_by_role("button", name="باز کردن منو").click()
+                            expect(page.locator("#main-nav")).to_be_visible()
+                            page.locator('#main-nav a[href="/equipment"]').click()
+                            expect(page).to_have_url(WEB + "/equipment")
+                            expect(page.locator(".header-location")).to_have_text("کتابخانه")
+                            expect(page.locator("#main-nav")).to_be_hidden()
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                            page.unroute("**/api/v1/auth/me")
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:
                         page.close()

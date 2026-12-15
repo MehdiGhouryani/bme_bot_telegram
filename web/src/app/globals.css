@@ -213,3 +213,30 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
  .home-path h2{font-size:17px}
  .home-path p{line-height:1.8}
 }
+
+/* Current section and compact account controls. */
+.header-location{display:inline-flex;align-items:center;gap:7px;min-height:44px;flex-shrink:0;padding-inline:10px;border-radius:12px;background:var(--surface-blue);color:var(--cyan-deep);font-size:13px;font-weight:750;white-space:nowrap}
+.header-actions{margin-inline-start:auto;min-width:0;gap:8px}
+.header-account{position:relative;min-width:0}
+.account-trigger,.account-loading{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-inline:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:650;min-width:0}
+.account-trigger svg,.account-loading svg{flex:none;color:var(--cyan-deep)}
+.account-name{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-panel{position:absolute;inset-inline-end:0;top:calc(100% + 8px);width:min(220px,calc(100vw - 28px));padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);display:grid;gap:8px;overflow-wrap:anywhere}
+.account-panel[hidden]{display:none}
+.account-panel small{color:var(--muted)}
+.account-panel p{margin:0;color:var(--brand-red);font-size:12px}
+@media(max-width:720px){
+ .header-inner{gap:6px;justify-content:space-between}
+ .header-location{padding-inline:8px;font-size:12px;gap:5px}
+ .header-actions{gap:6px;flex-shrink:1}
+ .mobile-menu-toggle{margin-inline-start:0}
+ .account-name{max-width:76px}
+ .account-trigger,.account-loading{padding-inline:8px}
+ .header-account .button{padding-inline:8px;font-size:11px}
+}
+@media(max-width:340px){
+ .header-location{padding-inline:5px;gap:3px}
+ .header-location svg{width:15px}
+ .header-actions{gap:4px}
+ .account-name{max-width:52px}
+}
