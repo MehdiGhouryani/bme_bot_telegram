@@ -16,6 +16,37 @@ def _not_found_alert(query):
     return query.answer("اطلاعاتی یافت نشد.", show_alert=True)
 
 
+async def _confirmation_matches(
+    query,
+    pending: dict,
+    *,
+    token_key: str,
+    callback_patterns: tuple[str, ...],
+    message_id_key: str,
+    stale_message: str,
+    wrong_message: str,
+) -> bool:
+    """Validate a confirmation token and bind it to its original Telegram message."""
+    token = pending.get(token_key)
+    expected_callbacks = (
+        {pattern.format(token=token) for pattern in callback_patterns}
+        if isinstance(token, str) and token
+        else set()
+    )
+    if query.data not in expected_callbacks:
+        await query.answer(stale_message, show_alert=True)
+        return False
+
+    expected_message_id = pending.get(message_id_key)
+    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
+    if expected_message_id is not None and (
+        type(expected_message_id) is not int or actual_message_id != expected_message_id
+    ):
+        await query.answer(wrong_message, show_alert=True)
+        return False
+    return True
+
+
 async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Re-check permissions and keep one pending maintenance draft bound to its chat."""
     pending_states = (

@@ -16,6 +16,7 @@ from ..utils.text_chunking import utf16_len
 from .maintenance_admin_common import (
     _clear_pending_keyboard,
     _ensure_current_admin,
+    _confirmation_matches,
     _not_found_alert,
 )
 from .maintenance_admin_views import _render_item_menu_text
@@ -287,16 +288,14 @@ async def receive_video_item(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def _add_confirmation_matches(query, pending: dict, action: str) -> bool:
-    token = pending.get("confirmation_token")
-    if not token or query.data != f"maint_admin_add_{action}:{token}":
-        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
-        return False
-    expected_message_id = pending.get("confirmation_message_id")
-    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
-    if type(expected_message_id) is int and actual_message_id != expected_message_id:
-        await query.answer("این دکمه مربوط به پیام دیگری است.", show_alert=True)
-        return False
-    return True
+    return await _confirmation_matches(
+        query, pending,
+        token_key="confirmation_token",
+        callback_patterns=(f"maint_admin_add_{action}:{{token}}",),
+        message_id_key="confirmation_message_id",
+        stale_message="این دکمه مربوط به پیش‌نمایش قدیمی است.",
+        wrong_message="این دکمه مربوط به پیام دیگری است.",
+    )
 
 
 async def confirm_add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:

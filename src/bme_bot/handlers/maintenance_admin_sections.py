@@ -13,7 +13,7 @@ from ..db.equipment_operation_ledger import flush_pending_admin_audits
 from ..keyboards import menu_builder, reply_keyboards
 from ..utils.button_style import DANGER, styled_button
 from ..utils.text_chunking import utf16_len
-from .maintenance_admin_common import _ensure_current_admin, _not_found_alert
+from .maintenance_admin_common import _confirmation_matches, _ensure_current_admin, _not_found_alert
 from .maintenance_admin_views import (
     _checked_callback,
     _render_device_menu_text,
@@ -106,15 +106,14 @@ async def receive_section_label(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def _section_confirmation_matches(query, pending: dict, action: str) -> bool:
-    if query.data != f"maint_admin_section_{action}:{pending.get('confirmation_token')}":
-        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
-        return False
-    expected = pending.get("confirmation_message_id")
-    actual = getattr(getattr(query, "message", None), "message_id", None)
-    if type(expected) is int and actual != expected:
-        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
-        return False
-    return True
+    return await _confirmation_matches(
+        query, pending,
+        token_key="confirmation_token",
+        callback_patterns=(f"maint_admin_section_{action}:{{token}}",),
+        message_id_key="confirmation_message_id",
+        stale_message="این دکمه مربوط به پیش‌نمایش قدیمی است.",
+        wrong_message="این تأییدیه متعلق به پیام دیگری است.",
+    )
 
 
 async def confirm_section_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -215,17 +214,19 @@ async def ask_delete_section_confirm(update: Update, context: ContextTypes.DEFAU
 
 
 async def _section_delete_matches(query, pending: dict, action: str) -> bool:
-    expected_action = {"confirm": "sdok", "cancel": "sdno"}.get(action)
-    compact = f"{expected_action}:{pending.get('token')}" if expected_action else None
-    legacy = f"maint_admin_section_delete_{action}:{pending.get('token')}"
-    if query.data not in {compact, legacy}:
-        await query.answer("این تأییدیه قدیمی است.", show_alert=True)
-        return False
-    actual = getattr(getattr(query, "message", None), "message_id", None)
-    if type(pending.get("message_id")) is int and actual != pending["message_id"]:
-        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
-        return False
-    return True
+    compact_action = {"confirm": "sdok", "cancel": "sdno"}.get(action)
+    patterns = (
+        (f"{compact_action}:{{token}}", f"maint_admin_section_delete_{action}:{{token}}")
+        if compact_action else ()
+    )
+    return await _confirmation_matches(
+        query, pending,
+        token_key="token",
+        callback_patterns=patterns,
+        message_id_key="message_id",
+        stale_message="این تأییدیه قدیمی است.",
+        wrong_message="این تأییدیه متعلق به پیام دیگری است.",
+    )
 
 
 async def confirm_delete_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:

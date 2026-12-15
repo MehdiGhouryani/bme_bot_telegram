@@ -17,6 +17,7 @@ from ..utils.text_chunking import utf16_len
 from .maintenance_admin_common import (
     _clear_pending_keyboard,
     _ensure_current_admin,
+    _confirmation_matches,
     _not_found_alert,
 )
 from .maintenance_admin_views import _render_item_menu_text, _render_selected_item_menu_text
@@ -151,16 +152,14 @@ async def receive_edit_item_text(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def _edit_confirmation_matches(query, pending: dict, action: str) -> bool:
-    token = pending.get("confirmation_token")
-    if not token or query.data != f"maint_admin_edit_{action}:{token}":
-        await query.answer("این دکمه مربوط به پیش‌نمایش قدیمی است.", show_alert=True)
-        return False
-    expected_message_id = pending.get("confirmation_message_id")
-    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
-    if expected_message_id is not None and actual_message_id != expected_message_id:
-        await query.answer("این دکمه مربوط به پیام دیگری است.", show_alert=True)
-        return False
-    return True
+    return await _confirmation_matches(
+        query, pending,
+        token_key="confirmation_token",
+        callback_patterns=(f"maint_admin_edit_{action}:{{token}}",),
+        message_id_key="confirmation_message_id",
+        stale_message="این دکمه مربوط به پیش‌نمایش قدیمی است.",
+        wrong_message="این دکمه مربوط به پیام دیگری است.",
+    )
 
 
 async def confirm_edit_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -293,16 +292,14 @@ async def ask_delete_item_confirm(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def _delete_confirmation_matches(query, pending: dict, action: str) -> bool:
-    token = pending.get("token")
-    if not token or query.data != f"maint_admin_delete_{action}:{token}":
-        await query.answer("این تأییدیه قدیمی است.", show_alert=True)
-        return False
-    expected_message_id = pending.get("message_id")
-    actual_message_id = getattr(getattr(query, "message", None), "message_id", None)
-    if type(expected_message_id) is int and actual_message_id != expected_message_id:
-        await query.answer("این تأییدیه متعلق به پیام دیگری است.", show_alert=True)
-        return False
-    return True
+    return await _confirmation_matches(
+        query, pending,
+        token_key="token",
+        callback_patterns=(f"maint_admin_delete_{action}:{{token}}",),
+        message_id_key="message_id",
+        stale_message="این تأییدیه قدیمی است.",
+        wrong_message="این تأییدیه متعلق به پیام دیگری است.",
+    )
 
 
 async def confirm_delete_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
