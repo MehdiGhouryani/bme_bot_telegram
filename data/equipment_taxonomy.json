@@ -620,7 +620,7 @@
         "infusion_pumps",
         "blood_pumps"
       ],
-      "issue": "پمپ تزریق دارو/تغذیه از پمپ گردش خون تفکیک شود."
+      "issue": "پمپ خون برون‌بدنی (roller/centrifugal) برای گردش خون در مدار است؛ پمپ انفوزیون دارو/مایع را تحویل می‌دهد. در پمپ انفوزیون، سازوکار حجمی/سرنگی/الاستومری از کاربردهای PCA/انسولین/تغذیه روده‌ای تفکیک شد؛ ادغام دو خانواده نادرست است."
     },
     {
       "priority": "medium",
@@ -905,20 +905,21 @@
       "notes": "خانواده ابزارهای دستی و غیرهمسان است؛ در فهرست دستگاه‌های فعال به‌عنوان یک دستگاه منفرد مدل نشود."
     },
     "infusion_pumps": {
-      "entity_kind": "fluid_delivery_pump_family",
-      "review_status": "content_review_required",
+      "entity_kind": "infusion_pump_family",
+      "review_status": "provisional",
       "related_ids": [
         "blood_pumps"
       ],
-      "notes": "Types شامل پمپ انسولین و تغذیه روده‌ای نیز هست؛ مرز پمپ دارو، تغذیه و مایع‌درمانی روشن شود."
+      "notes": "سازوکارهای حجمی، سرنگی و الاستومری از کاربردهای تخصصی PCA، انسولین و تغذیه روده‌ای جدا شدند. Ambulatory، Smart و Multi-channel ویژگی/پیکربندی‌اند، نه سازوکار مستقل. با پمپ خون برون‌بدنی ادغام نشود."
     },
     "blood_pumps": {
-      "entity_kind": "blood_circulation_pump_family",
+      "entity_kind": "extracorporeal_blood_pump_family",
       "review_status": "provisional",
       "related_ids": [
+        "dialysis",
         "infusion_pumps"
       ],
-      "notes": "پمپ گردش خون/خون‌رسانی با پمپ تزریق دارو یکسان نیست."
+      "notes": "دامنه به پمپ خون مدار خارج‌بدنی محدود شد. انواع پیش‌نویس: Roller/Peristaltic و Centrifugal. پمپ انفوزیون مستقل است؛ VAD/ECMO/CPB سامانه‌های کامل یا خانواده‌های مرتبط‌اند. Piston/Diaphragm از Types حذف شدند."
     },
     "catheters": {
       "entity_kind": "invasive_cardiovascular_device_family",
@@ -956,6 +957,14 @@
         "implantable"
       ],
       "notes": "رکورد در دیتابیس وجود دارد اما مسیر منویی ندارد؛ با ICD موجود در implantable متفاوت است و پس از بررسی محتوا باید مسیر مستقل پیس‌میکر به منو افزوده شود."
+    },
+    "dialysis": {
+      "entity_kind": "hemodialysis_delivery_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "blood_pumps"
+      ],
+      "notes": "تعریف به سامانه همودیالیز محدود شد. APD Cycler دستگاه دیالیز صفاقی است و CAPD تعویض دستی بدون دستگاه برقی؛ این دو نباید با همودیالیز ادغام شوند. اجزای سامانه شامل دیالایزر، مدار، پمپ خون، تصفیه آب و کنترل/هشدار است."
     }
   }
 }

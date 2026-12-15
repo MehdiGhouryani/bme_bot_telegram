@@ -112,3 +112,43 @@ def test_home_blood_pressure_content_prefers_validated_upper_arm_monitor():
     assert "بازویی" in home["definition"]
     assert "انگشتی" in home["related_technologies"]
     _validate_field(home, "types")
+
+
+
+def test_dialysis_delivery_system_separates_hemodialysis_and_peritoneal_dialysis():
+    rewrite = _load_rewrite("dialysis")
+    types = rewrite["types"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "hemodialysis" in types
+    assert "apd cycler" in types
+    assert "capd" not in types
+    assert "capd" in related
+    assert "بدون دستگاه برقی" in rewrite["definition"]
+    for component in ("dialyzer", "water treatment", "blood pump"):
+        assert component in related
+
+
+def test_blood_pump_scope_is_extracorporeal_and_not_infusion():
+    rewrite = _load_rewrite("blood_pumps")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "roller" in types
+    assert "centrifugal" in types
+    assert "piston" not in types
+    assert "diaphragm" not in types
+    assert "infusion pump" in related
+    assert "ecmo" in related
+    assert "گردش خون" in rewrite["definition"]
+
+
+def test_infusion_pump_mechanisms_are_separate_from_special_purpose_configurations():
+    rewrite = _load_rewrite("infusion_pumps")
+    types = rewrite["types"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    for mechanism in ("volumetric", "syringe", "elastomeric"):
+        assert mechanism in types
+    for purpose in ("pca", "insulin", "enteral"):
+        assert purpose in types
+    assert "blood pump" not in types
+    assert "blood pump" in related
+    assert "سازوکار انتقال مایع" in rewrite["definition"]
