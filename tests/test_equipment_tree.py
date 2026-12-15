@@ -145,14 +145,14 @@ def test_fetal_monitors_back_button_returns_to_its_parent():
         if button["label"].strip().startswith("بازگشت")
     ]
     assert len(back_buttons) == 1
-    assert back_buttons[0]["id"] == "fetal_maternal_monitors"
+    assert back_buttons[0]["id"] == "monitoring_equipment"
 
 
 def test_menu_graph_rejects_back_button_to_wrong_parent():
     import copy
 
     tree = copy.deepcopy(equipment_tree._load_tree())
-    tree["menus"]["fetal_monitors"][-1][0]["id"] = "monitoring_equipment"
+    tree["menus"]["fetal_monitors"][-1][0]["id"] = "diagnostic_equipment"
     with pytest.raises(ValueError, match="دکمه بازگشت"):
         equipment_tree._validate_menu_graph(tree)
 
@@ -191,11 +191,11 @@ def test_callback_length_rejects_oversized_menu_navigation_id():
 
 
 
-def test_all_76_menu_devices_round_trip_all_seven_action_callbacks():
+def test_all_78_menu_devices_round_trip_all_seven_action_callbacks():
     devices = equipment_tree._load_tree()["device_line"]
     actions = equipment_tree.get_allowed_actions()
 
-    assert len(devices) == 76
+    assert len(devices) == 78
     assert len(actions) == 7
 
     checked = 0
@@ -208,4 +208,9 @@ def test_all_76_menu_devices_round_trip_all_seven_action_callbacks():
             assert len(callback_data.encode("utf-8")) <= equipment_tree.CALLBACK_MAX_BYTES
             checked += 1
 
-    assert checked == 532
+    assert checked == 546
+
+
+def test_legacy_callback_line_is_accepted_after_category_reorganization():
+    decoded = equipment_tree.decode_device_action("home_blood:definition:daily_care_equipment")
+    assert decoded == ("home_blood", "definition", "blood_pressure_devices")

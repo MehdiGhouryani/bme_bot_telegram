@@ -1,45 +1,46 @@
 {
+  "taxonomy_version": "1.0.0",
   "main_menu": [
     [
       {
-        "label": "تجهیزات تشخیصی",
+        "label": "تجهیزات تصویربرداری و معاینه بصری",
         "id": "diagnostic_equipment"
       }
     ],
     [
       {
-        "label": "تجهیزات درمانی",
-        "id": "therapeutic_equipment"
+        "label": "تجهیزات آزمایشگاهی و تشخیص برون‌تنی",
+        "id": "laboratory_equipment"
       }
     ],
     [
       {
-        "label": "تجهیزات مانیتورینگ",
+        "label": "تجهیزات تشخیصی عملکردی و پایش بیمار",
         "id": "monitoring_equipment"
       }
     ],
     [
       {
-        "label": "تجهیزات پزشکی عمومی",
-        "id": "general_medical_equipment"
+        "label": "تجهیزات درمانی و مداخله‌ای",
+        "id": "therapeutic_equipment"
       }
     ],
     [
       {
-        "label": "تجهیزات پشتیبانی و توانبخشی",
+        "label": "تجهیزات جراحی، بیهوشی، احیا و حمایت حیاتی",
+        "id": "surgical_life_support_equipment"
+      }
+    ],
+    [
+      {
+        "label": "تجهیزات توانبخشی، ارتوپدی و پشتیبانی بیمار",
         "id": "support_rehabilitation_equipment"
       }
     ],
     [
       {
-        "label": "تجهیزات تخصصی",
-        "id": "specialized_equipment"
-      }
-    ],
-    [
-      {
-        "label": "تجهیزات مراقبت در منزل",
-        "id": "home_care_equipment"
+        "label": "تجهیزات عمومی بیمارستانی و بازفرآوری",
+        "id": "general_medical_equipment"
       }
     ]
   ],
@@ -47,229 +48,37 @@
     "diagnostic_equipment": [
       [
         {
-          "label": "تصویربرداری پزشکی",
+          "label": "رادیولوژی و تصویربرداری مقطعی",
           "id": "imaging_devices"
         }
       ],
       [
         {
-          "label": "تجهیزات آزمایشگاهی",
-          "id": "laboratory_devices"
+          "label": "تصویربرداری دندان‌پزشکی",
+          "id": "dental_imaging_devices"
         }
       ],
       [
         {
-          "label": "تجهیزات تشخیصی قلبی",
-          "id": "cardiac_devices"
+          "label": "تصویربرداری پزشکی هسته‌ای",
+          "id": "nuclear_medicine_devices"
         }
       ],
       [
         {
-          "label": "تجهیزات تشخیصی نورولوژیکی",
-          "id": "neurological_devices"
+          "label": "معاینه آندوسکوپیک و اپتیکی",
+          "id": "optical_examination_devices"
         }
       ],
       [
         {
-          "label": "تجهیزات تشخیصی ریوی",
-          "id": "pulmonary_devices"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تشخیصی گوارشی",
-          "id": "gastrointestinal_devices"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تشخیصی گوش، حلق و بینی",
-          "id": "ent_diagnostic_devices"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تشخیصی چشم‌پزشکی",
+          "label": "اندازه‌گیری و تشخیص چشم‌پزشکی",
           "id": "ophthalmic_diagnostic"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "therapeutic_equipment": [
-      [
-        {
-          "label": "تجهیزات جراحی",
-          "id": "surgical_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات ارتوپدی",
-          "id": "orthopedic_therapeutic"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات قلبی و عروقی",
-          "id": "cardiovascular_therapeutic"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تنفسی",
-          "id": "respiratory_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات دیگر درمانی",
-          "id": "other_therapeutic_equipment"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "monitoring_equipment": [
-      [
-        {
-          "label": "مانیتورهای علائم حیاتی",
-          "id": "cardiac_monitors"
-        }
-      ],
-      [
-        {
-          "label": "مانیتورهای جنینی و مادر",
-          "id": "fetal_maternal_monitors"
-        }
-      ],
-      [
-        {
-          "label": "مانیتورهای گلوکز خون",
-          "id": "blood_glucose_monitors"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "general_medical_equipment": [
-      [
-        {
-          "label": "تجهیزات بیمارستانی",
-          "id": "hospital_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات اورژانسی",
-          "id": "emergency_equipment"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "support_rehabilitation_equipment": [
-      [
-        {
-          "label": "تجهیزات توانبخشی",
-          "id": "rehabilitation"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات پشتیبانی بیمار",
-          "id": "patient_support"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "specialized_equipment": [
-      [
-        {
-          "label": "تجهیزات تخصصی قلب و عروق",
-          "id": "cardiovascular_equipment"
-        }
-      ],
-      [
-        {
-          "label": " تجهیزات تخصصی نورولوژی",
-          "id": "neurology_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تخصصی ارتوپدی",
-          "id": "orthopedic_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تخصصی زنان و زایمان",
-          "id": "obstetrics_and_gynecology_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تخصصی گوش و حلق و بینی",
-          "id": "ent_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تخصصی دندانپزشکی",
-          "id": "dental_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تخصصی پوست",
-          "id": "dermatology_equipment"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "back_to_main"
-        }
-      ]
-    ],
-    "home_care_equipment": [
-      [
-        {
-          "label": "تجهیزات مراقبت روزانه",
-          "id": "daily_care_equipment"
-        }
-      ],
-      [
-        {
-          "label": "تجهیزات تنفسی خانگی",
-          "id": "home_respiratory_equipment"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
+          "label": "بازگشت به منوی اصلی ⬅️",
           "id": "back_to_main"
         }
       ]
@@ -313,14 +122,120 @@
       ],
       [
         {
+          "label": "اولتراسوند زنان و زایمان",
+          "id": "obgyn"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "diagnostic_equipment"
+        }
+      ]
+    ],
+    "dental_imaging_devices": [
+      [
+        {
+          "label": "رادیوگرافی پانورامیک دندان (OPG)",
+          "id": "panoramic"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "diagnostic_equipment"
+        }
+      ]
+    ],
+    "nuclear_medicine_devices": [
+      [
+        {
           "label": "پت اسکن",
           "id": "pet_scan"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
+          "label": "بازگشت به دسته اصلی ⬅️",
           "id": "diagnostic_equipment"
+        }
+      ]
+    ],
+    "optical_examination_devices": [
+      [
+        {
+          "label": "خانواده آندوسکوپی",
+          "id": "endoscopy"
+        }
+      ],
+      [
+        {
+          "label": "اتوسکوپ مستقیم",
+          "id": "otoscope"
+        }
+      ],
+      [
+        {
+          "label": "اتوآندوسکوپ",
+          "id": "ear_endoscopes"
+        }
+      ],
+      [
+        {
+          "label": "افتالموسکوپ",
+          "id": "ophthalmoscope"
+        }
+      ],
+      [
+        {
+          "label": "اسلیت‌لمپ",
+          "id": "slit_lamp"
+        }
+      ],
+      [
+        {
+          "label": "درماتوسکوپ",
+          "id": "dermatoscopes"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "diagnostic_equipment"
+        }
+      ]
+    ],
+    "ophthalmic_diagnostic": [
+      [
+        {
+          "label": "تونومتر",
+          "id": "tonometer"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "diagnostic_equipment"
+        }
+      ]
+    ],
+    "laboratory_equipment": [
+      [
+        {
+          "label": "آنالیز و سنجش آزمایشگاهی",
+          "id": "laboratory_devices"
+        }
+      ],
+      [
+        {
+          "label": "تشخیص مولکولی",
+          "id": "molecular_diagnostics_devices"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
         }
       ]
     ],
@@ -345,8 +260,90 @@
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "laboratory_equipment"
+        }
+      ]
+    ],
+    "molecular_diagnostics_devices": [
+      [
+        {
+          "label": "PCR و تشخیص مولکولی",
+          "id": "PCR"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "laboratory_equipment"
+        }
+      ]
+    ],
+    "monitoring_equipment": [
+      [
+        {
+          "label": "تشخیص قلبی‌عروقی",
+          "id": "cardiac_devices"
+        }
+      ],
+      [
+        {
+          "label": "پایش قلبی‌عروقی",
+          "id": "cardiac_monitors"
+        }
+      ],
+      [
+        {
+          "label": "اندازه‌گیری و پایش فشار خون",
+          "id": "blood_pressure_devices"
+        }
+      ],
+      [
+        {
+          "label": "تشخیص نوروفیزیولوژی",
+          "id": "neurological_devices"
+        }
+      ],
+      [
+        {
+          "label": "آزمون عملکرد تنفسی",
+          "id": "pulmonary_devices"
+        }
+      ],
+      [
+        {
+          "label": "تشخیص اختلالات خواب",
+          "id": "sleep_diagnostic_devices"
+        }
+      ],
+      [
+        {
+          "label": "پایش علائم حیاتی بیمار",
+          "id": "vital_signs_devices"
+        }
+      ],
+      [
+        {
+          "label": "شنوایی‌سنجی و تشخیص شنوایی",
+          "id": "audiology_devices"
+        }
+      ],
+      [
+        {
+          "label": "پایش متابولیک",
+          "id": "blood_glucose_monitors"
+        }
+      ],
+      [
+        {
+          "label": "پایش مادر، جنین و نوزاد",
+          "id": "fetal_monitors"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
         }
       ]
     ],
@@ -365,8 +362,48 @@
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "cardiac_monitors": [
+      [
+        {
+          "label": "مانیتورینگ قلبی (Holter/Event/Patch)",
+          "id": "ecg_monitors"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "blood_pressure_devices": [
+      [
+        {
+          "label": "فشارسنج خودکار (Oscillometric)",
+          "id": "automatic_pressure"
+        }
+      ],
+      [
+        {
+          "label": "فشارسنج دستی (Korotkoff)",
+          "id": "manual_pressure"
+        }
+      ],
+      [
+        {
+          "label": "فشارسنج خانگی بازویی",
+          "id": "home_blood"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
         }
       ]
     ],
@@ -385,8 +422,14 @@
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "سامانه اخذ سیگنال EEG",
+          "id": "eeg_machines"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
         }
       ]
     ],
@@ -399,10 +442,26 @@
       ],
       [
         {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "sleep_diagnostic_devices": [
+      [
+        {
           "label": "پلی‌سومنوگرافی",
           "id": "polysomnography"
         }
       ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "vital_signs_devices": [
       [
         {
           "label": "پالس اکسیمتری",
@@ -411,74 +470,280 @@
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
         }
       ]
     ],
-    "gastrointestinal_devices": [
+    "audiology_devices": [
       [
         {
-          "label": "اندوسکوپی",
-          "id": "endoscopy"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
-        }
-      ]
-    ],
-    "ent_diagnostic_devices": [
-      [
-        {
-          "label": "اتوسکوپ",
-          "id": "otoscope"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه شنوایی سنجی",
+          "label": "آدیومتر (Audiometer)",
           "id": "audiogram"
         }
       ],
       [
         {
-          "label": "لارنگوسکوپ",
-          "id": "laryngoscope"
+          "label": "خانواده تجهیزات شنوایی‌سنجی",
+          "id": "audiometry_equipment"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
         }
       ]
     ],
-    "ophthalmic_diagnostic": [
+    "blood_glucose_monitors": [
       [
         {
-          "label": "افتالموسکوپ",
-          "id": "ophthalmoscope"
+          "label": "گلوکومتر قابل‌حمل",
+          "id": "portable_glucose"
         }
       ],
       [
         {
-          "label": "تونومتر",
-          "id": "tonometer"
+          "label": "دستگاه‌های اندازه‌گیری گلوکز خون مداوم",
+          "id": "contine_glucose"
         }
       ],
       [
         {
-          "label": "اسلیت لامپ",
-          "id": "slit_lamp"
+          "label": "گلوکومتر خانگی",
+          "id": "home_glucose"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "diagnostic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "fetal_monitors": [
+      [
+        {
+          "label": "مانیتور علائم حیاتی نوزاد",
+          "id": "neonatal_monitors"
+        }
+      ],
+      [
+        {
+          "label": "داپلر ضربان قلب جنین",
+          "id": "fetal_heart_rate"
+        }
+      ],
+      [
+        {
+          "label": "کاردیوتوکوگرافی (CTG)",
+          "id": "fetals"
+        }
+      ],
+      [
+        {
+          "label": "پایش مادر (مجموعه)",
+          "id": "maternal"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "monitoring_equipment"
+        }
+      ]
+    ],
+    "therapeutic_equipment": [
+      [
+        {
+          "label": "ابزارهای مداخله‌ای و کاشتنی قلبی‌عروقی",
+          "id": "cardiovascular_equipment"
+        }
+      ],
+      [
+        {
+          "label": "درمان جایگزینی عملکرد کلیه",
+          "id": "renal_replacement_devices"
+        }
+      ],
+      [
+        {
+          "label": "تحریک و تعدیل عصبی",
+          "id": "neurology_equipment"
+        }
+      ],
+      [
+        {
+          "label": "سامانه‌های لیزردرمانی تخصصی",
+          "id": "therapeutic_laser_devices"
+        }
+      ],
+      [
+        {
+          "label": "سامانه‌های درمانی دندان‌پزشکی",
+          "id": "dental_treatment_devices"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
+        }
+      ]
+    ],
+    "cardiovascular_equipment": [
+      [
+        {
+          "label": "پیس‌میکر (Pacemaker)",
+          "id": "pacemaker"
+        }
+      ],
+      [
+        {
+          "label": "دفیبریلاتور قلبی کاشتنی (ICD)",
+          "id": "implantable"
+        }
+      ],
+      [
+        {
+          "label": "کاتترهای قلبی",
+          "id": "catheters"
+        }
+      ],
+      [
+        {
+          "label": "استنت‌ها",
+          "id": "stents"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "therapeutic_equipment"
+        }
+      ]
+    ],
+    "renal_replacement_devices": [
+      [
+        {
+          "label": "دستگاه‌های دیالیز",
+          "id": "dialysis"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "therapeutic_equipment"
+        }
+      ]
+    ],
+    "neurology_equipment": [
+      [
+        {
+          "label": "دستگاه‌های تحریک مغناطیسی",
+          "id": "tms_machines"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "therapeutic_equipment"
+        }
+      ]
+    ],
+    "therapeutic_laser_devices": [
+      [
+        {
+          "label": "لیزر درمانی فیزیوتراپی (PBM)",
+          "id": "therapy_laser"
+        }
+      ],
+      [
+        {
+          "label": "لیزر پوستی",
+          "id": "derma_laser"
+        }
+      ],
+      [
+        {
+          "label": "لیزر دندان‌پزشکی",
+          "id": "dental_lasers"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "therapeutic_equipment"
+        }
+      ]
+    ],
+    "dental_treatment_devices": [
+      [
+        {
+          "label": "یونیت‌های دندانپزشکی",
+          "id": "dental_units"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "therapeutic_equipment"
+        }
+      ]
+    ],
+    "surgical_life_support_equipment": [
+      [
+        {
+          "label": "تجهیزات جراحی و اتاق عمل",
+          "id": "surgical_equipment"
+        }
+      ],
+      [
+        {
+          "label": "پمپ‌های تزریق دارو و تغذیه",
+          "id": "infusion_delivery_devices"
+        }
+      ],
+      [
+        {
+          "label": "پمپ‌های پشتیبانی گردش خون",
+          "id": "circulatory_support_devices"
+        }
+      ],
+      [
+        {
+          "label": "احیای قلبی و حمایت اورژانسی",
+          "id": "emergency_cardiac_devices"
+        }
+      ],
+      [
+        {
+          "label": "احیای تنفسی و حمایت راه هوایی",
+          "id": "resuscitation_equipment"
+        }
+      ],
+      [
+        {
+          "label": "حمایت و درمان تنفسی",
+          "id": "respiratory_equipment"
+        }
+      ],
+      [
+        {
+          "label": "مدیریت راه هوایی",
+          "id": "airway_management_devices"
+        }
+      ],
+      [
+        {
+          "label": "تثبیت جراحی ارتوپدی",
+          "id": "orthopedic_fixation_devices"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
         }
       ]
     ],
@@ -503,72 +768,82 @@
       ],
       [
         {
-          "label": "پمپ‌های تزریق",
-          "id": "infusion_pumps"
-        }
-      ],
-      [
-        {
-          "label": "پمپ‌های خون",
-          "id": "blood_pumps"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های جراحی روباتیک",
+          "label": "سامانه جراحی رباتیک",
           "id": "robo_surgical"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "therapeutic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
-    "orthopedic_therapeutic": [
+    "infusion_delivery_devices": [
       [
         {
-          "label": "پروتزها و ارتزها",
-          "id": "prosthes"
+          "label": "پمپ انفوزیون",
+          "id": "infusion_pumps"
         }
       ],
       [
         {
-          "label": "دستگاه‌های فیزیوتراپی",
-          "id": "physical_therapy"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های الکتروتراپی",
-          "id": "electrotherapy"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "therapeutic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
-    "cardiovascular_therapeutic": [
+    "circulatory_support_devices": [
       [
         {
-          "label": "(PCR) پی سی آر ",
-          "id": "PCR"
+          "label": "پمپ خون برون‌بدنی",
+          "id": "blood_pumps"
         }
       ],
       [
         {
-          "label": " دفیبریلاتور",
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
+        }
+      ]
+    ],
+    "emergency_cardiac_devices": [
+      [
+        {
+          "label": "دفیبریلاتور خارجی (AED/Manual)",
           "id": "defibr"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "therapeutic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
+        }
+      ]
+    ],
+    "resuscitation_equipment": [
+      [
+        {
+          "label": "مجموعه تجهیزات احیا و تنفس مصنوعی",
+          "id": "resuscitation"
+        }
+      ],
+      [
+        {
+          "label": "آمبوبگ و تهویه دستی",
+          "id": "ambu_bags"
+        }
+      ],
+      [
+        {
+          "label": "سامانه‌های CPR (دارای سابقه تعمیرات)",
+          "id": "cpr"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
@@ -587,114 +862,166 @@
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "therapeutic_equipment"
+          "label": "اکسیژن‌سازها",
+          "id": "oxygen"
+        }
+      ],
+      [
+        {
+          "label": "راهنمای تجهیزات تنفسی خانگی",
+          "id": "home_respiratory_equipment"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
-    "other_therapeutic_equipment": [
+    "airway_management_devices": [
       [
         {
-          "label": "دستگاه‌های دیالیز",
-          "id": "dialysis"
+          "label": "لارنگوسکوپ (مدیریت راه هوایی)",
+          "id": "laryngoscope"
         }
       ],
       [
         {
-          "label": "دستگاه‌های لیزر درمانی",
-          "id": "therapy_laser"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "therapeutic_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
-    "cardiac_monitors": [
+    "orthopedic_fixation_devices": [
       [
         {
-          "label": "مانیتورهای الکتروکاردیوگرافی",
-          "id": "ecg_monitors"
+          "label": "فیکساتور خارجی ارتوپدی",
+          "id": "external_fixators"
         }
       ],
       [
         {
-          "label": "دستگاه‌های اندازه‌گیری فشار خون اتوماتیک",
-          "id": "automatic_pressure"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های اندازه‌گیری فشار خون دستی",
-          "id": "manual_pressure"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "monitoring_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "surgical_life_support_equipment"
         }
       ]
     ],
-    "fetal_maternal_monitors": [
+    "support_rehabilitation_equipment": [
       [
         {
-          "label": "مانیتورهای جنینی",
-          "id": "fetal_monitors"
+          "label": "فیزیوتراپی و الکتروتراپی",
+          "id": "rehabilitation"
         }
       ],
       [
         {
-          "label": "مانیتورهای مادر",
-          "id": "maternal"
+          "label": "ارتز و پروتز",
+          "id": "orthotics_prosthetics"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "monitoring_equipment"
+          "label": "جابجایی بیمار و مراقبت از فشار",
+          "id": "patient_support"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
         }
       ]
     ],
-    "fetal_monitors": [
+    "rehabilitation": [
       [
         {
-          "label": "مانیتورهای نیوناتال",
-          "id": "neonatal_monitors"
+          "label": "تجهیزات فیزیوتراپی (مجموعه)",
+          "id": "physical_therapy"
         }
       ],
       [
         {
-          "label": "مانیتورهای قلبی جنین",
-          "id": "fetal_heart_rate"
+          "label": "الکتروتراپی (مجموعه تحریک الکتریکی)",
+          "id": "electrotherapy"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "fetal_maternal_monitors"
+          "label": "دستگاه TENS",
+          "id": "tens_units"
+        }
+      ],
+      [
+        {
+          "label": "دستگاه EMS/NMES",
+          "id": "ems_units"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "support_rehabilitation_equipment"
         }
       ]
     ],
-    "blood_glucose_monitors": [
+    "orthotics_prosthetics": [
       [
         {
-          "label": "دستگاه‌های اندازه‌گیری گلوکز خون قابل حمل",
-          "id": "portable_glucose"
+          "label": "مجموعه پروتز و ارتز",
+          "id": "prosthes"
         }
       ],
       [
         {
-          "label": "دستگاه‌های اندازه‌گیری گلوکز خون مداوم",
-          "id": "contine_glucose"
+          "label": "پروتز اندام",
+          "id": "prosthetics"
         }
       ],
       [
         {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "monitoring_equipment"
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "support_rehabilitation_equipment"
+        }
+      ]
+    ],
+    "patient_support": [
+      [
+        {
+          "label": "سطوح بازتوزیع فشار",
+          "id": "pressure_relief"
+        }
+      ],
+      [
+        {
+          "label": "بالابر بیمار",
+          "id": "patient_lifts"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "support_rehabilitation_equipment"
+        }
+      ]
+    ],
+    "general_medical_equipment": [
+      [
+        {
+          "label": "تخت، برانکارد و ترالی بیمارستانی",
+          "id": "hospital_equipment"
+        }
+      ],
+      [
+        {
+          "label": "استریلیزاسیون و بازفرآوری",
+          "id": "sterilization_equipment"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به منوی اصلی ⬅️",
+          "id": "back_to_main"
         }
       ]
     ],
@@ -707,272 +1034,28 @@
       ],
       [
         {
+          "label": "ترالی‌های بیمارستانی",
+          "id": "medical_trolleys"
+        }
+      ],
+      [
+        {
+          "label": "بازگشت به دسته اصلی ⬅️",
+          "id": "general_medical_equipment"
+        }
+      ]
+    ],
+    "sterilization_equipment": [
+      [
+        {
           "label": "استریلیزاتورها",
           "id": "sterilizers"
         }
       ],
       [
         {
-          "label": "ترالی‌ها",
-          "id": "medical_trolleys"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
+          "label": "بازگشت به دسته اصلی ⬅️",
           "id": "general_medical_equipment"
-        }
-      ]
-    ],
-    "emergency_equipment": [
-      [
-        {
-          "label": "دستگاه های تنفس مصنوعی",
-          "id": "resuscitation"
-        }
-      ],
-      [
-        {
-          "label": "آمبوبگ ها",
-          "id": "ambu_bags"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه های CPR",
-          "id": "cpr"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "general_medical_equipment"
-        }
-      ]
-    ],
-    "rehabilitation": [
-      [
-        {
-          "label": "تنس (TENS Units)",
-          "id": "tens_units"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های الکتروتراپی عضلانی (EMS Units)",
-          "id": "ems_units"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "support_rehabilitation_equipment"
-        }
-      ]
-    ],
-    "patient_support": [
-      [
-        {
-          "label": "تشک‌های فشارمتغیر",
-          "id": "pressure_relief"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های بالابر بیمار",
-          "id": "patient_lifts"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "support_rehabilitation_equipment"
-        }
-      ]
-    ],
-    "cardiovascular_equipment": [
-      [
-        {
-          "label": "کاتترهای قلبی",
-          "id": "catheters"
-        }
-      ],
-      [
-        {
-          "label": "استنت‌ها",
-          "id": "stents"
-        }
-      ],
-      [
-        {
-          "label": "دیفیبریلاتورهای کاشتنی",
-          "id": "implantable"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "neurology_equipment": [
-      [
-        {
-          "label": "دستگاه‌های الکتروانسفالوگرافی",
-          "id": "eeg_machines"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های تحریک مغناطیسی",
-          "id": "tms_machines"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "orthopedic_equipment": [
-      [
-        {
-          "label": "دستگاه‌های فیکساتور خارجی",
-          "id": "external_fixators"
-        }
-      ],
-      [
-        {
-          "label": "پروتزهای ارتوپدی",
-          "id": "prosthetics"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "obstetrics_and_gynecology_equipment": [
-      [
-        {
-          "label": "دستگاه‌های سونوگرافی تخصصی زنان",
-          "id": "obgyn"
-        }
-      ],
-      [
-        {
-          "label": "سیستم‌های پایش جنین",
-          "id": "fetals"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "ent_equipment": [
-      [
-        {
-          "label": "آندوسکوپ‌های گوش",
-          "id": "ear_endoscopes"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های آزمون شنوایی",
-          "id": "audiometry_equipment"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "dental_equipment": [
-      [
-        {
-          "label": "یونیت‌های دندانپزشکی",
-          "id": "dental_units"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های تصویر برداری پانورامیک",
-          "id": "panoramic"
-        }
-      ],
-      [
-        {
-          "label": "لیزرهای دندانپزشکی",
-          "id": "dental_lasers"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "dermatology_equipment": [
-      [
-        {
-          "label": "درماتوسکوپ‌ها",
-          "id": "dermatoscopes"
-        }
-      ],
-      [
-        {
-          "label": "لیزرهای پوستی",
-          "id": "derma_laser"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "specialized_equipment"
-        }
-      ]
-    ],
-    "daily_care_equipment": [
-      [
-        {
-          "label": "دستگاه‌های اندازه‌گیری فشار خون خانگی",
-          "id": "home_blood"
-        }
-      ],
-      [
-        {
-          "label": "دستگاه‌های اندازه‌گیری گلوکز خون خانگی",
-          "id": "home_glucose"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "home_care_equipment"
-        }
-      ]
-    ],
-    "home_respiratory_equipment": [
-      [
-        {
-          "label": "اکسیژن‌سازها",
-          "id": "oxygen"
-        }
-      ],
-      [
-        {
-          "label": "بازگشت به صفحه قبل ⬅️",
-          "id": "home_care_equipment"
         }
       ]
     ]
@@ -984,76 +1067,200 @@
     "ultrasound": "imaging_devices",
     "mammography": "imaging_devices",
     "fluoroscopy": "imaging_devices",
-    "pet_scan": "imaging_devices",
+    "obgyn": "imaging_devices",
+    "panoramic": "dental_imaging_devices",
+    "pet_scan": "nuclear_medicine_devices",
+    "endoscopy": "optical_examination_devices",
+    "otoscope": "optical_examination_devices",
+    "ear_endoscopes": "optical_examination_devices",
+    "ophthalmoscope": "optical_examination_devices",
+    "slit_lamp": "optical_examination_devices",
+    "dermatoscopes": "optical_examination_devices",
+    "tonometer": "ophthalmic_diagnostic",
     "blood_analyzers": "laboratory_devices",
-    "electrophoresis": "laboratory_devices",
     "spectrophotometers": "laboratory_devices",
+    "electrophoresis": "laboratory_devices",
+    "PCR": "molecular_diagnostics_devices",
     "ecg": "cardiac_devices",
     "echocardiography": "cardiac_devices",
+    "ecg_monitors": "cardiac_monitors",
+    "automatic_pressure": "blood_pressure_devices",
+    "manual_pressure": "blood_pressure_devices",
+    "home_blood": "blood_pressure_devices",
     "eeg": "neurological_devices",
     "emg": "neurological_devices",
+    "eeg_machines": "neurological_devices",
     "spirometer": "pulmonary_devices",
-    "polysomnography": "pulmonary_devices",
-    "pulse_oximetry": "pulmonary_devices",
-    "endoscopy": "gastrointestinal_devices",
-    "otoscope": "ent_diagnostic_devices",
-    "audiogram": "ent_diagnostic_devices",
-    "laryngoscope": "ent_diagnostic_devices",
-    "ophthalmoscope": "ophthalmic_diagnostic",
-    "tonometer": "ophthalmic_diagnostic",
-    "slit_lamp": "ophthalmic_diagnostic",
+    "polysomnography": "sleep_diagnostic_devices",
+    "pulse_oximetry": "vital_signs_devices",
+    "audiogram": "audiology_devices",
+    "audiometry_equipment": "audiology_devices",
+    "portable_glucose": "blood_glucose_monitors",
+    "contine_glucose": "blood_glucose_monitors",
+    "home_glucose": "blood_glucose_monitors",
+    "neonatal_monitors": "fetal_monitors",
+    "fetal_heart_rate": "fetal_monitors",
+    "fetals": "fetal_monitors",
+    "maternal": "fetal_monitors",
+    "pacemaker": "cardiovascular_equipment",
+    "implantable": "cardiovascular_equipment",
+    "catheters": "cardiovascular_equipment",
+    "stents": "cardiovascular_equipment",
+    "dialysis": "renal_replacement_devices",
+    "tms_machines": "neurology_equipment",
+    "therapy_laser": "therapeutic_laser_devices",
+    "derma_laser": "therapeutic_laser_devices",
+    "dental_lasers": "therapeutic_laser_devices",
+    "dental_units": "dental_treatment_devices",
     "surgical_instruments": "surgical_equipment",
     "electrocautery": "surgical_equipment",
     "surgical_laser": "surgical_equipment",
-    "infusion_pumps": "surgical_equipment",
-    "blood_pumps": "surgical_equipment",
     "robo_surgical": "surgical_equipment",
-    "prosthes": "orthopedic_therapeutic",
-    "physical_therapy": "orthopedic_therapeutic",
-    "electrotherapy": "orthopedic_therapeutic",
-    "PCR": "cardiovascular_therapeutic",
-    "defibr": "cardiovascular_therapeutic",
+    "infusion_pumps": "infusion_delivery_devices",
+    "blood_pumps": "circulatory_support_devices",
+    "defibr": "emergency_cardiac_devices",
+    "resuscitation": "resuscitation_equipment",
+    "ambu_bags": "resuscitation_equipment",
+    "cpr": "resuscitation_equipment",
     "ventilators": "respiratory_equipment",
     "nebulizers": "respiratory_equipment",
-    "dialysis": "other_therapeutic_equipment",
-    "therapy_laser": "other_therapeutic_equipment",
-    "ecg_monitors": "cardiac_monitors",
-    "automatic_pressure": "cardiac_monitors",
-    "manual_pressure": "cardiac_monitors",
-    "maternal": "fetal_maternal_monitors",
-    "neonatal_monitors": "fetal_monitors",
-    "fetal_heart_rate": "fetal_monitors",
-    "portable_glucose": "blood_glucose_monitors",
-    "contine_glucose": "blood_glucose_monitors",
-    "hospital_beds": "hospital_equipment",
-    "sterilizers": "hospital_equipment",
-    "medical_trolleys": "hospital_equipment",
-    "resuscitation": "emergency_equipment",
-    "ambu_bags": "emergency_equipment",
-    "cpr": "emergency_equipment",
-    "catheters": "cardiovascular_equipment",
-    "stents": "cardiovascular_equipment",
-    "implantable": "cardiovascular_equipment",
-    "eeg_machines": "neurology_equipment",
-    "tms_machines": "neurology_equipment",
-    "external_fixators": "orthopedic_equipment",
-    "prosthetics": "orthopedic_equipment",
-    "obgyn": "obstetrics_and_gynecology_equipment",
-    "fetals": "obstetrics_and_gynecology_equipment",
-    "ear_endoscopes": "ent_equipment",
-    "audiometry_equipment": "ent_equipment",
-    "dental_units": "dental_equipment",
-    "panoramic": "dental_equipment",
-    "dental_lasers": "dental_equipment",
-    "dermatoscopes": "dermatology_equipment",
-    "derma_laser": "dermatology_equipment",
+    "oxygen": "respiratory_equipment",
+    "home_respiratory_equipment": "respiratory_equipment",
+    "laryngoscope": "airway_management_devices",
+    "external_fixators": "orthopedic_fixation_devices",
+    "physical_therapy": "rehabilitation",
+    "electrotherapy": "rehabilitation",
     "tens_units": "rehabilitation",
     "ems_units": "rehabilitation",
+    "prosthes": "orthotics_prosthetics",
+    "prosthetics": "orthotics_prosthetics",
     "pressure_relief": "patient_support",
     "patient_lifts": "patient_support",
-    "home_blood": "daily_care_equipment",
-    "home_glucose": "daily_care_equipment",
-    "oxygen": "home_respiratory_equipment"
+    "hospital_beds": "hospital_equipment",
+    "medical_trolleys": "hospital_equipment",
+    "sterilizers": "sterilization_equipment"
+  },
+  "legacy_device_lines": {
+    "obgyn": [
+      "obstetrics_and_gynecology_equipment"
+    ],
+    "panoramic": [
+      "dental_equipment"
+    ],
+    "pet_scan": [
+      "imaging_devices"
+    ],
+    "endoscopy": [
+      "gastrointestinal_devices"
+    ],
+    "otoscope": [
+      "ent_diagnostic_devices"
+    ],
+    "ear_endoscopes": [
+      "ent_equipment"
+    ],
+    "ophthalmoscope": [
+      "ophthalmic_diagnostic"
+    ],
+    "slit_lamp": [
+      "ophthalmic_diagnostic"
+    ],
+    "dermatoscopes": [
+      "dermatology_equipment"
+    ],
+    "PCR": [
+      "cardiovascular_therapeutic"
+    ],
+    "automatic_pressure": [
+      "cardiac_monitors"
+    ],
+    "manual_pressure": [
+      "cardiac_monitors"
+    ],
+    "home_blood": [
+      "daily_care_equipment"
+    ],
+    "eeg_machines": [
+      "neurology_equipment"
+    ],
+    "polysomnography": [
+      "pulmonary_devices"
+    ],
+    "pulse_oximetry": [
+      "pulmonary_devices"
+    ],
+    "audiogram": [
+      "ent_diagnostic_devices"
+    ],
+    "audiometry_equipment": [
+      "ent_equipment"
+    ],
+    "home_glucose": [
+      "daily_care_equipment"
+    ],
+    "fetals": [
+      "obstetrics_and_gynecology_equipment"
+    ],
+    "maternal": [
+      "fetal_maternal_monitors"
+    ],
+    "dialysis": [
+      "other_therapeutic_equipment"
+    ],
+    "therapy_laser": [
+      "other_therapeutic_equipment"
+    ],
+    "derma_laser": [
+      "dermatology_equipment"
+    ],
+    "dental_lasers": [
+      "dental_equipment"
+    ],
+    "dental_units": [
+      "dental_equipment"
+    ],
+    "infusion_pumps": [
+      "surgical_equipment"
+    ],
+    "blood_pumps": [
+      "surgical_equipment"
+    ],
+    "defibr": [
+      "cardiovascular_therapeutic"
+    ],
+    "resuscitation": [
+      "emergency_equipment"
+    ],
+    "ambu_bags": [
+      "emergency_equipment"
+    ],
+    "cpr": [
+      "emergency_equipment"
+    ],
+    "oxygen": [
+      "home_respiratory_equipment"
+    ],
+    "laryngoscope": [
+      "ent_diagnostic_devices"
+    ],
+    "external_fixators": [
+      "orthopedic_equipment"
+    ],
+    "physical_therapy": [
+      "orthopedic_therapeutic"
+    ],
+    "electrotherapy": [
+      "orthopedic_therapeutic"
+    ],
+    "prosthes": [
+      "orthopedic_therapeutic"
+    ],
+    "prosthetics": [
+      "orthopedic_equipment"
+    ],
+    "sterilizers": [
+      "hospital_equipment"
+    ]
   },
   "device_detail_template": [
     [

@@ -144,7 +144,8 @@ def decode_device_action(data: str):
     if not _shared.is_device(tree, device) or action not in _shared.get_allowed_actions(tree):
         return None
     line = _shared.get_device_line(tree, device)
-    if legacy_line is not None and legacy_line != line:
+    allowed_legacy_lines = tree.get("legacy_device_lines", {}).get(device, [])
+    if legacy_line is not None and legacy_line != line and legacy_line not in allowed_legacy_lines:
         return None
     return device, action, line
 

@@ -1,33 +1,27 @@
 {
   "schema_version": 1,
-  "taxonomy_version": "0.2.0-draft",
-  "status": "draft",
+  "taxonomy_version": "1.0.0",
+  "status": "approved",
   "source_snapshot": {
     "repository": "MehdiGhouryani/bme_bot_telegram",
-    "commit": "1cbc486809a06d03f8cd64102fa0ca04c223c2ef",
+    "commit": "pending_ci_apply",
     "database_file": "medical_device.db",
     "information_rows": 70,
-    "database_blob_sha": "66830eacbb0028dea2cd192217d691bcadb9f353"
+    "database_blob_sha": "pending_ci_apply",
+    "taxonomy_version": "1.0.0",
+    "menu_devices": 78
   },
-  "classification_policy": [
-    "هر رکورد فعلی دقیقاً یک مسیر اصلی سه‌سطحی دارد؛ شناسه information.name پایدار می‌ماند.",
-    "دسته اصلی بر اساس کارکرد بالینی غالب انتخاب می‌شود؛ تخصص پزشکی، محل استفاده و نقش تجهیز facetهای جدا هستند.",
-    "نوع رکورد (دستگاه منفرد، خانواده تجهیز، سیستم، مجموعه، ابزار مداخله‌ای یا ایمپلنت) جدا از مسیر دسته‌بندی ثبت می‌شود.",
-    "رکورد مجموعه‌ای مانند home_respiratory_equipment نباید به‌عنوان یک دستگاه منفرد نمایش داده شود؛ اجزای آن با رکوردهای مستقل مرتبط می‌مانند.",
-    "شباهت نام یا محتوا به‌تنهایی مجوز ادغام نیست؛ تمام فیلدها، تصاویر و ارجاعات تعمیرات باید مقایسه شوند.",
-    "کدهای EMDN/GMDN/FDA فقط پس از تطبیق دقیق با منبع رسمی، نسخه و دامنه مجاز ثبت می‌شوند؛ هیچ کدی حدس زده نمی‌شود.",
-    "این فایل پیش‌نویس است و تا تأیید نهایی منبع runtime منو نیست."
-  ],
+  "classification_policy": "هر رکورد دیتابیس دقیقاً یک مسیر اصلی سه‌سطحی دارد: دسته اصلی، زیرشاخه و دستگاه/خانواده. تخصص بالینی، محل استفاده و نقش تجهیز به‌صورت facet مستقل ثبت می‌شوند و مسیرهای جایگزین نباید ردیف یا محتوای تکراری بسازند. صفحات collection به‌عنوان entity مستقل باقی می‌مانند. شناسه‌های فعلی information.name و ارجاعات تعمیرات تغییر نمی‌کنند. هشت شناسه legacy بدون ردیف اطلاعات حذف نمی‌شوند و تا زمان تکمیل رکورد در منو حفظ می‌شوند. این taxonomy آموزشی است و جایگزین EMDN/GMDN یا کدگذاری نظارتی نیست.",
   "categories": [
     {
       "id": "diagnostic_imaging",
       "name_fa": "تجهیزات تصویربرداری و معاینه بصری",
-      "name_en": "Diagnostic Imaging & Visual Examination",
+      "name_en": "Imaging and Visual Examination",
       "subcategories": [
         {
           "id": "radiology_and_cross_sectional_imaging",
           "name_fa": "رادیولوژی و تصویربرداری مقطعی",
-          "name_en": "Radiology & Cross-sectional Imaging",
+          "name_en": "Radiology and Cross-sectional Imaging",
           "device_ids": [
             "xray",
             "ct_scan",
@@ -35,8 +29,15 @@
             "ultrasound",
             "mammography",
             "fluoroscopy",
-            "panoramic",
             "obgyn"
+          ]
+        },
+        {
+          "id": "dental_imaging",
+          "name_fa": "تصویربرداری دندان‌پزشکی",
+          "name_en": "Dental Imaging",
+          "device_ids": [
+            "panoramic"
           ]
         },
         {
@@ -50,7 +51,7 @@
         {
           "id": "endoscopic_and_optical_examination",
           "name_fa": "معاینه آندوسکوپیک و اپتیکی",
-          "name_en": "Endoscopic & Optical Examination",
+          "name_en": "Endoscopic and Optical Examination",
           "device_ids": [
             "endoscopy",
             "otoscope",
@@ -73,7 +74,7 @@
     {
       "id": "laboratory_ivd",
       "name_fa": "تجهیزات آزمایشگاهی و تشخیص برون‌تنی",
-      "name_en": "Laboratory & In Vitro Diagnostics",
+      "name_en": "Laboratory and In Vitro Diagnostics",
       "subcategories": [
         {
           "id": "clinical_laboratory_analysis",
@@ -96,7 +97,7 @@
     {
       "id": "physiological_diagnostics_monitoring",
       "name_fa": "تجهیزات تشخیصی عملکردی و پایش بیمار",
-      "name_en": "Physiological Diagnostics & Patient Monitoring",
+      "name_en": "Physiological Diagnostics and Patient Monitoring",
       "subcategories": [
         {
           "id": "cardiovascular_diagnostics",
@@ -118,7 +119,7 @@
         {
           "id": "blood_pressure_monitoring",
           "name_fa": "اندازه‌گیری و پایش فشار خون",
-          "name_en": "Blood Pressure Measurement & Monitoring",
+          "name_en": "Blood Pressure Measurement and Monitoring",
           "device_ids": [
             "automatic_pressure",
             "manual_pressure",
@@ -181,7 +182,7 @@
         {
           "id": "maternal_fetal_neonatal_monitoring",
           "name_fa": "پایش مادر، جنین و نوزاد",
-          "name_en": "Maternal, Fetal & Neonatal Monitoring",
+          "name_en": "Maternal, Fetal and Neonatal Monitoring",
           "device_ids": [
             "neonatal_monitors",
             "fetal_heart_rate",
@@ -193,12 +194,12 @@
     {
       "id": "therapeutic_interventional",
       "name_fa": "تجهیزات درمانی و مداخله‌ای",
-      "name_en": "Therapeutic & Interventional Equipment",
+      "name_en": "Therapeutic and Interventional Equipment",
       "subcategories": [
         {
           "id": "cardiovascular_interventional_devices_and_implants",
           "name_fa": "ابزارهای مداخله‌ای و کاشتنی قلبی‌عروقی",
-          "name_en": "Cardiovascular Interventional Devices & Implants",
+          "name_en": "Cardiovascular Interventional Devices and Implants",
           "device_ids": [
             "pacemaker",
             "implantable",
@@ -225,7 +226,7 @@
         {
           "id": "therapeutic_laser_systems",
           "name_fa": "سامانه‌های لیزردرمانی تخصصی",
-          "name_en": "Specialty Therapeutic Laser Systems",
+          "name_en": "Specialized Therapeutic Laser Systems",
           "device_ids": [
             "therapy_laser",
             "derma_laser",
@@ -245,12 +246,12 @@
     {
       "id": "surgical_anesthesia_life_support",
       "name_fa": "تجهیزات جراحی، بیهوشی، احیا و حمایت حیاتی",
-      "name_en": "Surgical, Anesthesia, Resuscitation & Life Support",
+      "name_en": "Surgical, Anesthesia, Resuscitation and Life Support Equipment",
       "subcategories": [
         {
           "id": "operating_room_surgical_equipment",
           "name_fa": "تجهیزات جراحی و اتاق عمل",
-          "name_en": "Surgical & Operating Room Equipment",
+          "name_en": "Operating Room Surgical Equipment",
           "device_ids": [
             "surgical_instruments",
             "electrocautery",
@@ -261,7 +262,7 @@
         {
           "id": "infusion_and_enteral_delivery",
           "name_fa": "پمپ‌های تزریق دارو و تغذیه",
-          "name_en": "Infusion & Enteral Delivery Pumps",
+          "name_en": "Infusion and Enteral Delivery",
           "device_ids": [
             "infusion_pumps"
           ]
@@ -277,7 +278,7 @@
         {
           "id": "emergency_cardiac_support",
           "name_fa": "احیای قلبی و حمایت اورژانسی",
-          "name_en": "Cardiac Resuscitation & Emergency Support",
+          "name_en": "Emergency Cardiac Support",
           "device_ids": [
             "defibr"
           ]
@@ -285,13 +286,13 @@
         {
           "id": "emergency_resuscitation_and_airway_support",
           "name_fa": "احیای تنفسی و حمایت راه هوایی",
-          "name_en": "Respiratory Resuscitation & Airway Support",
+          "name_en": "Emergency Resuscitation and Airway Support",
           "device_ids": []
         },
         {
           "id": "respiratory_support_therapy",
           "name_fa": "حمایت و درمان تنفسی",
-          "name_en": "Respiratory Support & Therapy",
+          "name_en": "Respiratory Support Therapy",
           "device_ids": [
             "ventilators",
             "nebulizers",
@@ -306,18 +307,26 @@
           "device_ids": [
             "laryngoscope"
           ]
+        },
+        {
+          "id": "orthopedic_surgical_fixation",
+          "name_fa": "تثبیت جراحی ارتوپدی",
+          "name_en": "Orthopedic Surgical Fixation",
+          "device_ids": [
+            "external_fixators"
+          ]
         }
       ]
     },
     {
       "id": "rehabilitation_orthopedics_patient_support",
       "name_fa": "تجهیزات توانبخشی، ارتوپدی و پشتیبانی بیمار",
-      "name_en": "Rehabilitation, Orthopedic & Patient Support",
+      "name_en": "Rehabilitation, Orthopedics and Patient Support",
       "subcategories": [
         {
           "id": "physiotherapy_electrotherapy",
           "name_fa": "فیزیوتراپی و الکتروتراپی",
-          "name_en": "Physiotherapy & Electrotherapy",
+          "name_en": "Physiotherapy and Electrotherapy",
           "device_ids": [
             "physical_therapy",
             "electrotherapy",
@@ -327,18 +336,17 @@
         },
         {
           "id": "orthotics_prosthetics",
-          "name_fa": "ارتز، پروتز و تثبیت ارتوپدی",
-          "name_en": "Orthotics, Prosthetics & Orthopedic Fixation",
+          "name_fa": "ارتز و پروتز",
+          "name_en": "Orthotics and Prosthetics",
           "device_ids": [
             "prosthes",
-            "prosthetics",
-            "external_fixators"
+            "prosthetics"
           ]
         },
         {
           "id": "patient_mobility_pressure_care",
           "name_fa": "جابجایی بیمار و مراقبت از فشار",
-          "name_en": "Patient Mobility & Pressure Care",
+          "name_en": "Patient Mobility and Pressure Care",
           "device_ids": [
             "pressure_relief",
             "patient_lifts"
@@ -349,27 +357,24 @@
     {
       "id": "general_hospital_reprocessing",
       "name_fa": "تجهیزات عمومی بیمارستانی و بازفرآوری",
-      "name_en": "General Hospital & Reprocessing Equipment",
+      "name_en": "General Hospital Equipment and Reprocessing",
       "subcategories": [
         {
           "id": "hospital_beds_transport_trolleys",
           "name_fa": "تخت، برانکارد و ترالی بیمارستانی",
-          "name_en": "Hospital Beds, Stretchers & Trolleys",
+          "name_en": "Hospital Beds, Stretchers and Trolleys",
           "device_ids": []
         },
         {
           "id": "sterilization_reprocessing",
           "name_fa": "استریلیزاسیون و بازفرآوری",
-          "name_en": "Sterilization & Reprocessing",
+          "name_en": "Sterilization and Reprocessing",
           "device_ids": []
         }
       ]
     }
   ],
-  "database_only_ids": [
-    "pacemaker",
-    "home_respiratory_equipment"
-  ],
+  "database_only_ids": [],
   "legacy_unmapped": [
     {
       "id": "PCR",
@@ -378,7 +383,8 @@
       "target_subcategory": "molecular_diagnostics",
       "status": "content_review_required",
       "source_path": "content/rewrites/PCR.py",
-      "reason": "شناسه در منو و فایل بازنویسی وجود دارد، اما ردیف information در snapshot دیتابیس ندارد."
+      "reason": "شناسه در منو و فایل بازنویسی وجود دارد، اما ردیف information در snapshot دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "maternal",
@@ -386,7 +392,8 @@
       "kind": "menu_only",
       "target_subcategory": "maternal_fetal_neonatal_monitoring",
       "status": "entity_type_review_required",
-      "reason": "در منو به‌صورت دستگاه آمده، اما ردیف اطلاعات مستقل در دیتابیس ندارد."
+      "reason": "در منو به‌صورت دستگاه آمده، اما ردیف اطلاعات مستقل در دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "hospital_beds",
@@ -394,7 +401,8 @@
       "kind": "menu_only",
       "target_subcategory": "hospital_beds_transport_trolleys",
       "status": "content_missing",
-      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "sterilizers",
@@ -402,7 +410,8 @@
       "kind": "menu_only",
       "target_subcategory": "sterilization_reprocessing",
       "status": "content_missing",
-      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "medical_trolleys",
@@ -410,15 +419,17 @@
       "kind": "menu_only",
       "target_subcategory": "hospital_beds_transport_trolleys",
       "status": "content_missing",
-      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد."
+      "reason": "منو دارد؛ ردیف اطلاعات و تصویر در snapshot دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "resuscitation",
       "label_fa": "دستگاه های تنفس مصنوعی",
       "kind": "ambiguous_collection",
-      "target_subcategory": "respiratory_support_therapy",
+      "target_subcategory": "emergency_resuscitation_and_airway_support",
       "status": "identity_review_required",
-      "reason": "عنوان فعلی منو به دستگاه تنفس مصنوعی اشاره می‌کند و با ventilators هم‌پوشانی دارد؛ نوع entity و محتوای مستقل باید بررسی شود."
+      "reason": "عنوان فعلی منو به دستگاه تنفس مصنوعی اشاره می‌کند و با ventilators هم‌پوشانی دارد؛ نوع entity و محتوای مستقل باید بررسی شود.",
+      "active_menu": true
     },
     {
       "id": "ambu_bags",
@@ -426,7 +437,8 @@
       "kind": "menu_only",
       "target_subcategory": "emergency_resuscitation_and_airway_support",
       "status": "content_missing",
-      "reason": "منو دارد؛ ردیف اطلاعات مستقل در snapshot دیتابیس ندارد."
+      "reason": "منو دارد؛ ردیف اطلاعات مستقل در snapshot دیتابیس ندارد.",
+      "active_menu": true
     },
     {
       "id": "cpr",
@@ -434,24 +446,36 @@
       "kind": "maintenance_only",
       "target_subcategory": "emergency_resuscitation_and_airway_support",
       "status": "preserve_maintenance_reference",
-      "reason": "ردیف information ندارد اما ارجاعات تعمیراتی دارد؛ حذف یا تغییر شناسه ممنوع است."
+      "reason": "ردیف information ندارد اما ارجاعات تعمیراتی دارد؛ حذف یا تغییر شناسه ممنوع است.",
+      "active_menu": true
     }
   ],
   "facets": {
     "clinical_specialty": [
-      "cardiology",
       "radiology",
+      "nuclear_medicine",
+      "laboratory",
+      "cardiology",
       "neurology",
       "respiratory",
-      "laboratory",
       "audiology",
       "ophthalmology",
       "dentistry",
       "obstetrics_gynecology",
+      "neonatal_care",
       "dermatology",
+      "otolaryngology",
+      "gastroenterology",
+      "nephrology",
+      "endocrinology",
       "orthopedics",
       "rehabilitation",
-      "neonatal_care"
+      "surgery",
+      "anesthesiology",
+      "emergency_medicine",
+      "critical_care",
+      "hospital_operations",
+      "infection_control"
     ],
     "care_setting": [
       "hospital",
@@ -462,7 +486,10 @@
       "laboratory",
       "dental_clinic",
       "home_care",
-      "ambulance"
+      "ambulance",
+      "diagnostic_center",
+      "maternity_unit",
+      "rehabilitation_center"
     ],
     "equipment_role": [
       "diagnostic",
@@ -473,71 +500,1459 @@
       "life_support",
       "rehabilitation",
       "patient_support",
-      "sterilization"
+      "sterilization",
+      "collection"
     ]
   },
-  "review_queue": [
-    {
-      "priority": "high",
-      "ids": [
-        "xray",
+  "review_queue": [],
+  "record_metadata": {
+    "xray": {
+      "entity_kind": "imaging_equipment_family",
+      "review_status": "approved",
+      "related_ids": [
         "ct_scan",
         "mammography",
         "fluoroscopy",
         "panoramic"
       ],
-      "issue": "بازبینی محتوایی تعریف، Types، فناوری‌های مرتبط و Safety برای X-ray عمومی، CT، ماموگرافی، فلوروسکوپی و پانورامیک انجام شد. DXA در snapshot دیتابیس 70 رکوردی ردیف مستقل یا منوی جدا ندارد و فقط به‌عنوان فناوری مرتبط در X-ray آمده است؛ افزودن آن به‌عنوان رکورد جدید نیازمند تصمیم جداگانه است."
+      "notes": "بازبینی محتوایی تعریف، انواع، فناوری‌های مرتبط و ایمنی انجام شد. صفحه به General Radiography محدود است؛ DR/CR فناوری ثبت و fixed/mobile پیکربندی‌اند. شیلد گناد و جنین در تصویربرداری تشخیصی X-ray به‌صورت روتین توصیه نمی‌شود. DXA در snapshot فعلی 70 رکوردی ردیف مستقل ندارد؛ تصمیم افزودن آن باز است.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
     },
-    {
-      "priority": "high",
-      "ids": [
-        "mammography",
+    "mammography": {
+      "entity_kind": "imaging_equipment",
+      "review_status": "approved",
+      "related_ids": [
         "ultrasound"
       ],
-      "issue": "مرزبندی تأیید شد: ماموگرافی روش پرتو X و اولتراسوند پستان روش مستقل مبتنی بر امواج صوتی است. اولتراسوند در موارد منتخب برای افتراق کیست مایع از توده‌ی جامد کمک می‌کند؛ ماموگرافی به‌تنهایی همیشه این تمایز را انجام نمی‌دهد. بازبینی محتوایی این دو بخش انجام شد."
+      "notes": "بازبینی محتوایی تعریف، انواع و فناوری‌های مرتبط انجام شد. ماموگرافی برای غربالگری و بررسی تشخیصی است، اما به‌تنهایی همیشه کیست را از توده‌ی جامد تفکیک نمی‌کند؛ اولتراسوند روش مکمل مستقل است. DBT و CEM انواع ماموگرافی‌اند؛ ultrasound و MRI مدالیته‌های مرتبط و مستقل‌اند. توصیه‌ی عمومی ثابت برای فاصله‌ی غربالگری یا منع مطلق در زخم/عفونت حذف شد.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
     },
-    {
-      "priority": "high",
-      "ids": [
-        "ultrasound",
+    "ultrasound": {
+      "entity_kind": "imaging_equipment_family",
+      "review_status": "approved",
+      "related_ids": [
         "echocardiography",
         "obgyn"
       ],
-      "issue": "بازبینی محتوایی و ایمنی تکمیل شد: ultrasound روش پایه است؛ echo و OB/GYN کاربردهای تخصصی‌اند. TTE/TEE و مسیرهای OB/GYN از حالت‌های تصویربرداری جدا شدند. ALARA، TI/MI، محدودیت داپلر طیفی در اوایل بارداری و سطوح ضدعفونی پروب (LLD خارجی/HLD داخلی) در محتوا ثبت شدند."
+      "notes": "بازبینی محتوایی و ایمنی انجام شد. Types به حالت‌های تصویربرداری محدود است؛ اکوکاردیوگرافی و OB/GYN کاربردهای تخصصی‌اند. ALARA شامل خروجی کمینه، پایش TI/MI و حداقل زمان است. پروب خارجی LLD و پروب داخلی مانند ترانس‌واژینال/ترانس‌رکتال/ترانس‌ازوفاژیال پس از هر بیمار HLD و پوشش یک‌بارمصرف لازم دارد؛ پوشش جایگزین HLD نیست.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
     },
-    {
-      "priority": "high",
-      "ids": [
-        "eeg",
-        "eeg_machines"
+    "obgyn": {
+      "entity_kind": "specialized_obgyn_ultrasound_application",
+      "review_status": "approved",
+      "related_ids": [
+        "ultrasound"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: هر دو شناسه یک خانواده‌ی EEG هستند؛ eeg بر روش‌های ثبت و eeg_machines بر سخت‌افزار acquisition تمرکز دارد. Evoked potentials از انواع EEG خارج و PSG/MSLT از EEG روتین جدا شدند. تصویر eeg_machines هنوز ECG است؛ alias/ادغام و جایگزینی تصویر فقط پس از حفظ هر دو شناسه و دارایی معتبر انجام شود."
+      "notes": "بازبینی انجام شد. مسیر پروب از حالت تصویربرداری جداست. ایمنی جنین بر اندیکاسیون پزشکی، ALARA، پایش TI/MI، پرهیز از داپلر طیفی روتین در اوایل بارداری و استفاده‌ی بالینی هدفمند تأکید دارد. پروب ترانس‌واژینال پس از هر معاینه HLD و پوشش یک‌بارمصرف نیاز دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "obstetrics_gynecology"
+        ],
+        "care_setting": [
+          "clinic",
+          "hospital",
+          "maternity_unit"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
     },
-    {
-      "priority": "high",
-      "ids": [
-        "audiogram",
+    "panoramic": {
+      "entity_kind": "dental_panoramic_radiography_system",
+      "review_status": "approved",
+      "notes": "بازبینی محتوایی انجام شد. پانورامیک تصویربرداری دوبعدی با حرکت قوسی است؛ CBCT سه‌بعدی و روش جداگانه است. طبق توصیه‌های ADA/AAOMR، پیش‌بند شکمی و محافظ تیروئید بیمار در تصویربرداری دندانی از جمله پانورامیک به‌صورت روتین توصیه نمی‌شود؛ مقررات محلی باید رعایت شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "dentistry"
+        ],
+        "care_setting": [
+          "dental_clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "pet_scan": {
+      "entity_kind": "nuclear_medicine_imaging_equipment",
+      "review_status": "approved",
+      "related_ids": [
+        "ct_scan",
+        "mri"
+      ],
+      "notes": "بازبینی محتوایی انجام شد: PET ردیاب پوزیترون‌گسیل را به کار می‌برد؛ پوزیترون با الکترون نابود می‌شود و دو فوتون تقریباً مخالف ایجاد می‌کند که به‌صورت coincidence ثبت می‌شوند. PET/CT و PET/MR سامانه‌های هیبریدی؛ standalone PET یک پیکربندی مستقل است. SPECT/Gamma Camera مدالیته‌ی جداست و رکورد مستقل آن در snapshot فعلی وجود ندارد. ایمنی باید دوز رادیودارو و CT، ALARA، ردیاب‌محوری دستور آماده‌سازی، بارداری/شیردهی و حفاظت کارکنان را پوشش دهد.",
+      "facets": {
+        "clinical_specialty": [
+          "nuclear_medicine"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "laryngoscope": {
+      "entity_kind": "airway_management_laryngoscope",
+      "review_status": "approved",
+      "related_ids": [
+        "ventilators"
+      ],
+      "notes": "تعریف مطابق FDA 21 CFR 868.5530/5540: مشاهده و روشن‌سازی راه هوایی فوقانی و کمک به جای‌گذاری لوله تراشه. Types: rigid direct، video، flexible/fiberoptic. Macintosh/Miller هندسه تیغه؛ LED منبع نور؛ single-use وضعیت مصرف است. مسیر فعلی منو زیر ENT diagnostics است و باید در بازطراحی نهایی به airway/anesthesia منتقل شود.",
+      "facets": {
+        "clinical_specialty": [
+          "otolaryngology",
+          "anesthesiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "polysomnography": {
+      "entity_kind": "sleep_diagnostic_system",
+      "review_status": "approved",
+      "related_ids": [
+        "eeg",
+        "pulse_oximetry"
+      ],
+      "notes": "بازبینی محتوایی تکمیل شد. PSG برای sleep staging به EEG/EOG/chin EMG و کانال‌های تکمیلی ECG، airflow، respiratory effort و SpO₂ نیاز دارد. HSAT معمولاً مرحله‌بندی خواب ندارد و PSG خانگی نیست؛ ارزیابی نارکولپسی معمولاً PSG شبانه و سپس MSLT می‌خواهد. Split-night و PAP titration پروتکل‌اند، نه نوع سخت‌افزار.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "pulse_oximetry": {
+      "entity_kind": "patient_monitoring_device",
+      "review_status": "approved",
+      "related_ids": [
+        "ecg_monitors"
+      ],
+      "notes": "بازبینی تکمیل شد. SpO₂ برآورد نوری است، نه اندازه‌گیری مستقیم ABG. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط اضافه شد؛ در پوست تیره‌تر احتمال بیش‌برآورد و ضرورت تفسیر همراه علائم/روند تصریح شد.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory",
+          "critical_care"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "audiogram": {
+      "entity_kind": "audiometry_equipment",
+      "review_status": "approved",
+      "canonical_name_en": "Audiometer",
+      "canonical_name_fa": "دستگاه شنوایی‌سنج (آدیومتر)",
+      "related_ids": [
         "audiometry_equipment"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: audiogram ID به Audiometer (دستگاه) اشاره دارد؛ Audiometry Equipment به‌عنوان خانواده‌ی مستقل شامل audiometer، tympanometer، OAE و ABR/ASSR بازتعریف شد. آدیوگرام نمودار خروجی است، نه دستگاه. ادغام/تغییر شناسه‌ها انجام نشده است."
+      "notes": "شناسه قدیمی audiogram به دستگاه Audiometer اشاره دارد؛ برچسب منو به آدیومتر اصلاح می‌شود. Audiogram نمودار خروجی آزمون است.",
+      "facets": {
+        "clinical_specialty": [
+          "audiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
     },
-    {
-      "priority": "high",
-      "ids": [
-        "portable_glucose",
+    "eeg": {
+      "entity_kind": "neurophysiology_diagnostic_equipment",
+      "review_status": "approved",
+      "related_ids": [
+        "eeg_machines"
+      ],
+      "notes": "EEG ثبت روش تشخیصی و eeg_machines سخت‌افزار acquisition system است؛ دو شناسه و دو صفحه با دامنه متفاوت حفظ می‌شوند و ادغام نمی‌شوند. تصویر eeg_machines در صف اصلاح دارایی تصویری است.",
+      "facets": {
+        "clinical_specialty": [
+          "neurology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "eeg_machines": {
+      "entity_kind": "neurophysiology_diagnostic_equipment",
+      "review_status": "approved",
+      "related_ids": [
+        "eeg"
+      ],
+      "notes": "سامانه اخذ EEG از روش تشخیصی EEG تفکیک شده؛ شناسه حفظ می‌شود. تصویر فعلی با ECG اشتباه است و در صف اصلاح دارایی تصویری قرار دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "neurology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "audiometry_equipment": {
+      "entity_kind": "audiometry_equipment_family",
+      "review_status": "approved",
+      "related_ids": [
+        "audiogram"
+      ],
+      "notes": "خانواده تجهیزات شنوایی‌سنجی مستقل از رکورد Audiometer است؛ دو شناسه حفظ می‌شوند و ادغام نمی‌شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "audiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "portable_glucose": {
+      "entity_kind": "blood_glucose_meter",
+      "review_status": "approved",
+      "related_ids": [
         "home_glucose",
         "contine_glucose"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: portable_glucose و home_glucose هر دو SMBG هستند و تفاوت home/portable محل استفاده است؛ CGM مستقل و مبتنی بر گلوکز مایع بینابینی است. SMBG به نوار/لنست/کنترل محلول و CGM به خطای زمانی بین خون و مایع بینابینی و کالیبراسیون مدل‌محور وابسته است. شناسه‌ها تا تصمیم منو/DB حفظ شوند."
+      "notes": "SMBG قابل‌حمل؛ تفاوت با home_glucose در زمینه استفاده است، نه فناوری اندازه‌گیری. هر دو شناسه حفظ می‌شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "endocrinology"
+        ],
+        "care_setting": [
+          "home_care",
+          "clinic",
+          "hospital"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
     },
-    {
-      "priority": "medium",
-      "ids": [
-        "automatic_pressure",
+    "home_glucose": {
+      "entity_kind": "blood_glucose_meter",
+      "review_status": "approved",
+      "related_ids": [
+        "portable_glucose",
+        "contine_glucose"
+      ],
+      "notes": "SMBG خانگی؛ زمینه استفاده با portable_glucose متفاوت است، نه فناوری. هر دو شناسه حفظ می‌شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "endocrinology"
+        ],
+        "care_setting": [
+          "home_care",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "automatic_pressure": {
+      "entity_kind": "automated_blood_pressure_monitor",
+      "review_status": "approved",
+      "related_ids": [
         "manual_pressure",
         "home_blood"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: automatic BP بر پایه‌ی oscillometric و manual BP بر پایه‌ی صداهای Korotkoff است؛ home_blood زمینه‌ی استفاده و نه فناوری مستقل است. دستگاه بازویی اعتبارسنجی‌شده، کاف درست، استراحت/پوزیشن و دو اندازه‌گیری ثبت شدند؛ بررسی سالانه‌ی دقت با دستگاه مرجع از «کالیبراسیون سالانه‌ی خانگی» تفکیک شد."
+      "notes": "بازبینی تکمیل شد. اندازه‌گیری بر پایه‌ی oscillometric و تخمین الگوریتمی SBP/DBP است؛ کاف معتبر و متناسب، پوزیشن، استراحت، عدم صحبت و تکرار اندازه‌گیری در safety ثبت شد.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "manual_pressure": {
+      "entity_kind": "manual_blood_pressure_monitor",
+      "review_status": "approved",
+      "related_ids": [
+        "automatic_pressure",
+        "home_blood"
+      ],
+      "notes": "بازبینی محتوایی تکمیل شد. روش سمعی با Korotkoff sounds و تخلیه‌ی کنترل‌شده‌ی کاف (حدود 2–3 mmHg/s) توضیح داده شد؛ دقت وابسته به مهارت، کاف، پوزیشن و کالیبراسیون است و برتری ذاتی نسبت به روش خودکار ادعا نمی‌شود.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "home_blood": {
+      "entity_kind": "home_blood_pressure_monitor_family",
+      "review_status": "approved",
+      "related_ids": [
+        "automatic_pressure",
+        "manual_pressure"
+      ],
+      "notes": "بازبینی تکمیل شد. Home BP زمینه‌ی استفاده است نه فناوری جدا؛ دستگاه بازویی اعتبارسنجی‌شده ترجیح دارد. پروتکل AHA برای استراحت، پوزیشن، پرهیز ۳۰ دقیقه‌ای، دو اندازه‌گیری و مقایسه‌ی سالانه با دستگاه کلینیک جایگزین ادعای کالیبراسیون سالانه‌ی خانگی شد.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "home_care",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "ecg": {
+      "entity_kind": "electrocardiograph",
+      "review_status": "approved",
+      "related_ids": [
+        "ecg_monitors"
+      ],
+      "notes": "بازبینی محتوایی تکمیل شد. ECG ثبت کوتاه‌مدت فعالیت الکتریکی است؛ ۱۰ الکترود، ۱۲ لید استاندارد می‌سازند. یافته‌ی ECG به‌تنهایی تشخیص قطعی ایسکمی/آسیب قلبی نیست و باید بالینی تفسیر شود؛ پایش طولانی‌مدت در ecg_monitors جداست.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "ecg_monitors": {
+      "entity_kind": "cardiac_patient_monitor",
+      "review_status": "approved",
+      "related_ids": [
+        "ecg"
+      ],
+      "notes": "بازبینی محتوایی تکمیل شد. Holter/Event/Patch/telemetry برای پایش طولانی‌مدت از ECG تشخیصی کوتاه‌مدت جدا هستند؛ ایمنی پوست/چسب، جای‌گذاری، event marker/ثبت علائم، محدودیت آب/شارژ وابسته به مدل و عدم جایگزینی ارزیابی فوری علائم شدید ثبت شد.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "fetal_heart_rate": {
+      "entity_kind": "fetal_monitoring_device",
+      "review_status": "approved",
+      "related_ids": [
+        "fetals",
+        "neonatal_monitors"
+      ],
+      "notes": "صفحه به داپلر مستقل FHR محدود است؛ CTG صفحه جداگانه دارد. تصویر فعلی CTG است و در صف اصلاح دارایی تصویری قرار دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "obstetrics_gynecology",
+          "neonatal_care"
+        ],
+        "care_setting": [
+          "maternity_unit",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "fetals": {
+      "entity_kind": "cardiotocography_system",
+      "review_status": "approved",
+      "related_ids": [
+        "fetal_heart_rate",
+        "maternal",
+        "neonatal_monitors"
+      ],
+      "notes": "بازبینی انجام شد. CTG شامل FHR و فعالیت رحم است؛ TOCO فعالیت رحم را غیرمستقیم ثبت می‌کند، FSE سیگنال ECG جنین و IUPC فشار داخل رحم را می‌سنجد. تفسیر باید با وضعیت مادر/جنین و زمینه‌ی antepartum یا intrapartum انجام شود؛ نمودار به‌تنهایی تشخیص نیست.",
+      "facets": {
+        "clinical_specialty": [
+          "obstetrics_gynecology"
+        ],
+        "care_setting": [
+          "maternity_unit",
+          "hospital"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "prosthes": {
+      "entity_kind": "prosthetics_orthotics_collection",
+      "review_status": "approved",
+      "related_ids": [
+        "prosthetics"
+      ],
+      "notes": "مجموعه معرفی دو خانواده ارتز و پروتز؛ فیکساتور خارجی در زیرشاخه تثبیت جراحی ارتوپدی قرار گرفته است.",
+      "facets": {
+        "clinical_specialty": [
+          "orthopedics"
+        ],
+        "care_setting": [
+          "clinic",
+          "rehabilitation_center"
+        ],
+        "equipment_role": [
+          "collection"
+        ]
+      }
+    },
+    "prosthetics": {
+      "entity_kind": "external_limb_prosthesis_family",
+      "review_status": "approved",
+      "related_ids": [
+        "prosthes"
+      ],
+      "notes": "دامنه به پروتز اندام فوقانی/تحتانی محدود شد. سطح قطع عضو از روش کنترل (passive/body-powered/myoelectric) تفکیک شد؛ osseointegration روش اتصال است، sports کاربرد خاص، و neural/biohybrid بیشتر پژوهشی‌اند.",
+      "facets": {
+        "clinical_specialty": [
+          "orthopedics"
+        ],
+        "care_setting": [
+          "clinic",
+          "rehabilitation_center"
+        ],
+        "equipment_role": [
+          "rehabilitation"
+        ]
+      }
+    },
+    "home_respiratory_equipment": {
+      "entity_kind": "equipment_collection",
+      "review_status": "approved",
+      "related_ids": [
+        "oxygen",
+        "nebulizers",
+        "ventilators"
+      ],
+      "notes": "صفحه مجموعه‌ای و راهنمای تجهیزات تنفسی خانگی است؛ اکنون در منوی فعال زیر حمایت تنفسی قرار دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory"
+        ],
+        "care_setting": [
+          "home_care",
+          "hospital"
+        ],
+        "equipment_role": [
+          "collection",
+          "patient_support"
+        ]
+      }
+    },
+    "physical_therapy": {
+      "entity_kind": "equipment_collection",
+      "review_status": "approved",
+      "related_ids": [
+        "electrotherapy",
+        "tens_units",
+        "ems_units"
+      ],
+      "notes": "صفحه‌ی مجموعه‌ای برای تمرین قدرتی/عملکردی، عوامل فیزیکی درمان و ابزارهای ارزیابی است؛ دستگاه واحد نیست. TENS و EMS صفحه‌های دستگاهی جدا دارند؛ الکتروتراپی یک مجموعه از تحریک الکتریکی است. اولتراسوند، لیزر و موج شوکی انرژی صوتی/نوری/مکانیکی دارند، نه جریان الکتریکی.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "rehabilitation_center",
+          "clinic"
+        ],
+        "equipment_role": [
+          "collection",
+          "rehabilitation"
+        ]
+      }
+    },
+    "electrotherapy": {
+      "entity_kind": "electrical_stimulation_modality_collection",
+      "review_status": "approved",
+      "related_ids": [
+        "tens_units",
+        "ems_units"
+      ],
+      "notes": "به مجموعه‌ی روش‌های تحریک الکتریکی محدود شد: TENS، NMES/EMS، FES و IFC. اولتراسوند، لیزر و موج شوکی از Types خارج و به عوامل فیزیکی مرتبط منتقل شدند؛ DC/AC ویژگی سیگنال‌اند نه نوع دستگاه.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "rehabilitation_center",
+          "clinic"
+        ],
+        "equipment_role": [
+          "collection",
+          "rehabilitation"
+        ]
+      }
+    },
+    "blood_analyzers": {
+      "entity_kind": "clinical_blood_analyzer_family",
+      "review_status": "approved",
+      "related_ids": [
+        "spectrophotometers",
+        "electrophoresis"
+      ],
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. خانواده‌ها بر اساس hematology، clinical chemistry، coagulation/hemostasis، blood gas و immunoassay تفکیک شدند؛ CBC/PT/INR/الکترولیت آزمون‌اند، نه نوع دستگاه. ایمنی بر ارزیابی ریسک نمونه، کنترل آئروسل، PPE متناسب، sharps، جلوگیری از carryover و QC تأکید دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "laboratory"
+        ],
+        "care_setting": [
+          "laboratory"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "electrophoresis": {
+      "entity_kind": "clinical_electrophoresis_apparatus",
+      "review_status": "approved",
+      "related_ids": [
+        "blood_analyzers",
+        "spectrophotometers"
+      ],
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. slab-gel و capillary پیکربندی دستگاه؛ agarose/PAGE محیط جداسازی؛ IEF/2D روش و SPEP کاربرد آزمایش‌اند. خطر ولتاژ بالا، acrylamide monomer، EtBr، UV و دفع پسماند تفکیک و اصلاح شد.",
+      "facets": {
+        "clinical_specialty": [
+          "laboratory"
+        ],
+        "care_setting": [
+          "laboratory"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "surgical_instruments": {
+      "entity_kind": "surgical_instrument_family",
+      "review_status": "approved",
+      "notes": "خانواده ابزارهای دستی و غیرهمسان است؛ در فهرست دستگاه‌های فعال به‌عنوان یک دستگاه منفرد مدل نشود.",
+      "facets": {
+        "clinical_specialty": [
+          "surgery"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "infusion_pumps": {
+      "entity_kind": "infusion_pump_family",
+      "review_status": "approved",
+      "related_ids": [
+        "blood_pumps"
+      ],
+      "notes": "سازوکارهای حجمی، سرنگی و الاستومری از کاربردهای تخصصی PCA، انسولین و تغذیه روده‌ای جدا شدند. Ambulatory، Smart و Multi-channel ویژگی/پیکربندی‌اند، نه سازوکار مستقل. با پمپ خون برون‌بدنی ادغام نشود.",
+      "facets": {
+        "clinical_specialty": [
+          "critical_care"
+        ],
+        "care_setting": [
+          "hospital",
+          "icu",
+          "ambulance"
+        ],
+        "equipment_role": [
+          "life_support"
+        ]
+      }
+    },
+    "blood_pumps": {
+      "entity_kind": "extracorporeal_blood_pump_family",
+      "review_status": "approved",
+      "related_ids": [
+        "dialysis",
+        "infusion_pumps"
+      ],
+      "notes": "دامنه به پمپ خون مدار خارج‌بدنی محدود شد. انواع پیش‌نویس: Roller/Peristaltic و Centrifugal. پمپ انفوزیون مستقل است؛ VAD/ECMO/CPB سامانه‌های کامل یا خانواده‌های مرتبط‌اند. Piston/Diaphragm از Types حذف شدند.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology",
+          "critical_care"
+        ],
+        "care_setting": [
+          "hospital",
+          "icu",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "life_support"
+        ]
+      }
+    },
+    "catheters": {
+      "entity_kind": "invasive_cardiovascular_device_family",
+      "review_status": "approved",
+      "related_ids": [
+        "stents"
+      ],
+      "notes": "ابزار مداخله‌ای داخل عروقی است، نه ایمپلنت دائمی؛ زیرنوع‌های تشخیصی و درمانی حفظ شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "interventional"
+        ]
+      }
+    },
+    "stents": {
+      "entity_kind": "implantable_device_family",
+      "review_status": "approved",
+      "related_ids": [
+        "catheters"
+      ],
+      "notes": "وسیله کاشتنی داخل عروق/مجاری است و با کاتتر تفاوت دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "interventional"
+        ]
+      }
+    },
+    "implantable": {
+      "entity_kind": "implantable_cardioverter_defibrillator",
+      "review_status": "approved",
+      "related_ids": [
+        "pacemaker"
+      ],
+      "notes": "این شناسه محتوای ICD را دارد، نه مجموعه‌ی عمومی implantable. انواع: transvenous، S-ICD، EV-ICD و CRT-D. CRT-P پیس‌میکر بازهمگام‌ساز بدون شوک است و در related قرار دارد. نام نمایشی فعلی منو «دفیبریلاتورهای کاشتنی» درست است؛ id فنی legacy است.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "interventional"
+        ]
+      }
+    },
+    "spirometer": {
+      "entity_kind": "diagnostic_spirometer",
+      "review_status": "approved",
+      "notes": "بازبینی ایمنی و QA تکمیل شد: برای اسپیرومترهای آزمایشگاهی، daily calibration verification با سرنگ 3-L در چند نرخ جریان از calibration procedure تفکیک شد؛ دهانی/فیلتر یک‌بارمصرف یا بازفرآوری‌شده و ثبت QC/سرویس تصریح شد. Incentive Spirometer وسیله‌ی تمرینی جداست.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "pacemaker": {
+      "entity_kind": "implantable_pacemaker_system",
+      "review_status": "approved",
+      "related_ids": [
+        "implantable"
+      ],
+      "notes": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای تشخیص آریتمی بطنی و شوک درمانی. انواع دائمی: single/dual chamber، CRT-P و leadless؛ pacing موقت باید جدا ثبت شود. رکورد در دیتابیس هست اما هنوز مسیر منویی ندارد.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "interventional"
+        ]
+      }
+    },
+    "dialysis": {
+      "entity_kind": "hemodialysis_delivery_system",
+      "review_status": "approved",
+      "related_ids": [
+        "blood_pumps"
+      ],
+      "notes": "تعریف به سامانه همودیالیز محدود شد. APD Cycler دستگاه دیالیز صفاقی است و CAPD تعویض دستی بدون دستگاه برقی؛ این دو نباید با همودیالیز ادغام شوند. اجزای سامانه شامل دیالایزر، مدار، پمپ خون، تصفیه آب و کنترل/هشدار است.",
+      "facets": {
+        "clinical_specialty": [
+          "nephrology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "oxygen": {
+      "entity_kind": "oxygen_concentrator",
+      "review_status": "approved",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "Stationary/portable پیکربندی‌اند؛ continuous-flow و pulse-dose حالت تحویل‌اند. سیلندر فشرده و اکسیژن مایع منابع مستقل اکسیژن‌اند، نه انواع اکسیژن‌ساز. تنظیمات pulse-dose معادل L/min جریان پیوسته نیست.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory"
+        ],
+        "care_setting": [
+          "home_care",
+          "hospital"
+        ],
+        "equipment_role": [
+          "life_support"
+        ]
+      }
+    },
+    "nebulizers": {
+      "entity_kind": "nebulizer",
+      "review_status": "approved",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "Types بر اساس سازوکار تولید آئروسل بازنویسی شد: jet/compressor، ultrasonic و vibrating mesh. نوع دستی حذف شد؛ تمیزکاری/ضدعفونی باید تابع دستور سازنده باشد.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory"
+        ],
+        "care_setting": [
+          "home_care",
+          "clinic",
+          "hospital"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "ventilators": {
+      "entity_kind": "mechanical_ventilator_family",
+      "review_status": "approved",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "تهاجمی و غیرتهاجمی به‌عنوان رابط/نوع حمایت جدا شدند. CPAP/BiPAP از Types خارج و در related technologies ثبت شدند؛ حالت‌های volume/pressure control نوع دستگاه نیستند. حمل‌ونقل، منزل و گروه سنی پیکربندی/کاربردند.",
+      "facets": {
+        "clinical_specialty": [
+          "respiratory",
+          "critical_care"
+        ],
+        "care_setting": [
+          "hospital",
+          "icu",
+          "ambulance"
+        ],
+        "equipment_role": [
+          "life_support"
+        ]
+      }
+    },
+    "tens_units": {
+      "entity_kind": "transcutaneous_electrical_nerve_stimulator",
+      "review_status": "approved",
+      "related_ids": [
+        "electrotherapy",
+        "ems_units"
+      ],
+      "notes": "دستگاه TENS برای تحریک سطحی اعصاب و تسکین موقت درد است؛ EMS/NMES برای انقباض عضله به کار می‌رود. دستی/دیجیتال/قابل‌حمل/چندکاناله ویژگی پیکربندی‌اند، نه انواع مستقل.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "rehabilitation_center",
+          "home_care"
+        ],
+        "equipment_role": [
+          "rehabilitation"
+        ]
+      }
+    },
+    "ems_units": {
+      "entity_kind": "powered_muscle_stimulator",
+      "review_status": "approved",
+      "related_ids": [
+        "electrotherapy",
+        "tens_units"
+      ],
+      "notes": "EMS/NMES با الکترود پوستی انقباض عضله ایجاد می‌کند. کاربرد توان‌بخشی پزشکی از Muscle Conditioning غیرپزشکی و FES عملکردی تفکیک شد؛ portable/home/multichannel ویژگی طراحی‌اند.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "rehabilitation_center",
+          "clinic"
+        ],
+        "equipment_role": [
+          "rehabilitation"
+        ]
+      }
+    },
+    "external_fixators": {
+      "entity_kind": "external_orthopedic_fixation_system",
+      "review_status": "approved",
+      "notes": "فیکساتور خارجی دستگاه جراحی تثبیت استخوان با پین/سیم و قاب بیرونی است؛ با prosthesis و orthosis ادغام نشود. انواع بر اساس پیکربندی قاب: unilateral/monolateral، circular، hybrid و hexapod/spatial. FDA complication list شامل pin-tract infection، delayed union و شکستگی است.",
+      "facets": {
+        "clinical_specialty": [
+          "orthopedics"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "therapy_laser": {
+      "entity_kind": "therapeutic_photobiomodulation_laser",
+      "review_status": "approved",
+      "related_ids": [
+        "derma_laser",
+        "dental_lasers",
+        "surgical_laser"
+      ],
+      "notes": "به PBM/LLLT و HILT در فیزیوتراپی محدود شد. کلاس‌های 1/2/3B/4 طبقه‌بندی خطر محصول‌اند، نه نوع درمان؛ pulse/continuous حالت تابش است. لیزرهای CO2/Nd:YAG/Er:YAG جراحی/پوست/دندان به‌عنوان فناوری مرتبط ثبت شدند.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "rehabilitation_center",
+          "clinic"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "derma_laser": {
+      "entity_kind": "dermatologic_laser_system",
+      "review_status": "approved",
+      "related_ids": [
+        "surgical_laser"
+      ],
+      "notes": "Types بر اساس محیط/طول موج لیزرهای CO2، Er:YAG، Alexandrite، Nd:YAG و PDL بازنویسی شد. IPL از انواع خارج شد چون نور چندطول‌موجی غیرلیزری است؛ Q-switched/Picosecond حالت پالس است نه محیط لیزری مستقل.",
+      "facets": {
+        "clinical_specialty": [
+          "dermatology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "dental_lasers": {
+      "entity_kind": "dental_laser_system",
+      "review_status": "approved",
+      "related_ids": [
+        "surgical_laser"
+      ],
+      "notes": "Types بر اساس محیط/طول موج diode، Nd:YAG، Er:YAG، Er,Cr:YSGG و CO2 تفکیک شد؛ کاربرد hard/soft tissue تابع جذب بافت و پارامترهاست. PBM/PDT و electrosurgery در related technologies قرار گرفتند.",
+      "facets": {
+        "clinical_specialty": [
+          "dentistry"
+        ],
+        "care_setting": [
+          "dental_clinic"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "surgical_laser": {
+      "entity_kind": "surgical_laser_system_family",
+      "review_status": "approved",
+      "related_ids": [
+        "derma_laser",
+        "dental_lasers"
+      ],
+      "notes": "Types بر اساس منبع لیزر و کاربرد جراحی (CO2، Argon، Diode، Nd:YAG، Ho:YAG، Excimer) بازنویسی شد. EVLT یک روش است، IPL غیرلیزر و dermatology/dental laser صفحات تخصصی جدا هستند. کلاس ایمنی از نوع/کاربرد دستگاه تفکیک شد.",
+      "facets": {
+        "clinical_specialty": [
+          "surgery"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "otoscope": {
+      "entity_kind": "direct_otoscope",
+      "review_status": "approved",
+      "related_ids": [
+        "ear_endoscopes",
+        "endoscopy"
+      ],
+      "notes": "اتوسکوپ مستقیم دستگاه دستی با منبع نور، بزرگ‌نمایی اپتیکی و اسپکولوم برای مجرای گوش خارجی و پرده گوش است. Video/Digital پیکربندی تصویربرداری؛ LED نوع منبع نور؛ Pneumatic قابلیت ارزیابی تحرک پرده است. با otoendoscope اشتباه نشود.",
+      "facets": {
+        "clinical_specialty": [
+          "otolaryngology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "ear_endoscopes": {
+      "entity_kind": "otoendoscope_family",
+      "review_status": "approved",
+      "related_ids": [
+        "otoscope",
+        "endoscopy"
+      ],
+      "notes": "اتوآندوسکوپ صلب/انعطاف‌پذیر با اپتیک و نور برای مشاهده تخصصی گوش است. 0/30/45 درجه ویژگی زاویه دید؛ video/HD پیکربندی تصویر؛ 3D بدون مشخصات مدل نباید نوع عمومی معرفی شود. استفاده از اسکوپ صلب نیازمند مهارت برای پیشگیری از آسیب است.",
+      "facets": {
+        "clinical_specialty": [
+          "otolaryngology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "endoscopy": {
+      "entity_kind": "endoscope_family_collection",
+      "review_status": "approved",
+      "related_ids": [
+        "ear_endoscopes"
+      ],
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. اسکوپ‌های انعطاف‌پذیر حساس به حرارت مانند GI/bronchoscope حداقل HLD پس از هر بیمار؛ اسکوپ‌های صلب واردشونده به بافت استریل در صورت تحمل حرارت sterilization؛ ابزارهای برنده/بیوپسی sterilization یا single-use. پیش‌تمیزکاری، leak test، تمیزکاری کانال‌ها، AER سازگار، خشک‌سازی و مستندسازی تفکیک شدند.",
+      "facets": {
+        "clinical_specialty": [
+          "gastroenterology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "spectrophotometers": {
+      "entity_kind": "spectrophotometer",
+      "review_status": "approved",
+      "related_ids": [
+        "blood_analyzers",
+        "electrophoresis"
+      ],
+      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. UV-Vis/NIR دامنه‌ی طیفی؛ single/double beam و diode-array پیکربندی‌اند؛ fluorometer بر پایه‌ی نشر نور، ابزار جداست. خطر UV، interlock، حلال‌ها، کووت و محافظت از سطوح اپتیکی به safety افزوده شد.",
+      "facets": {
+        "clinical_specialty": [
+          "laboratory"
+        ],
+        "care_setting": [
+          "laboratory"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "ct_scan": {
+      "entity_kind": "computed_tomography_system",
+      "review_status": "approved",
+      "notes": "بازبینی محتوایی تعریف و تفکیک اسکنر/پروتکل انجام شد. Single-slice و MDCT معماری، dual-energy فناوری طیفی، axial/helical روش اخذ و CTA/HRCT/low-dose/perfusion پروتکل‌اند. CBCT هندسه‌ی جداگانه است. ایمنی بر توجیه اسکن، پروتکل متناسب با بیمار، محدودکردن scan range/phases و پایش CTDIvol/DLP تأکید دارد؛ شیلد بیمار به‌صورت روتین توصیه نمی‌شود.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "fluoroscopy": {
+      "entity_kind": "fluoroscopy_system",
+      "review_status": "approved",
+      "notes": "بازبینی محتوایی انجام شد. Fixed R/F، mobile C-arm و mini C-arm پیکربندی‌اند؛ pulsed/continuous حالت اخذ و flat-panel/image intensifier نوع آشکارسازند. کنترل دوز شامل نرخ پالس/فریم، نرخ دوز، زمان تابش، collimation، فاصله و ثبت شاخص‌های دوز است. PPE و شیلدهای کمکی برای کارکنان از شیلد بیمار تفکیک شدند.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "echocardiography": {
+      "entity_kind": "specialized_cardiac_ultrasound_application",
+      "review_status": "approved",
+      "related_ids": [
+        "ultrasound"
+      ],
+      "notes": "بازبینی انجام شد. اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler/3D حالت و Stress پروتکل‌اند. ایمنی TTE خارجی با LLD و TEE داخلی با HLD پس از هر بیمار و پوشش یک‌بارمصرف تفکیک شد؛ ALARA و TI/MI لحاظ شدند.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "neonatal_monitors": {
+      "entity_kind": "neonatal_multiparameter_monitor",
+      "review_status": "approved",
+      "related_ids": [
+        "fetals",
+        "maternal"
+      ],
+      "notes": "بازبینی محتوایی تکمیل شد. این خانواده به پایش پس از تولد محدود است؛ CTG جنین، انکوباتور و وارمر خانواده‌های جدا هستند. سازگاری حسگر با وزن/سن، حفاظت پوست، تنظیم و پاسخ به آلارم و تفسیر در بستر بالینی تصریح شد.",
+      "facets": {
+        "clinical_specialty": [
+          "neonatal_care"
+        ],
+        "care_setting": [
+          "hospital",
+          "icu",
+          "maternity_unit"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "defibr": {
+      "entity_kind": "external_defibrillator_system",
+      "review_status": "approved",
+      "related_ids": [
+        "implantable",
+        "pacemaker"
+      ],
+      "notes": "این رکورد فقط دفیبریلاتور خارجی را پوشش می‌دهد: AED نیمه‌خودکار/تمام‌خودکار و Manual External Defibrillator. ICD کاشتنی در رکورد implantable جداست؛ WCD و pacemaker نیز خانواده‌های مرتبط اما متمایزند. Synchronized cardioversion حالت درمانی است؛ biphasic/monophasic شکل موج است.",
+      "facets": {
+        "clinical_specialty": [
+          "cardiology",
+          "emergency_medicine"
+        ],
+        "care_setting": [
+          "hospital",
+          "emergency",
+          "ambulance"
+        ],
+        "equipment_role": [
+          "life_support"
+        ]
+      }
+    },
+    "contine_glucose": {
+      "entity_kind": "continuous_glucose_monitoring_system",
+      "review_status": "approved",
+      "related_ids": [
+        "home_glucose",
+        "portable_glucose"
+      ],
+      "notes": "CGM گلوکز مایع بینابینی را می‌سنجد؛ fingerstick فقط در صورت اختلاف با علائم، خطای حسگر یا دستور مدل انجام شود. کالیبراسیون دستی فقط برای مدل‌هایی که نیاز دارند؛ CGMهای factory-calibrated نباید خودسرانه کالیبره شوند.",
+      "facets": {
+        "clinical_specialty": [
+          "endocrinology"
+        ],
+        "care_setting": [
+          "home_care",
+          "clinic"
+        ],
+        "equipment_role": [
+          "monitoring"
+        ]
+      }
+    },
+    "dental_units": {
+      "entity_kind": "integrated_dental_unit",
+      "review_status": "approved",
+      "notes": "Types بر اساس نصب/جابه‌جایی: fixed integrated، mobile و portable. Over-patient/rear/side/split چیدمان delivery؛ digital/advanced/surgical ویژگی یا کاربردند، نه انواع انحصاری یونیت.",
+      "facets": {
+        "clinical_specialty": [
+          "dentistry"
+        ],
+        "care_setting": [
+          "dental_clinic"
+        ],
+        "equipment_role": [
+          "therapeutic"
+        ]
+      }
+    },
+    "dermatoscopes": {
+      "entity_kind": "dermatoscope",
+      "review_status": "approved",
+      "notes": "Types بر اساس polarization و contact/non-contact و digital/video بازنویسی شد. LED منبع نور، zoom بزرگ‌نمایی و handheld/smartphone/stationary فرم دستگاه‌اند. Dermoscopy کمک به ارزیابی است، نه تشخیص قطعی ملانوما؛ biopsy/histopathology در موارد لازم مکمل است.",
+      "facets": {
+        "clinical_specialty": [
+          "dermatology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "electrocautery": {
+      "entity_kind": "electrosurgical_generator_legacy_label_electrocautery",
+      "review_status": "approved",
+      "notes": "تصویر این رکورد ژنراتور ESU مونополار/بای‌پولار است؛ جریان RF از بافت عبور می‌کند. الکتروکوتر حرارتی واقعی نوک گرم‌شده دارد و جریان از بیمار عبور نمی‌کند؛ در related جدا شده. Cut/Coag/Blend حالت خروجی و APC تکنیک/ماژول تخصصی است.",
+      "facets": {
+        "clinical_specialty": [
+          "surgery"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "ophthalmoscope": {
+      "entity_kind": "ophthalmoscope",
+      "review_status": "approved",
+      "notes": "محتوای Direct/Indirect تکمیل است؛ تصویر فعلی slit-lamp است و در صف اصلاح دارایی تصویری قرار دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "ophthalmology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "slit_lamp": {
+      "entity_kind": "slit_lamp_biomicroscope",
+      "review_status": "approved",
+      "notes": "میکروسکوپ دوچشمی با پرتو شکافی قابل‌تنظیم برای بخش قدامی چشم؛ عدسی کمکی امکان مشاهده‌ی بخش خلفی را می‌دهد. Table-mounted، portable و digital imaging پیکربندی‌اند؛ confocal microscopy ابزار مستقل است. تصویر فعلی با دستگاه مطابقت دارد.",
+      "facets": {
+        "clinical_specialty": [
+          "ophthalmology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "tonometer": {
+      "entity_kind": "intraocular_pressure_tonometer",
+      "review_status": "approved",
+      "notes": "بازبینی ایمنی با بیانیه‌ی مشترک AAO/AGS سال 2026 به‌روزرسانی شد: برای GAT در استفاده‌ی معمول، LLD سازگار با IFU کافی است و HLD روتین توصیه نمی‌شود؛ در عفونت فعال/خطر ویروسی، روش جایگزین، نوک یک‌بارمصرف یا HLD معتبر متناسب با شرایط لازم است. آسیب منشور ناشی از مواد/زمان تماس و اثر آن بر دقت IOP نیز تصریح شد.",
+      "facets": {
+        "clinical_specialty": [
+          "ophthalmology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "emg": {
+      "entity_kind": "electromyography_system",
+      "review_status": "approved",
+      "related_ids": [
+        "eeg",
+        "tms_machines"
+      ],
+      "notes": "Needle EMG، surface EMG، SFEMG و HD-sEMG روش/پیکربندی ثبت‌اند. NCS/NCV آزمون جداگانه‌ی هدایت عصب است که ممکن است با همان سامانه‌ی الکترودیاگنوستیک انجام شود.",
+      "facets": {
+        "clinical_specialty": [
+          "neurology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic",
+          "monitoring"
+        ]
+      }
+    },
+    "mri": {
+      "entity_kind": "magnetic_resonance_imaging_system",
+      "review_status": "approved",
+      "related_ids": [
+        "ct_scan",
+        "pet_scan"
+      ],
+      "notes": "قدرت میدان و هندسه‌ی دهانه دو محور مستقل‌اند. fMRI/DWI/DTI/MRA/MRS/MRCP پروتکل یا کاربردند، نه نوع اسکنر. MRI پرتو یونیزان ندارد اما میدان ایستا، گرادیان و RF خطر پرتابه، صدا، گرمایش و تداخل ایمپلنت ایجاد می‌کنند.",
+      "facets": {
+        "clinical_specialty": [
+          "radiology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "diagnostic"
+        ]
+      }
+    },
+    "patient_lifts": {
+      "entity_kind": "mechanical_patient_lift_system",
+      "review_status": "approved",
+      "related_ids": [
+        "pressure_relief"
+      ],
+      "notes": "Mobile floor lift، ceiling/overhead track و sit-to-stand خانواده‌های اصلی‌اند. manual/hydraulic/electric محرک، bariatric ظرفیت و sling لوازم جانبی‌اند. انتخاب باید بر اساس ارزیابی بیمار و safe working load باشد.",
+      "facets": {
+        "clinical_specialty": [
+          "rehabilitation"
+        ],
+        "care_setting": [
+          "clinic",
+          "rehabilitation_center"
+        ],
+        "equipment_role": [
+          "patient_support"
+        ]
+      }
+    },
+    "pressure_relief": {
+      "entity_kind": "pressure_redistribution_support_surface",
+      "review_status": "approved",
+      "related_ids": [
+        "patient_lifts"
+      ],
+      "notes": "Reactive foam/static air/gel از active alternating pressure و specialty low-air-loss/air-fluidized تفکیک شد. سطح حمایتی جایگزین repositioning و ارزیابی پوست نیست.",
+      "facets": {
+        "clinical_specialty": [
+          "critical_care"
+        ],
+        "care_setting": [
+          "clinic",
+          "rehabilitation_center"
+        ],
+        "equipment_role": [
+          "patient_support"
+        ]
+      }
+    },
+    "robo_surgical": {
+      "entity_kind": "robotically_assisted_surgical_system",
+      "review_status": "approved",
+      "related_ids": [
+        "surgical_instruments",
+        "endoscopy"
+      ],
+      "notes": "RAS تحت کنترل مستقیم جراح است و خودمختار نیست. Telemanipulation و robotic guidance/navigation دو معماری‌اند؛ Monarch/Ion رباتیک برونکوسکوپی/ناوبری تشخیصی‌اند، نه جراحی تله‌منیپولیشن.",
+      "facets": {
+        "clinical_specialty": [
+          "surgery"
+        ],
+        "care_setting": [
+          "hospital",
+          "operating_room"
+        ],
+        "equipment_role": [
+          "surgical"
+        ]
+      }
+    },
+    "tms_machines": {
+      "entity_kind": "transcranial_magnetic_stimulation_system",
+      "review_status": "approved",
+      "related_ids": [
+        "emg",
+        "eeg",
+        "electrotherapy"
+      ],
+      "notes": "Single-pulse، paired-pulse، rTMS و TBS پروتکل‌های پالس‌اند. Deep TMS هندسه‌ی کویل و nTMS ناوبری تصویری است. تشنج و آسیب شنوایی از ریسک‌های مهم‌اند؛ غربالگری ایمپلنت‌ها ضروری است.",
+      "facets": {
+        "clinical_specialty": [
+          "neurology"
+        ],
+        "care_setting": [
+          "hospital",
+          "clinic"
+        ],
+        "equipment_role": [
+          "therapeutic",
+          "interventional"
+        ]
+      }
+    }
+  },
+  "asset_review_queue": [
+    {
+      "priority": "high",
+      "ids": [
+        "eeg_machines"
+      ],
+      "issue": "تصویر فعلی با محتوای سامانه اخذ EEG هم‌خوان نیست؛ جایگزینی با تصویر واقعی EEG acquisition system لازم است."
+    },
+    {
+      "priority": "high",
+      "ids": [
+        "fetal_heart_rate"
+      ],
+      "issue": "تصویر فعلی CTG است، نه داپلر مستقل ضربان قلب جنین؛ تصویر مناسب Fetal Doppler لازم است."
+    },
+    {
+      "priority": "high",
+      "ids": [
+        "ophthalmoscope"
+      ],
+      "issue": "تصویر فعلی اسلیت‌لمپ است، نه افتالموسکوپ؛ تصویر درست باید جایگزین شود."
     },
     {
       "priority": "medium",
@@ -545,698 +1960,7 @@
         "ecg",
         "ecg_monitors"
       ],
-      "issue": "بازبینی محتوایی تکمیل شد: ECG تشخیصی کوتاه‌مدت از Holter/Event/Patch/telemetry جداست؛ ۱۰ الکترود ۱۲ لید استاندارد را می‌سازند و تفسیر خودکار جایگزین متخصص نیست. ایمنی پوست/چسب، ثبت علائم و محدودیت‌های دستگاه پایش طولانی‌مدت تکمیل شد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "fetal_heart_rate",
-        "fetals",
-        "neonatal_monitors",
-        "maternal"
-      ],
-      "issue": "بازبینی محتوایی تکمیل شد: Fetal Doppler فقط FHR متناوب را ثبت می‌کند؛ CTG شامل FHR و فعالیت رحم است (TOCO غیرمستقیم، FSE سیگنال ECG جنین، IUPC فشار رحم)؛ مانیتور نوزاد پس از تولد به کار می‌رود. تفسیر CTG باید در زمینه‌ی بالینی و با تفکیک antepartum/intrapartum انجام شود. دو مورد باز: تصویر رکورد fetal_heart_rate هنوز نمودار CTG است و به تصویر مناسب داپلر نیاز دارد؛ maternal فقط ورودی legacy/صفحه‌ی مجموعه بدون رکورد مستقل دیتابیس است. رکورد جدید یا تغییر DB بدون تأیید و داده‌ی معتبر ساخته نشود."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "physical_therapy",
-        "electrotherapy",
-        "tens_units",
-        "ems_units"
-      ],
-      "issue": "physical_therapy و electrotherapy صفحه‌های مجموعه‌اند؛ TENS و EMS دستگاه‌های مستقل‌اند. electrotherapy به تحریک الکتریکی (TENS/NMES/FES/IFC) محدود شد؛ اولتراسوند/لیزر/موج شوکی عوامل فیزیکی غیربرقی‌اند. در منو TENS/EMS زیر rehabilitation و دو مجموعه زیر orthopedic_therapeutic هستند؛ مسیرهای نهایی پس از تثبیت کل taxonomy بازبینی شوند."
-    },
-    {
-      "priority": "high",
-      "ids": [
-        "oxygen",
-        "home_respiratory_equipment",
-        "nebulizers",
-        "ventilators"
-      ],
-      "issue": "home_respiratory_equipment صفحه مجموعه است، نه دستگاه. رکوردهای مستقل موجود: oxygen، nebulizers، ventilators؛ CPAP/BiPAP هنوز رکورد جدا ندارند. در منوی فعلی فقط oxygen زیر این مجموعه است و دو رکورد دیگر زیر respiratory_equipment قرار دارند؛ اصلاح نهایی مسیرها تا تثبیت کل taxonomy باقی بماند."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "prosthes",
-        "prosthetics",
-        "external_fixators"
-      ],
-      "issue": "prosthes صفحه‌ی مجموعه‌ای برای دو خانواده‌ی جداست: پروتز جایگزین عضو غایب و ارتز از عضو موجود حمایت/اصلاح می‌کند. prosthetics جزئیات پروتز اندام را دارد؛ external_fixators سامانه جراحی تثبیت استخوان است و نباید با پروتز/ارتز ادغام شود. انواع فیکساتور بر اساس پیکربندی قاب بازنویسی شدند."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "therapy_laser",
-        "derma_laser",
-        "dental_lasers",
-        "surgical_laser"
-      ],
-      "issue": "طبقه‌بندی لیزرها باید سه محور را جدا کند: منبع/طول موج، کاربرد/تخصص و حالت تابش؛ کلاس 1/2/3B/4 کلاس خطر است نه نوع درمان. IPL نور پالسی غیرلیزری است؛ EVLT روش درمانی است نه نوع منبع لیزر. صفحات فیزیوتراپی، پوست، دندان و جراحی جدا نگه داشته شدند."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "otoscope",
-        "ear_endoscopes",
-        "endoscopy"
-      ],
-      "issue": "بازبینی محتوایی و طبقه‌بندی تکمیل شد: اتوسکوپ مستقیم ابزار دستی با نور/بزرگ‌نمایی/اسپکولوم است؛ اتوآندوسکوپ اسکوپ صلب/انعطاف‌پذیر با اپتیک/دوربین است. Otoscopy و Otoendoscopy تفکیک شدند. ایمنی Endoscopy بر HLD اسکوپ‌های انعطاف‌پذیر، استریلیزاسیون اسکوپ‌های صلب جراحی واردشونده به بافت استریل و استریل‌سازی ابزارهای برنده/بیوپسی تأکید دارد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "blood_analyzers",
-        "spectrophotometers",
-        "electrophoresis"
-      ],
-      "issue": "بازبینی محتوایی و ایمنی تکمیل شد: Blood Analyzer بر اساس خانواده‌ی واقعی دستگاه، Spectrophotometer بر اساس دامنه‌ی طیفی/پیکربندی نوری و Electrophoresis بر اساس slab-gel/capillary طبقه‌بندی شدند. آزمون‌ها و پارامترها از انواع دستگاه تفکیک شدند؛ ریسک زیستی نمونه، UV، حلال‌ها، ولتاژ بالا و مواد شیمیایی در safety تکمیل شد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "infusion_pumps",
-        "blood_pumps"
-      ],
-      "issue": "پمپ خون برون‌بدنی (roller/centrifugal) برای گردش خون در مدار است؛ پمپ انفوزیون دارو/مایع را تحویل می‌دهد. در پمپ انفوزیون، سازوکار حجمی/سرنگی/الاستومری از کاربردهای PCA/انسولین/تغذیه روده‌ای تفکیک شد؛ ادغام دو خانواده نادرست است."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "spirometer"
-      ],
-      "issue": "بازبینی محتوایی تکمیل شد: Incentive Spirometer وسیله‌ی تمرینی جداست؛ انواع تشخیصی بر اصل volume-displacement و flow-sensing طبقه‌بندی می‌شوند. QA شامل daily calibration verification با سرنگ 3-L و ثبت نتایج است؛ verification با recalibration تفاوت دارد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "laryngoscope"
-      ],
-      "issue": "لارنگوسکوپ برای مشاهده‌ی راه هوایی فوقانی و کمک به جای‌گذاری لوله تراشه است؛ انواع rigid direct، video و flexible/fiberoptic جدا شدند. Macintosh/Miller هندسه تیغه‌اند و LED منبع نور؛ نازولارنگوسکوپ ENT و برونکوسکوپ ابزارهای مرتبط اما با هدف متفاوت‌اند. مسیر فعلی منو زیر ENT diagnostics است و در بازطراحی نهایی باید به airway/anesthesia منتقل شود."
-    },
-    {
-      "priority": "high",
-      "ids": [
-        "pacemaker",
-        "implantable"
-      ],
-      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان دارند. CRT-P با CRT-D متفاوت است. defibr فقط دفیبریلاتور خارجی (AED/Manual) را پوشش می‌دهد و با ICD کاشتنی ادغام نمی‌شود. pacemaker هنوز مسیر منویی ندارد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "pet_scan"
-      ],
-      "issue": "بازبینی محتوایی PET لازم بود: متن قبلی فیزیک گسیل را با گسیل مستقیم گاما اشتباه می‌گرفت، PET قابل‌حمل را بدون پشتوانه نوع دستگاه معرفی می‌کرد و جذب بالا را بیش از حد به بدخیمی نسبت می‌داد. بازنویسی بر اساس EANM 2025 و SNMMI انجام شد. SPECT/Gamma Camera در DB رکورد مستقل ندارد؛ در related نگه داشته شد و افزودن رکورد جدید نیازمند بررسی جداگانه است."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "ophthalmoscope"
-      ],
-      "issue": "محتوای افتالموسکوپ (Direct/Indirect) بازبینی شد؛ اما تصویر ophthalmoscope.png در snapshot فعلی اسلیت‌لمپ است، نه افتالموسکوپ. جایگزینی تصویر فقط پس از تأمین/تأیید دارایی درست انجام شود."
-    },
-    {
-      "priority": "high",
-      "ids": [
-        "pulse_oximetry"
-      ],
-      "issue": "بازبینی محتوایی تکمیل شد: SpO₂ برآورد نوری است، نه ABG مستقیم. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط افزوده شد؛ احتمال بیش‌برآورد در پوست تیره‌تر و لزوم تفسیر همراه علائم/روند تصریح شد."
-    },
-    {
-      "priority": "medium",
-      "ids": [
-        "polysomnography"
-      ],
-      "issue": "بازبینی محتوایی تکمیل شد: PSG برای sleep staging به EEG/EOG/chin EMG و کانال‌های تکمیلی نیاز دارد؛ HSAT معمولاً مرحله‌بندی خواب ندارد و PSG خانگی نیست. نارکولپسی معمولاً با PSG شبانه و سپس MSLT بررسی می‌شود؛ split-night و PAP titration پروتکل‌اند، نه نوع سخت‌افزار."
+      "issue": "دو رکورد تصویر یکسان دارند؛ تصویر مستقل مانیتورینگ ECG برای ecg_monitors لازم است."
     }
-  ],
-  "record_metadata": {
-    "xray": {
-      "entity_kind": "imaging_equipment_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "ct_scan",
-        "mammography",
-        "fluoroscopy",
-        "panoramic"
-      ],
-      "notes": "بازبینی محتوایی تعریف، انواع، فناوری‌های مرتبط و ایمنی انجام شد. صفحه به General Radiography محدود است؛ DR/CR فناوری ثبت و fixed/mobile پیکربندی‌اند. شیلد گناد و جنین در تصویربرداری تشخیصی X-ray به‌صورت روتین توصیه نمی‌شود. DXA در snapshot فعلی 70 رکوردی ردیف مستقل ندارد؛ تصمیم افزودن آن باز است."
-    },
-    "mammography": {
-      "entity_kind": "imaging_equipment",
-      "review_status": "provisional",
-      "related_ids": [
-        "ultrasound"
-      ],
-      "notes": "بازبینی محتوایی تعریف، انواع و فناوری‌های مرتبط انجام شد. ماموگرافی برای غربالگری و بررسی تشخیصی است، اما به‌تنهایی همیشه کیست را از توده‌ی جامد تفکیک نمی‌کند؛ اولتراسوند روش مکمل مستقل است. DBT و CEM انواع ماموگرافی‌اند؛ ultrasound و MRI مدالیته‌های مرتبط و مستقل‌اند. توصیه‌ی عمومی ثابت برای فاصله‌ی غربالگری یا منع مطلق در زخم/عفونت حذف شد."
-    },
-    "ultrasound": {
-      "entity_kind": "imaging_equipment_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "echocardiography",
-        "obgyn"
-      ],
-      "notes": "بازبینی محتوایی و ایمنی انجام شد. Types به حالت‌های تصویربرداری محدود است؛ اکوکاردیوگرافی و OB/GYN کاربردهای تخصصی‌اند. ALARA شامل خروجی کمینه، پایش TI/MI و حداقل زمان است. پروب خارجی LLD و پروب داخلی مانند ترانس‌واژینال/ترانس‌رکتال/ترانس‌ازوفاژیال پس از هر بیمار HLD و پوشش یک‌بارمصرف لازم دارد؛ پوشش جایگزین HLD نیست."
-    },
-    "obgyn": {
-      "entity_kind": "specialized_obgyn_ultrasound_application",
-      "review_status": "provisional",
-      "related_ids": [
-        "ultrasound"
-      ],
-      "notes": "بازبینی انجام شد. مسیر پروب از حالت تصویربرداری جداست. ایمنی جنین بر اندیکاسیون پزشکی، ALARA، پایش TI/MI، پرهیز از داپلر طیفی روتین در اوایل بارداری و استفاده‌ی بالینی هدفمند تأکید دارد. پروب ترانس‌واژینال پس از هر معاینه HLD و پوشش یک‌بارمصرف نیاز دارد."
-    },
-    "panoramic": {
-      "entity_kind": "dental_panoramic_radiography_system",
-      "review_status": "provisional",
-      "notes": "بازبینی محتوایی انجام شد. پانورامیک تصویربرداری دوبعدی با حرکت قوسی است؛ CBCT سه‌بعدی و روش جداگانه است. طبق توصیه‌های ADA/AAOMR، پیش‌بند شکمی و محافظ تیروئید بیمار در تصویربرداری دندانی از جمله پانورامیک به‌صورت روتین توصیه نمی‌شود؛ مقررات محلی باید رعایت شوند."
-    },
-    "pet_scan": {
-      "entity_kind": "nuclear_medicine_imaging_equipment",
-      "review_status": "provisional",
-      "related_ids": [
-        "ct_scan",
-        "mri"
-      ],
-      "notes": "بازبینی محتوایی انجام شد: PET ردیاب پوزیترون‌گسیل را به کار می‌برد؛ پوزیترون با الکترون نابود می‌شود و دو فوتون تقریباً مخالف ایجاد می‌کند که به‌صورت coincidence ثبت می‌شوند. PET/CT و PET/MR سامانه‌های هیبریدی؛ standalone PET یک پیکربندی مستقل است. SPECT/Gamma Camera مدالیته‌ی جداست و رکورد مستقل آن در snapshot فعلی وجود ندارد. ایمنی باید دوز رادیودارو و CT، ALARA، ردیاب‌محوری دستور آماده‌سازی، بارداری/شیردهی و حفاظت کارکنان را پوشش دهد."
-    },
-    "laryngoscope": {
-      "entity_kind": "airway_management_laryngoscope",
-      "review_status": "provisional",
-      "related_ids": [
-        "ventilators"
-      ],
-      "notes": "تعریف مطابق FDA 21 CFR 868.5530/5540: مشاهده و روشن‌سازی راه هوایی فوقانی و کمک به جای‌گذاری لوله تراشه. Types: rigid direct، video، flexible/fiberoptic. Macintosh/Miller هندسه تیغه؛ LED منبع نور؛ single-use وضعیت مصرف است. مسیر فعلی منو زیر ENT diagnostics است و باید در بازطراحی نهایی به airway/anesthesia منتقل شود."
-    },
-    "polysomnography": {
-      "entity_kind": "sleep_diagnostic_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "eeg",
-        "pulse_oximetry"
-      ],
-      "notes": "بازبینی محتوایی تکمیل شد. PSG برای sleep staging به EEG/EOG/chin EMG و کانال‌های تکمیلی ECG، airflow، respiratory effort و SpO₂ نیاز دارد. HSAT معمولاً مرحله‌بندی خواب ندارد و PSG خانگی نیست؛ ارزیابی نارکولپسی معمولاً PSG شبانه و سپس MSLT می‌خواهد. Split-night و PAP titration پروتکل‌اند، نه نوع سخت‌افزار."
-    },
-    "pulse_oximetry": {
-      "entity_kind": "patient_monitoring_device",
-      "review_status": "provisional",
-      "related_ids": [
-        "ecg_monitors"
-      ],
-      "notes": "بازبینی تکمیل شد. SpO₂ برآورد نوری است، نه اندازه‌گیری مستقیم ABG. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط اضافه شد؛ در پوست تیره‌تر احتمال بیش‌برآورد و ضرورت تفسیر همراه علائم/روند تصریح شد."
-    },
-    "audiogram": {
-      "entity_kind": "audiometry_equipment",
-      "review_status": "label_review_required",
-      "canonical_name_en": "Audiometer",
-      "canonical_name_fa": "دستگاه شنوایی‌سنج (آدیومتر)",
-      "related_ids": [
-        "audiometry_equipment"
-      ],
-      "notes": "محتوا به Audiometer اصلاح شد؛ Audiogram فقط نمودار خروجی آزمون است. محورهای روش آزمون (هوایی/استخوانی/گفتاری) از پیکربندی دستگاه (دستی/خودکار/قابل‌حمل) جدا شدند. نام ID هنوز audiogram است و تصویر ترکیبی از دستگاه و نمودار دارد؛ اصلاح label/تصویر نیازمند حفظ ارجاع‌های موجود است."
-    },
-    "eeg": {
-      "entity_kind": "neurophysiology_diagnostic_equipment",
-      "review_status": "duplicate_candidate",
-      "related_ids": [
-        "eeg_machines"
-      ],
-      "notes": "بازبینی محتوایی انجام شد: EEG فعالیت الکتریکی سطح سر را ثبت می‌کند؛ انواع شامل routine، sleep-deprived، sleep، video و ambulatory/long-term video EEG هستند. Evoked Potentials آزمون جدا و PSG/MSLT مطالعات خواب مستقل‌اند؛ EEG به‌تنهایی آپنه یا نارکولپسی را تشخیص نمی‌دهد. با eeg_machines خانواده‌ی دستگاهی مشترک دارد؛ تصمیم alias/ادغام و اصلاح تصویر رکورد دوم باز است."
-    },
-    "eeg_machines": {
-      "entity_kind": "neurophysiology_diagnostic_equipment",
-      "review_status": "duplicate_candidate",
-      "related_ids": [
-        "eeg"
-      ],
-      "notes": "بازبینی محتوایی انجام شد: صفحه به سخت‌افزار acquisition system (electrode montage 10–20/10–10، amplifier، filter، ADC، software/video) محدود شد. با رکورد eeg یک خانواده‌ی دستگاهی دارد و به‌عنوان alias/توضیح سخت‌افزار نگه داشته شده تا تصمیم منو/DB گرفته شود. تصویر فعلی این شناسه ECG است، نه EEG؛ تا تأمین تصویر درست، label_review_required نیز از نظر دارایی تصویری باز می‌ماند."
-    },
-    "audiometry_equipment": {
-      "entity_kind": "audiometry_equipment_family",
-      "review_status": "reclassified",
-      "related_ids": [
-        "audiogram"
-      ],
-      "notes": "به‌عنوان خانواده/مجموعه‌ی تجهیزات شنوایی‌سنجی بازتعریف شد: Pure-Tone/Speech Audiometer، Tympanometer، OAE و ABR/ASSR. با رکورد audiogram که canonical name آن Audiometer است تفاوت دارد؛ آدیوگرام نمودار نتیجه است. دو شناسه حفظ شده‌اند و ادغام انجام نشده است."
-    },
-    "portable_glucose": {
-      "entity_kind": "blood_glucose_meter",
-      "review_status": "duplicate_candidate",
-      "related_ids": [
-        "home_glucose",
-        "contine_glucose"
-      ],
-      "notes": "SMBG با نوار تست و خون مویرگی است؛ انواع به اصل سنجش الکتروشیمیایی/فوتومتریک محدود شد. Bluetooth/حافظه/کدگذاری ویژگی‌اند؛ ادعای چندمنظوره‌ی اندازه‌گیری HbA1c/کلسترول از انواع حذف شد. با home_glucose هم‌پوشانی دارد؛ حفظ هر دو شناسه تا تصمیم منو/DB."
-    },
-    "home_glucose": {
-      "entity_kind": "blood_glucose_meter",
-      "review_status": "duplicate_candidate",
-      "related_ids": [
-        "portable_glucose",
-        "contine_glucose"
-      ],
-      "notes": "Home glucose زمینه‌ی استفاده از SMBG است، نه فناوری مستقل؛ ایمنی با کنترل محلول، نگهداری نوار، لنست یک‌بارمصرف و عدم اشتراک اصلاح شد. با portable_glucose هم‌پوشانی دارد؛ ادغام/alias بدون تأیید انجام نشود."
-    },
-    "automatic_pressure": {
-      "entity_kind": "automated_blood_pressure_monitor",
-      "review_status": "provisional",
-      "related_ids": [
-        "manual_pressure",
-        "home_blood"
-      ],
-      "notes": "بازبینی تکمیل شد. اندازه‌گیری بر پایه‌ی oscillometric و تخمین الگوریتمی SBP/DBP است؛ کاف معتبر و متناسب، پوزیشن، استراحت، عدم صحبت و تکرار اندازه‌گیری در safety ثبت شد."
-    },
-    "manual_pressure": {
-      "entity_kind": "manual_blood_pressure_monitor",
-      "review_status": "provisional",
-      "related_ids": [
-        "automatic_pressure",
-        "home_blood"
-      ],
-      "notes": "بازبینی محتوایی تکمیل شد. روش سمعی با Korotkoff sounds و تخلیه‌ی کنترل‌شده‌ی کاف (حدود 2–3 mmHg/s) توضیح داده شد؛ دقت وابسته به مهارت، کاف، پوزیشن و کالیبراسیون است و برتری ذاتی نسبت به روش خودکار ادعا نمی‌شود."
-    },
-    "home_blood": {
-      "entity_kind": "home_blood_pressure_monitor_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "automatic_pressure",
-        "manual_pressure"
-      ],
-      "notes": "بازبینی تکمیل شد. Home BP زمینه‌ی استفاده است نه فناوری جدا؛ دستگاه بازویی اعتبارسنجی‌شده ترجیح دارد. پروتکل AHA برای استراحت، پوزیشن، پرهیز ۳۰ دقیقه‌ای، دو اندازه‌گیری و مقایسه‌ی سالانه با دستگاه کلینیک جایگزین ادعای کالیبراسیون سالانه‌ی خانگی شد."
-    },
-    "ecg": {
-      "entity_kind": "electrocardiograph",
-      "review_status": "provisional",
-      "related_ids": [
-        "ecg_monitors"
-      ],
-      "notes": "بازبینی محتوایی تکمیل شد. ECG ثبت کوتاه‌مدت فعالیت الکتریکی است؛ ۱۰ الکترود، ۱۲ لید استاندارد می‌سازند. یافته‌ی ECG به‌تنهایی تشخیص قطعی ایسکمی/آسیب قلبی نیست و باید بالینی تفسیر شود؛ پایش طولانی‌مدت در ecg_monitors جداست."
-    },
-    "ecg_monitors": {
-      "entity_kind": "cardiac_patient_monitor",
-      "review_status": "provisional",
-      "related_ids": [
-        "ecg"
-      ],
-      "notes": "بازبینی محتوایی تکمیل شد. Holter/Event/Patch/telemetry برای پایش طولانی‌مدت از ECG تشخیصی کوتاه‌مدت جدا هستند؛ ایمنی پوست/چسب، جای‌گذاری، event marker/ثبت علائم، محدودیت آب/شارژ وابسته به مدل و عدم جایگزینی ارزیابی فوری علائم شدید ثبت شد."
-    },
-    "fetal_heart_rate": {
-      "entity_kind": "fetal_monitoring_device",
-      "review_status": "label_review_required",
-      "related_ids": [
-        "fetals",
-        "neonatal_monitors"
-      ],
-      "notes": "بازبینی محتوایی انجام شد و صفحه به داپلر مستقل و متناوب FHR محدود شد؛ اجزای CTG مانند TOCO، پدهای انقباض و FSE از ساختار آن حذف شدند. باقی‌مانده: تصویر فعلی با نمودار CTG هم‌خوان نیست و به دارایی تصویری مناسب Fetal Doppler نیاز دارد؛ تا اصلاح تصویر، label_review_required باقی می‌ماند."
-    },
-    "fetals": {
-      "entity_kind": "cardiotocography_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "fetal_heart_rate",
-        "maternal",
-        "neonatal_monitors"
-      ],
-      "notes": "بازبینی انجام شد. CTG شامل FHR و فعالیت رحم است؛ TOCO فعالیت رحم را غیرمستقیم ثبت می‌کند، FSE سیگنال ECG جنین و IUPC فشار داخل رحم را می‌سنجد. تفسیر باید با وضعیت مادر/جنین و زمینه‌ی antepartum یا intrapartum انجام شود؛ نمودار به‌تنهایی تشخیص نیست."
-    },
-    "prosthes": {
-      "entity_kind": "prosthetics_orthotics_collection",
-      "review_status": "collection_review_required",
-      "related_ids": [
-        "prosthetics"
-      ],
-      "notes": "صفحه‌ی مجموعه‌ای است که دو خانواده‌ی متفاوت را معرفی می‌کند: Prosthesis جایگزین عضو غایب/ازدست‌رفته؛ Orthosis از عضو موجود حمایت یا راستای آن را اصلاح می‌کند. جزئیات پروتز اندام به prosthetics منتقل شده؛ external_fixators دستگاه جراحی تثبیت استخوان است و عضو این مجموعه نیست."
-    },
-    "prosthetics": {
-      "entity_kind": "external_limb_prosthesis_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "prosthes"
-      ],
-      "notes": "دامنه به پروتز اندام فوقانی/تحتانی محدود شد. سطح قطع عضو از روش کنترل (passive/body-powered/myoelectric) تفکیک شد؛ osseointegration روش اتصال است، sports کاربرد خاص، و neural/biohybrid بیشتر پژوهشی‌اند."
-    },
-    "home_respiratory_equipment": {
-      "entity_kind": "equipment_collection",
-      "review_status": "collection_review_required",
-      "related_ids": [
-        "oxygen",
-        "nebulizers",
-        "ventilators"
-      ],
-      "notes": "صفحه مجموعه/ناوبری است، نه دستگاه. رکوردهای مستقل فعلی: oxygen، nebulizers، ventilators. CPAP/BiPAP دستگاه‌های PAP جدا هستند و هنوز رکورد مستقل بازنویسی ندارند. در منوی فعلی فقط oxygen زیر این مجموعه قرار دارد؛ nebulizers و ventilators زیر respiratory_equipment هستند؛ اصلاح نهایی مسیرها تا پایان ممیزی به تعویق افتاده است."
-    },
-    "physical_therapy": {
-      "entity_kind": "equipment_collection",
-      "review_status": "collection_review_required",
-      "related_ids": [
-        "electrotherapy",
-        "tens_units",
-        "ems_units"
-      ],
-      "notes": "صفحه‌ی مجموعه‌ای برای تمرین قدرتی/عملکردی، عوامل فیزیکی درمان و ابزارهای ارزیابی است؛ دستگاه واحد نیست. TENS و EMS صفحه‌های دستگاهی جدا دارند؛ الکتروتراپی یک مجموعه از تحریک الکتریکی است. اولتراسوند، لیزر و موج شوکی انرژی صوتی/نوری/مکانیکی دارند، نه جریان الکتریکی."
-    },
-    "electrotherapy": {
-      "entity_kind": "electrical_stimulation_modality_collection",
-      "review_status": "collection_review_required",
-      "related_ids": [
-        "tens_units",
-        "ems_units"
-      ],
-      "notes": "به مجموعه‌ی روش‌های تحریک الکتریکی محدود شد: TENS، NMES/EMS، FES و IFC. اولتراسوند، لیزر و موج شوکی از Types خارج و به عوامل فیزیکی مرتبط منتقل شدند؛ DC/AC ویژگی سیگنال‌اند نه نوع دستگاه."
-    },
-    "blood_analyzers": {
-      "entity_kind": "clinical_blood_analyzer_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "spectrophotometers",
-        "electrophoresis"
-      ],
-      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. خانواده‌ها بر اساس hematology، clinical chemistry، coagulation/hemostasis، blood gas و immunoassay تفکیک شدند؛ CBC/PT/INR/الکترولیت آزمون‌اند، نه نوع دستگاه. ایمنی بر ارزیابی ریسک نمونه، کنترل آئروسل، PPE متناسب، sharps، جلوگیری از carryover و QC تأکید دارد."
-    },
-    "electrophoresis": {
-      "entity_kind": "clinical_electrophoresis_apparatus",
-      "review_status": "provisional",
-      "related_ids": [
-        "blood_analyzers",
-        "spectrophotometers"
-      ],
-      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. slab-gel و capillary پیکربندی دستگاه؛ agarose/PAGE محیط جداسازی؛ IEF/2D روش و SPEP کاربرد آزمایش‌اند. خطر ولتاژ بالا، acrylamide monomer، EtBr، UV و دفع پسماند تفکیک و اصلاح شد."
-    },
-    "surgical_instruments": {
-      "entity_kind": "surgical_instrument_family",
-      "review_status": "provisional",
-      "notes": "خانواده ابزارهای دستی و غیرهمسان است؛ در فهرست دستگاه‌های فعال به‌عنوان یک دستگاه منفرد مدل نشود."
-    },
-    "infusion_pumps": {
-      "entity_kind": "infusion_pump_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "blood_pumps"
-      ],
-      "notes": "سازوکارهای حجمی، سرنگی و الاستومری از کاربردهای تخصصی PCA، انسولین و تغذیه روده‌ای جدا شدند. Ambulatory، Smart و Multi-channel ویژگی/پیکربندی‌اند، نه سازوکار مستقل. با پمپ خون برون‌بدنی ادغام نشود."
-    },
-    "blood_pumps": {
-      "entity_kind": "extracorporeal_blood_pump_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "dialysis",
-        "infusion_pumps"
-      ],
-      "notes": "دامنه به پمپ خون مدار خارج‌بدنی محدود شد. انواع پیش‌نویس: Roller/Peristaltic و Centrifugal. پمپ انفوزیون مستقل است؛ VAD/ECMO/CPB سامانه‌های کامل یا خانواده‌های مرتبط‌اند. Piston/Diaphragm از Types حذف شدند."
-    },
-    "catheters": {
-      "entity_kind": "invasive_cardiovascular_device_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "stents"
-      ],
-      "notes": "ابزار مداخله‌ای داخل عروقی است، نه ایمپلنت دائمی؛ زیرنوع‌های تشخیصی و درمانی حفظ شوند."
-    },
-    "stents": {
-      "entity_kind": "implantable_device_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "catheters"
-      ],
-      "notes": "وسیله کاشتنی داخل عروق/مجاری است و با کاتتر تفاوت دارد."
-    },
-    "implantable": {
-      "entity_kind": "implantable_cardioverter_defibrillator",
-      "review_status": "provisional",
-      "related_ids": [
-        "pacemaker"
-      ],
-      "notes": "این شناسه محتوای ICD را دارد، نه مجموعه‌ی عمومی implantable. انواع: transvenous، S-ICD، EV-ICD و CRT-D. CRT-P پیس‌میکر بازهمگام‌ساز بدون شوک است و در related قرار دارد. نام نمایشی فعلی منو «دفیبریلاتورهای کاشتنی» درست است؛ id فنی legacy است."
-    },
-    "spirometer": {
-      "entity_kind": "diagnostic_spirometer",
-      "review_status": "provisional",
-      "notes": "بازبینی ایمنی و QA تکمیل شد: برای اسپیرومترهای آزمایشگاهی، daily calibration verification با سرنگ 3-L در چند نرخ جریان از calibration procedure تفکیک شد؛ دهانی/فیلتر یک‌بارمصرف یا بازفرآوری‌شده و ثبت QC/سرویس تصریح شد. Incentive Spirometer وسیله‌ی تمرینی جداست."
-    },
-    "pacemaker": {
-      "entity_kind": "implantable_pacemaker_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "implantable"
-      ],
-      "notes": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای تشخیص آریتمی بطنی و شوک درمانی. انواع دائمی: single/dual chamber، CRT-P و leadless؛ pacing موقت باید جدا ثبت شود. رکورد در دیتابیس هست اما هنوز مسیر منویی ندارد."
-    },
-    "dialysis": {
-      "entity_kind": "hemodialysis_delivery_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "blood_pumps"
-      ],
-      "notes": "تعریف به سامانه همودیالیز محدود شد. APD Cycler دستگاه دیالیز صفاقی است و CAPD تعویض دستی بدون دستگاه برقی؛ این دو نباید با همودیالیز ادغام شوند. اجزای سامانه شامل دیالایزر، مدار، پمپ خون، تصفیه آب و کنترل/هشدار است."
-    },
-    "oxygen": {
-      "entity_kind": "oxygen_concentrator",
-      "review_status": "provisional",
-      "related_ids": [
-        "home_respiratory_equipment"
-      ],
-      "notes": "Stationary/portable پیکربندی‌اند؛ continuous-flow و pulse-dose حالت تحویل‌اند. سیلندر فشرده و اکسیژن مایع منابع مستقل اکسیژن‌اند، نه انواع اکسیژن‌ساز. تنظیمات pulse-dose معادل L/min جریان پیوسته نیست."
-    },
-    "nebulizers": {
-      "entity_kind": "nebulizer",
-      "review_status": "provisional",
-      "related_ids": [
-        "home_respiratory_equipment"
-      ],
-      "notes": "Types بر اساس سازوکار تولید آئروسل بازنویسی شد: jet/compressor، ultrasonic و vibrating mesh. نوع دستی حذف شد؛ تمیزکاری/ضدعفونی باید تابع دستور سازنده باشد."
-    },
-    "ventilators": {
-      "entity_kind": "mechanical_ventilator_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "home_respiratory_equipment"
-      ],
-      "notes": "تهاجمی و غیرتهاجمی به‌عنوان رابط/نوع حمایت جدا شدند. CPAP/BiPAP از Types خارج و در related technologies ثبت شدند؛ حالت‌های volume/pressure control نوع دستگاه نیستند. حمل‌ونقل، منزل و گروه سنی پیکربندی/کاربردند."
-    },
-    "tens_units": {
-      "entity_kind": "transcutaneous_electrical_nerve_stimulator",
-      "review_status": "provisional",
-      "related_ids": [
-        "electrotherapy",
-        "ems_units"
-      ],
-      "notes": "دستگاه TENS برای تحریک سطحی اعصاب و تسکین موقت درد است؛ EMS/NMES برای انقباض عضله به کار می‌رود. دستی/دیجیتال/قابل‌حمل/چندکاناله ویژگی پیکربندی‌اند، نه انواع مستقل."
-    },
-    "ems_units": {
-      "entity_kind": "powered_muscle_stimulator",
-      "review_status": "provisional",
-      "related_ids": [
-        "electrotherapy",
-        "tens_units"
-      ],
-      "notes": "EMS/NMES با الکترود پوستی انقباض عضله ایجاد می‌کند. کاربرد توان‌بخشی پزشکی از Muscle Conditioning غیرپزشکی و FES عملکردی تفکیک شد؛ portable/home/multichannel ویژگی طراحی‌اند."
-    },
-    "external_fixators": {
-      "entity_kind": "external_orthopedic_fixation_system",
-      "review_status": "provisional",
-      "notes": "فیکساتور خارجی دستگاه جراحی تثبیت استخوان با پین/سیم و قاب بیرونی است؛ با prosthesis و orthosis ادغام نشود. انواع بر اساس پیکربندی قاب: unilateral/monolateral، circular، hybrid و hexapod/spatial. FDA complication list شامل pin-tract infection، delayed union و شکستگی است."
-    },
-    "therapy_laser": {
-      "entity_kind": "therapeutic_photobiomodulation_laser",
-      "review_status": "provisional",
-      "related_ids": [
-        "derma_laser",
-        "dental_lasers",
-        "surgical_laser"
-      ],
-      "notes": "به PBM/LLLT و HILT در فیزیوتراپی محدود شد. کلاس‌های 1/2/3B/4 طبقه‌بندی خطر محصول‌اند، نه نوع درمان؛ pulse/continuous حالت تابش است. لیزرهای CO2/Nd:YAG/Er:YAG جراحی/پوست/دندان به‌عنوان فناوری مرتبط ثبت شدند."
-    },
-    "derma_laser": {
-      "entity_kind": "dermatologic_laser_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "surgical_laser"
-      ],
-      "notes": "Types بر اساس محیط/طول موج لیزرهای CO2، Er:YAG، Alexandrite، Nd:YAG و PDL بازنویسی شد. IPL از انواع خارج شد چون نور چندطول‌موجی غیرلیزری است؛ Q-switched/Picosecond حالت پالس است نه محیط لیزری مستقل."
-    },
-    "dental_lasers": {
-      "entity_kind": "dental_laser_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "surgical_laser"
-      ],
-      "notes": "Types بر اساس محیط/طول موج diode، Nd:YAG، Er:YAG، Er,Cr:YSGG و CO2 تفکیک شد؛ کاربرد hard/soft tissue تابع جذب بافت و پارامترهاست. PBM/PDT و electrosurgery در related technologies قرار گرفتند."
-    },
-    "surgical_laser": {
-      "entity_kind": "surgical_laser_system_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "derma_laser",
-        "dental_lasers"
-      ],
-      "notes": "Types بر اساس منبع لیزر و کاربرد جراحی (CO2، Argon، Diode، Nd:YAG، Ho:YAG، Excimer) بازنویسی شد. EVLT یک روش است، IPL غیرلیزر و dermatology/dental laser صفحات تخصصی جدا هستند. کلاس ایمنی از نوع/کاربرد دستگاه تفکیک شد."
-    },
-    "otoscope": {
-      "entity_kind": "direct_otoscope",
-      "review_status": "provisional",
-      "related_ids": [
-        "ear_endoscopes",
-        "endoscopy"
-      ],
-      "notes": "اتوسکوپ مستقیم دستگاه دستی با منبع نور، بزرگ‌نمایی اپتیکی و اسپکولوم برای مجرای گوش خارجی و پرده گوش است. Video/Digital پیکربندی تصویربرداری؛ LED نوع منبع نور؛ Pneumatic قابلیت ارزیابی تحرک پرده است. با otoendoscope اشتباه نشود."
-    },
-    "ear_endoscopes": {
-      "entity_kind": "otoendoscope_family",
-      "review_status": "provisional",
-      "related_ids": [
-        "otoscope",
-        "endoscopy"
-      ],
-      "notes": "اتوآندوسکوپ صلب/انعطاف‌پذیر با اپتیک و نور برای مشاهده تخصصی گوش است. 0/30/45 درجه ویژگی زاویه دید؛ video/HD پیکربندی تصویر؛ 3D بدون مشخصات مدل نباید نوع عمومی معرفی شود. استفاده از اسکوپ صلب نیازمند مهارت برای پیشگیری از آسیب است."
-    },
-    "endoscopy": {
-      "entity_kind": "endoscope_family_collection",
-      "review_status": "provisional",
-      "related_ids": [
-        "ear_endoscopes"
-      ],
-      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. اسکوپ‌های انعطاف‌پذیر حساس به حرارت مانند GI/bronchoscope حداقل HLD پس از هر بیمار؛ اسکوپ‌های صلب واردشونده به بافت استریل در صورت تحمل حرارت sterilization؛ ابزارهای برنده/بیوپسی sterilization یا single-use. پیش‌تمیزکاری، leak test، تمیزکاری کانال‌ها، AER سازگار، خشک‌سازی و مستندسازی تفکیک شدند."
-    },
-    "spectrophotometers": {
-      "entity_kind": "spectrophotometer",
-      "review_status": "provisional",
-      "related_ids": [
-        "blood_analyzers",
-        "electrophoresis"
-      ],
-      "notes": "بازبینی محتوایی و ایمنی تکمیل شد. UV-Vis/NIR دامنه‌ی طیفی؛ single/double beam و diode-array پیکربندی‌اند؛ fluorometer بر پایه‌ی نشر نور، ابزار جداست. خطر UV، interlock، حلال‌ها، کووت و محافظت از سطوح اپتیکی به safety افزوده شد."
-    },
-    "ct_scan": {
-      "entity_kind": "computed_tomography_system",
-      "review_status": "provisional",
-      "notes": "بازبینی محتوایی تعریف و تفکیک اسکنر/پروتکل انجام شد. Single-slice و MDCT معماری، dual-energy فناوری طیفی، axial/helical روش اخذ و CTA/HRCT/low-dose/perfusion پروتکل‌اند. CBCT هندسه‌ی جداگانه است. ایمنی بر توجیه اسکن، پروتکل متناسب با بیمار، محدودکردن scan range/phases و پایش CTDIvol/DLP تأکید دارد؛ شیلد بیمار به‌صورت روتین توصیه نمی‌شود."
-    },
-    "fluoroscopy": {
-      "entity_kind": "fluoroscopy_system",
-      "review_status": "provisional",
-      "notes": "بازبینی محتوایی انجام شد. Fixed R/F، mobile C-arm و mini C-arm پیکربندی‌اند؛ pulsed/continuous حالت اخذ و flat-panel/image intensifier نوع آشکارسازند. کنترل دوز شامل نرخ پالس/فریم، نرخ دوز، زمان تابش، collimation، فاصله و ثبت شاخص‌های دوز است. PPE و شیلدهای کمکی برای کارکنان از شیلد بیمار تفکیک شدند."
-    },
-    "echocardiography": {
-      "entity_kind": "specialized_cardiac_ultrasound_application",
-      "review_status": "provisional",
-      "related_ids": [
-        "ultrasound"
-      ],
-      "notes": "بازبینی انجام شد. اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler/3D حالت و Stress پروتکل‌اند. ایمنی TTE خارجی با LLD و TEE داخلی با HLD پس از هر بیمار و پوشش یک‌بارمصرف تفکیک شد؛ ALARA و TI/MI لحاظ شدند."
-    },
-    "neonatal_monitors": {
-      "entity_kind": "neonatal_multiparameter_monitor",
-      "review_status": "provisional",
-      "related_ids": [
-        "fetals",
-        "maternal"
-      ],
-      "notes": "بازبینی محتوایی تکمیل شد. این خانواده به پایش پس از تولد محدود است؛ CTG جنین، انکوباتور و وارمر خانواده‌های جدا هستند. سازگاری حسگر با وزن/سن، حفاظت پوست، تنظیم و پاسخ به آلارم و تفسیر در بستر بالینی تصریح شد."
-    },
-    "defibr": {
-      "entity_kind": "external_defibrillator_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "implantable",
-        "pacemaker"
-      ],
-      "notes": "این رکورد فقط دفیبریلاتور خارجی را پوشش می‌دهد: AED نیمه‌خودکار/تمام‌خودکار و Manual External Defibrillator. ICD کاشتنی در رکورد implantable جداست؛ WCD و pacemaker نیز خانواده‌های مرتبط اما متمایزند. Synchronized cardioversion حالت درمانی است؛ biphasic/monophasic شکل موج است."
-    },
-    "contine_glucose": {
-      "entity_kind": "continuous_glucose_monitoring_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "home_glucose",
-        "portable_glucose"
-      ],
-      "notes": "CGM گلوکز مایع بینابینی را می‌سنجد؛ fingerstick فقط در صورت اختلاف با علائم، خطای حسگر یا دستور مدل انجام شود. کالیبراسیون دستی فقط برای مدل‌هایی که نیاز دارند؛ CGMهای factory-calibrated نباید خودسرانه کالیبره شوند."
-    },
-    "dental_units": {
-      "entity_kind": "integrated_dental_unit",
-      "review_status": "provisional",
-      "notes": "Types بر اساس نصب/جابه‌جایی: fixed integrated، mobile و portable. Over-patient/rear/side/split چیدمان delivery؛ digital/advanced/surgical ویژگی یا کاربردند، نه انواع انحصاری یونیت."
-    },
-    "dermatoscopes": {
-      "entity_kind": "dermatoscope",
-      "review_status": "provisional",
-      "notes": "Types بر اساس polarization و contact/non-contact و digital/video بازنویسی شد. LED منبع نور، zoom بزرگ‌نمایی و handheld/smartphone/stationary فرم دستگاه‌اند. Dermoscopy کمک به ارزیابی است، نه تشخیص قطعی ملانوما؛ biopsy/histopathology در موارد لازم مکمل است."
-    },
-    "electrocautery": {
-      "entity_kind": "electrosurgical_generator_legacy_label_electrocautery",
-      "review_status": "provisional",
-      "notes": "تصویر این رکورد ژنراتور ESU مونополار/بای‌پولار است؛ جریان RF از بافت عبور می‌کند. الکتروکوتر حرارتی واقعی نوک گرم‌شده دارد و جریان از بیمار عبور نمی‌کند؛ در related جدا شده. Cut/Coag/Blend حالت خروجی و APC تکنیک/ماژول تخصصی است."
-    },
-    "ophthalmoscope": {
-      "entity_kind": "ophthalmoscope",
-      "review_status": "label_review_required",
-      "notes": "بازبینی محتوایی Direct/Indirect تکمیل شد: direct تصویر قائم با میدان محدود و indirect تصویر وارونه با میدان گسترده‌تر. مورد باز تصویری: فایل ophthalmoscope.png در snapshot فعلی تصویر slit-lamp biomicroscope است و باید با تصویر واقعی افتالموسکوپ جایگزین شود."
-    },
-    "slit_lamp": {
-      "entity_kind": "slit_lamp_biomicroscope",
-      "review_status": "provisional",
-      "notes": "میکروسکوپ دوچشمی با پرتو شکافی قابل‌تنظیم برای بخش قدامی چشم؛ عدسی کمکی امکان مشاهده‌ی بخش خلفی را می‌دهد. Table-mounted، portable و digital imaging پیکربندی‌اند؛ confocal microscopy ابزار مستقل است. تصویر فعلی با دستگاه مطابقت دارد."
-    },
-    "tonometer": {
-      "entity_kind": "intraocular_pressure_tonometer",
-      "review_status": "provisional",
-      "notes": "بازبینی ایمنی با بیانیه‌ی مشترک AAO/AGS سال 2026 به‌روزرسانی شد: برای GAT در استفاده‌ی معمول، LLD سازگار با IFU کافی است و HLD روتین توصیه نمی‌شود؛ در عفونت فعال/خطر ویروسی، روش جایگزین، نوک یک‌بارمصرف یا HLD معتبر متناسب با شرایط لازم است. آسیب منشور ناشی از مواد/زمان تماس و اثر آن بر دقت IOP نیز تصریح شد."
-    },
-    "emg": {
-      "entity_kind": "electromyography_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "eeg",
-        "tms_machines"
-      ],
-      "notes": "Needle EMG، surface EMG، SFEMG و HD-sEMG روش/پیکربندی ثبت‌اند. NCS/NCV آزمون جداگانه‌ی هدایت عصب است که ممکن است با همان سامانه‌ی الکترودیاگنوستیک انجام شود."
-    },
-    "mri": {
-      "entity_kind": "magnetic_resonance_imaging_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "ct_scan",
-        "pet_scan"
-      ],
-      "notes": "قدرت میدان و هندسه‌ی دهانه دو محور مستقل‌اند. fMRI/DWI/DTI/MRA/MRS/MRCP پروتکل یا کاربردند، نه نوع اسکنر. MRI پرتو یونیزان ندارد اما میدان ایستا، گرادیان و RF خطر پرتابه، صدا، گرمایش و تداخل ایمپلنت ایجاد می‌کنند."
-    },
-    "patient_lifts": {
-      "entity_kind": "mechanical_patient_lift_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "pressure_relief"
-      ],
-      "notes": "Mobile floor lift، ceiling/overhead track و sit-to-stand خانواده‌های اصلی‌اند. manual/hydraulic/electric محرک، bariatric ظرفیت و sling لوازم جانبی‌اند. انتخاب باید بر اساس ارزیابی بیمار و safe working load باشد."
-    },
-    "pressure_relief": {
-      "entity_kind": "pressure_redistribution_support_surface",
-      "review_status": "provisional",
-      "related_ids": [
-        "patient_lifts"
-      ],
-      "notes": "Reactive foam/static air/gel از active alternating pressure و specialty low-air-loss/air-fluidized تفکیک شد. سطح حمایتی جایگزین repositioning و ارزیابی پوست نیست."
-    },
-    "robo_surgical": {
-      "entity_kind": "robotically_assisted_surgical_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "surgical_instruments",
-        "endoscopy"
-      ],
-      "notes": "RAS تحت کنترل مستقیم جراح است و خودمختار نیست. Telemanipulation و robotic guidance/navigation دو معماری‌اند؛ Monarch/Ion رباتیک برونکوسکوپی/ناوبری تشخیصی‌اند، نه جراحی تله‌منیپولیشن."
-    },
-    "tms_machines": {
-      "entity_kind": "transcranial_magnetic_stimulation_system",
-      "review_status": "provisional",
-      "related_ids": [
-        "emg",
-        "eeg",
-        "electrotherapy"
-      ],
-      "notes": "Single-pulse، paired-pulse، rTMS و TBS پروتکل‌های پالس‌اند. Deep TMS هندسه‌ی کویل و nTMS ناوبری تصویری است. تشنج و آسیب شنوایی از ریسک‌های مهم‌اند؛ غربالگری ایمپلنت‌ها ضروری است."
-    }
-  }
+  ]
 }

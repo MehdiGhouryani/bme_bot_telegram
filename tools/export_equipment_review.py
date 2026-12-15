@@ -207,6 +207,7 @@ def export_snapshot(
         "maintenance": maintenance,
         "legacy_unmapped": taxonomy.get("legacy_unmapped", []),
         "review_queue": taxonomy.get("review_queue", []),
+        "asset_review_queue": taxonomy.get("asset_review_queue", []),
     }
 
 

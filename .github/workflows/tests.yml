@@ -141,3 +141,107 @@ jobs:
           path: ${{ runner.temp }}/web-baseline/
           if-no-files-found: warn
           retention-days: 14
+
+  apply-reviewed-equipment-db:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+       (contains(toJSON(github.event.commits), 'content/rewrites/') ||
+        contains(toJSON(github.event.commits), 'data/equipment_taxonomy.json') ||
+        contains(toJSON(github.event.commits), 'data/equipment_menu.json') ||
+        contains(toJSON(github.event.commits), 'tools/apply_equipment_rewrites.py')))
+    needs: [pytest, frontend, browser-baseline]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+          python -m pip check
+
+      - name: Apply reviewed rewrites to a copy
+        run: |
+          python tools/apply_equipment_rewrites.py medical_device.db \
+            --output "$RUNNER_TEMP/medical_device.updated.db" \
+            | tee "$RUNNER_TEMP/equipment-rewrite-summary.json"
+          cp "$RUNNER_TEMP/medical_device.updated.db" medical_device.db
+
+      - name: Audit and test updated database
+        env:
+          PYTHONPATH: src
+        run: |
+          ruff check tools/apply_equipment_rewrites.py
+          python tools/check_equipment_db.py medical_device.db
+          python tools/check_equipment_taxonomy.py medical_device.db
+          python -m pytest -q tests
+
+      - name: Bind taxonomy to the generated database snapshot
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sqlite3
+          import subprocess
+          from pathlib import Path
+
+          path = Path("data/equipment_taxonomy.json")
+          taxonomy = json.loads(path.read_text(encoding="utf-8"))
+          with sqlite3.connect("medical_device.db") as db:
+              rows = db.execute("SELECT COUNT(*) FROM information").fetchone()[0]
+          taxonomy["source_snapshot"]["commit"] = os.environ["SOURCE_COMMIT"]
+          taxonomy["source_snapshot"]["database_blob_sha"] = subprocess.check_output(
+              ["git", "hash-object", "medical_device.db"], text=True
+          ).strip()
+          taxonomy["source_snapshot"]["information_rows"] = rows
+          taxonomy["source_snapshot"]["taxonomy_version"] = taxonomy["taxonomy_version"]
+          path.write_text(json.dumps(taxonomy, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          PY
+
+      - name: Export final equipment snapshot
+        run: |
+          python tools/export_equipment_review.py medical_device.db \
+            --output "$RUNNER_TEMP/equipment-review/equipment-review.json" \
+            --images-dir "$RUNNER_TEMP/equipment-review/images"
+
+      - name: Upload final database evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: equipment-db-final
+          path: |
+            medical_device.db
+            ${{ runner.temp }}/equipment-rewrite-summary.json
+            ${{ runner.temp }}/equipment-review/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Commit reviewed database
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add medical_device.db data/equipment_taxonomy.json
+          if git diff --cached --quiet; then
+            echo "Reviewed equipment database is already current."
+          else
+            git commit -m "db: apply reviewed equipment content"
+            git push origin HEAD:main
+          fi

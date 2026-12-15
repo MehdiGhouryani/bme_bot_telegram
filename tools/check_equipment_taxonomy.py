@@ -1,4 +1,4 @@
-"""Read-only audit of the draft equipment taxonomy against the tracked snapshot."""
+"""Read-only audit of the approved equipment taxonomy against the tracked snapshot."""
 
 import argparse
 import json
@@ -76,7 +76,7 @@ def main():
         f"DB-only={result['database_only']} | "
         f"maintenance devices={result['maintenance_devices']}"
     )
-    print(f"Status: {taxonomy['status'].upper()} (runtime unchanged)")
+    print(f"Status: {taxonomy['status'].upper()} | asset review items={result['asset_review_items']}")
     for item in taxonomy["legacy_unmapped"]:
         print(f"Pending: {item['id']} | {item['status']}")
     return 0

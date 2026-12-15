@@ -69,6 +69,7 @@ def test_export_snapshot_writes_photo_blob_without_modifying_database(tmp_path):
     assert image_path.read_bytes() == photo
     assert report["records"][0]["photo"]["file_name"] == "xray.jpg"
     assert report["snapshot"]["photo_exports"] == {"exported": 1, "unsupported": 0}
+    assert report["asset_review_queue"] == []
     with sqlite3.connect(database) as connection:
         assert connection.execute("SELECT photo FROM information").fetchone()[0] == photo
 
