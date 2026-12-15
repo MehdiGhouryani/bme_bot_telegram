@@ -345,7 +345,7 @@ def test_dental_laser_types_are_based_on_laser_medium_and_tissue_use():
         assert laser in types
     assert "pdt" in related
     assert "electrosurgery" in related
-    assert "همه‌ی درمان‌ها تضمین‌شده" not in rewrite["definition"]
+    assert "تضمین‌شده نیست" in rewrite["definition"]
     _validate_field(rewrite, "types")
 
 
