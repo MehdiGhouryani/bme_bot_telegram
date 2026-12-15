@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/vazirmatn";
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
   },
   description: "کتابخانه تجهیزات پزشکی، محتوای آموزشی و دستیار هوشمند مهندسی پزشکی.",
   applicationName: "StudentsBME",
-  icons: { icon: "/brand-logo.jpg" },
+  icons: { icon: "/brand-symbol.svg" },
 };
 
 export const viewport: Viewport = {

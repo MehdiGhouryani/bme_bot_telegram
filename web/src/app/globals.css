@@ -132,3 +132,55 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .education-primary{padding:16px;gap:10px}
  .header-actions .button,.mobile-menu-toggle{min-height:44px}
 }
+
+/* Mobile-first brand and theme */
+:root{--page:#f5f7fa;--ink:#17212d;--muted:#526273;--muted-light:#68788a;--line:#dbe2e8;--surface:#fff;--surface-soft:#f0f3f6;--surface-blue:#e6f4f5;--cyan:#087980;--cyan-deep:#08646c;--green:#39864a;--green-soft:#eaf5eb;--brand-red:#c82123;--header-bg:#ffffffed;color-scheme:light}
+:root[data-theme=dark]{--page:#0e151e;--ink:#edf3f8;--muted:#b2c1d0;--muted-light:#a0b0c1;--line:#314150;--surface:#172330;--surface-soft:#1e2c3b;--surface-blue:#163a42;--cyan:#087e85;--cyan-deep:#80dadd;--green:#9cdb9e;--green-soft:#233f31;--brand-red:#ff686d;--header-bg:#131e2aef;--shadow:0 12px 34px #0004;color-scheme:dark}
+body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Arial,sans-serif;font-size:15px}
+.site-header{background:var(--header-bg);border-color:var(--line)}
+.site-footer,.brand-mark,.button-outline,.catalog-sidebar,.search-panel,.equipment-card,.detail-hero,.detail-field,.faq-card,.education-content-panel,.auth-card,.chat-shell,.education-tabs button.is-active,.main-nav,.mobile-menu-toggle,.skeleton-card{background:var(--surface)}
+.main-nav a,.button-quiet,.category-option,.detail-field p,.faq-copy,.chat-message p{color:var(--ink)}
+.detail-image,.education-tabs,.medical-disclaimer,.auth-footnote,.equipment-context,.from-assistant{background:var(--surface-soft);color:var(--muted)}
+.from-user,.state-panel,.results-tag{background:var(--surface-blue)}
+.state-error{background:var(--surface);border-color:var(--brand-red)}
+.state-error p,.form-error,.chat-error{color:var(--brand-red)}
+.chat-composer textarea{background:var(--surface);color:var(--ink)}
+.home-intro{text-align:center;margin-inline:auto;margin-bottom:22px}
+.home-intro h1{font-size:clamp(27px,5vw,44px);letter-spacing:-.8px;margin:8px 0}
+.home-intro h1 span{color:var(--brand-red)}
+.brand-emblem{position:relative;width:144px;height:144px;margin:0 auto 12px;display:grid;place-items:center}
+.brand-emblem img,.brand-emblem canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
+.brand-emblem[data-rendered=true] img{visibility:hidden}
+.home-section{max-width:780px;padding-block:30px 44px}
+.home-path{display:grid;grid-template-columns:44px minmax(0,1fr);gap:3px 14px;align-items:center;padding:18px;border-radius:18px;background:var(--surface)}
+.home-path .path-icon{grid-row:1/4}
+.home-path h2,.home-path p,.home-path .path-action{grid-column:2}
+.home-path h2{font-size:18px}
+.home-path p{color:var(--muted)}
+.home-path .path-action{color:var(--cyan-deep);padding-top:4px;font-size:13px}
+.path-assistant .path-icon{background:var(--surface-soft);color:var(--brand-red)}
+.home-access-note{text-align:center}
+.theme-toggle{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-size:21px;line-height:1}
+.library-resources{margin-top:28px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.library-resources summary{cursor:pointer;font-weight:650;min-height:44px;padding:9px 0}
+.library-resources[open] summary{margin-bottom:16px;border-bottom:1px solid var(--line)}
+.search-field input,.chat-composer textarea{font-size:16px}
+@media(max-width:720px){
+ .container{width:calc(100% - 28px)}
+ .header-inner{min-height:64px;gap:8px}
+ .brand{gap:6px}.brand-mark{width:38px;height:38px;border:0;background:transparent}.brand-mark img{width:36px;height:36px}.brand-copy strong{font-size:12px}
+ .mobile-menu-toggle{min-width:40px;min-height:44px;justify-content:center;align-content:center;margin-inline-start:auto}
+ .main-nav{top:63px}
+ .header-actions{gap:6px}.header-actions .button{padding-inline:7px;font-size:11px}
+ .theme-toggle{min-width:40px}
+ .home-section{padding-block:18px 32px}
+ .brand-emblem{width:118px;height:118px;margin-bottom:6px}
+ .home-intro h1{font-size:29px}.home-intro p{font-size:14px}
+ .home-paths{gap:10px}.home-path{padding:16px;min-height:118px}.home-path p{font-size:13px}
+ .page-section{padding-block:22px 40px}.page-heading h1{font-size:26px}
+ .catalog-sidebar{min-width:0}.category-option{min-height:44px;font-size:13px}
+ .search-field input{font-size:16px}.search-panel .button{min-height:44px;font-size:13px}
+ .equipment-card h3{font-size:14px}.equipment-card-category{font-size:11px}
+ .chat-message p,.faq-copy,.detail-field p{font-size:14px}.education-tabs button{min-height:44px;font-size:12px}
+ .site-footer{margin-top:12px}.footer-inner{padding-block:18px}
+}

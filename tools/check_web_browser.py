@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 API = "http://127.0.0.1:8000"
 WEB = "http://127.0.0.1:3000"
-PAGES = ("/", "/equipment", "/education", "/assistant", "/sign-in")
+PAGES = ("/", "/equipment", "/assistant", "/sign-in")
 
 
 def wait_ready(url: str, process: subprocess.Popen, timeout: int = 90) -> None:
@@ -80,14 +80,22 @@ def capture(output: Path) -> None:
                             records.append({"engine": engine, "width": width, "route": route, "overflow_px": overflow})
                         if engine == "chromium" and width == 390:
                             page.goto(WEB, wait_until="domcontentloaded")
-                            page.locator('main a[href="/education"]').click()
-                            expect(page).to_have_url(WEB + "/education")
                             page.locator('main a[href="/equipment"]').click()
                             expect(page).to_have_url(WEB + "/equipment")
                             expect(page.locator('main a[href^="/equipment/"]').first).to_be_visible()
                             page.goto(WEB, wait_until="domcontentloaded")
                             page.locator('main a[href="/assistant"]').click()
                             expect(page).to_have_url(WEB + "/assistant")
+                        if width in (390, 1440):
+                            page.goto(WEB, wait_until="domcontentloaded")
+                            expect(page.locator("main h1")).to_be_visible()
+                            for theme in ("light", "dark"):
+                                if page.locator("html").get_attribute("data-theme") != theme:
+                                    page.get_by_role("button", name="تغییر حالت نمایش").click()
+                                expect(page.locator("html")).to_have_attribute("data-theme", theme)
+                                page.evaluate("document.fonts.ready")
+                                page.screenshot(path=str(output / f"{engine}-{width}-home-{theme}.png"), full_page=True, scale="device", animations="disabled")
+                                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:
                         page.close()

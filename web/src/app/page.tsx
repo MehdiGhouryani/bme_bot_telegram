@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { BrandEmblem } from "@/components/brand-emblem";
 
 const paths = [
   {
-    title: "آموزش مهندسی پزشکی",
+    title: "کتابخانه تجهیزات پزشکی",
     description: "تجهیزات پزشکی، اصول عملکرد، سنسورها و مفاهیم کاربردی را بشناس.",
-    href: "/education",
-    action: "ورود به آموزش",
+    href: "/equipment",
+    action: "مشاهده کتابخانه",
     icon: "▤",
     tone: "learning",
   },
@@ -23,8 +24,8 @@ export default function HomePage() {
   return (
     <section className="container home-section">
       <div className="home-intro">
-        <span className="eyebrow"><span className="eyebrow-dot" /> StudentsBME</span>
-        <h1>مهندسی پزشکی را<br /><span>ساده‌تر یاد بگیر.</span></h1>
+        <BrandEmblem />
+        <h1>مهندسی پزشکی، <span>ساده‌تر.</span></h1>
         <p>از شناخت تجهیزات تا پرسش و پاسخ تخصصی، در یک فضای آموزشی.</p>
       </div>
 

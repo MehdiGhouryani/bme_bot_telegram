@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, type AuthSession } from "@/lib/api";
 
@@ -46,11 +47,10 @@ export function SiteHeader() {
           <span className="brand-mark">
             {/* Existing repository logo; keep the source asset unchanged. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand-logo.jpg" alt="" width="54" height="54" />
+            <img src="/brand-symbol.svg" alt="" width="38" height="38" />
           </span>
           <span className="brand-copy">
             <strong>StudentsBME</strong>
-            <small>دانش مهندسی پزشکی</small>
           </span>
         </Link>
 
@@ -69,11 +69,12 @@ export function SiteHeader() {
 
         <nav id="main-nav" className={`main-nav ${menuOpen ? "is-open" : ""}`} aria-label="ناوبری اصلی">
           <Link href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={() => setMenuOpen(false)}>خانه</Link>
-          <Link href="/education" aria-current={pathname === "/education" ? "page" : pathname.startsWith("/equipment") ? "location" : undefined} onClick={() => setMenuOpen(false)}>آموزش</Link>
+          <Link href="/equipment" aria-current={pathname === "/equipment" ? "page" : pathname.startsWith("/equipment/") ? "location" : undefined} onClick={() => setMenuOpen(false)}>کتابخانه</Link>
           <Link href="/assistant" aria-current={pathname === "/assistant" ? "page" : undefined} onClick={() => setMenuOpen(false)}>دستیار هوشمند</Link>
         </nav>
 
         <div className="header-actions">
+          <ThemeToggle />
           {session ? (
             <>
               <span className="user-chip">حساب متصل</span>
