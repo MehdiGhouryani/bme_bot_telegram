@@ -601,17 +601,25 @@ async def test_replace_maintenance_media_enforces_telegram_caption_limit(temp_eq
     )
     assert accepted is True
 
-    with pytest.raises(ValueError, match="1024 UTF-16"):
+    # Stored media text may be delivered separately from the Telegram media caption.
+    accepted_long = await mr.update_item_media(
+        "xray", "common_failures", item_id, "video", "video-long",
+        expected_revision=revision + 1, caption="😀" * 2048, update_caption=True,
+        operation_id="replace-video-long-text", admin_id=42,
+    )
+    assert accepted_long is True
+
+    with pytest.raises(ValueError, match="4096 UTF-16"):
         await mr.update_item_media(
             "xray", "common_failures", item_id, "video", "video-too-long",
-            expected_revision=revision + 1, caption="😀" * 513, update_caption=True,
-            operation_id="replace-video-caption-over-limit", admin_id=42,
+            expected_revision=revision + 2, caption="😀" * 2049, update_caption=True,
+            operation_id="replace-video-text-over-limit", admin_id=42,
         )
 
     snapshot = await mr.get_item_snapshot(item_id)
-    assert snapshot[3] == "😀" * 512
-    assert snapshot[4] == "video-valid"
-    assert snapshot[6] == revision + 1
+    assert snapshot[3] == "😀" * 2048
+    assert snapshot[4] == "video-long"
+    assert snapshot[6] == revision + 2
 
 
 @pytest.mark.asyncio
