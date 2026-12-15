@@ -1072,3 +1072,45 @@ def test_polysomnography_distinguishes_full_psg_hsat_and_mslt():
     assert "home sleep apnea test" in related and "mslt" in related
     assert "نارکولپسی" in rewrite["definition"] and "به‌تنهایی" in rewrite["definition"]
     _validate_field(rewrite, "types")
+
+
+
+def test_spirometer_quality_assurance_distinguishes_daily_verification_from_calibration():
+    rewrite = _load_rewrite("spirometer")
+    safety = rewrite["safety"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "daily" in safety and "3" in safety
+    assert "verification" in safety and "recalibration" in safety
+    assert "incentive spirometer" in related
+    _validate_field(rewrite, "safety")
+
+
+def test_audiometer_distinguishes_device_from_audiogram_output():
+    rewrite = _load_rewrite("audiogram")
+    definition = rewrite["definition"]
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "آدیومتر" in definition and "آدیوگرام" in definition
+    assert "air conduction" in types and "bone conduction" in types
+    assert "audiogram" in related and "oae" in related and "abr" in related
+    _validate_field(rewrite, "types")
+
+
+def test_smbg_safety_uses_control_solution_and_single_patient_lancet():
+    rewrite = _load_rewrite("portable_glucose")
+    safety = rewrite["safety"].casefold()
+    assert "control solution" in safety
+    assert "sharps" in safety and "تاریخ‌دار" in safety
+    assert "کالیبراسیون دستگاه یکسان نیست" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_cgm_distinguishes_interstitial_glucose_and_device_specific_calibration():
+    rewrite = _load_rewrite("contine_glucose")
+    definition = rewrite["definition"].casefold()
+    safety = rewrite["safety"].casefold()
+    assert "مایع بینابینی" in definition
+    assert "factory-calibrated" in safety
+    assert "fingerstick" in safety
+    assert "همه‌ی مدل‌ها" in safety
+    _validate_field(rewrite, "safety")
