@@ -4,7 +4,7 @@
 
 ## ۱. مبنا و محدودیت‌ها
 
-- مبنای ممیزی: branch `main`؛ فایل مرجع `medical_device.db` در GitHub با blob SHA `66830eacbb0028dea2cd192217d691bcadb9f353` (snapshot commit `1cbc486`). CI #49606568191 سبز: 1273 passed، 8 warnings؛ lint، database audit، taxonomy audit و export موفق؛ frontend موفق؛ browser-baseline شامل 24 screenshot و صفر overflow.
+- مبنای کد ممیزی‌شده: `main / ff4ac7b`؛ فایل مرجع `medical_device.db` در GitHub با blob SHA `66830eacbb0028dea2cd192217d691bcadb9f353` (snapshot commit `1cbc486`). CI #49607350115 سبز: 1273 passed، 8 warnings؛ lint، database audit، taxonomy audit و export موفق؛ frontend موفق؛ browser-baseline شامل 24 screenshot و صفر overflow.
 - ساختار موجود: Python 3.13، PTB 21.4، FastAPI، Next.js/TypeScript، SQLite/WAL، LiteLLM 1.94.1. حفظ پشته؛ تغییر فناوری فقط با دلیل و تست.
 - وب فعلی: کاتالوگ و جزئیات تجهیزات SSR، FAQ/سنسورها/قطعات، ورود deep-link تلگرام، دستیار AI و بکاپ ادمین. پنل جامع مدیریت و آزمون مرورگر واقعی هنوز موجود نیست.
 - ربات فعلی: آموزش، تجهیزات، تعمیرات، AI، OCR، STT، آزمون، جزوه، کاربران، مدیریت ادمین، سهمیه، آمار، سلامت، ارسال همگانی، تنظیم خوشامدگویی، بکاپ و audit.
@@ -57,7 +57,7 @@
 - [x] اصلاح CI پس از sync دیتابیس: self-comparison نامعتبر حذف شد؛ تست restore به‌جای عدد ثابت، تعداد رکورد snapshot ورودی را مبنا می‌گیرد. audit تعمیرات به checker اضافه شد. CI #49595998737 سبز: 1267 passed، 8 warnings؛ frontend و browser-baseline نیز موفق.
 - [x] baseline snapshot GitHub: 70 رکورد information، 76 شناسه منو، 78 فایل rewrite؛ 8 شناسه منویی بدون ردیف اطلاعات و 2 رکورد DB خارج از منو (`pacemaker` و `home_respiratory_equipment`). هر 70 ردیف در dump snapshot دارای تصویر است. جداول تعمیرات 25 item، 42 section، 25 revision و 2 status دارند؛ 9 شناسه دستگاه ارجاع تعمیراتی دارند و `cpr` بدون ردیف information باید حفظ شود.
 - [x] ایجاد و بازطراحی `data/equipment_taxonomy.json` به‌صورت draft v0.2.0: 7 دسته اصلی، 33 زیرشاخه، 70 شناسه DB با دقیقاً یک مسیر، 8 ورودی legacy، 2 ورودی DB-only، facetهای تخصص/محل استفاده/نقش و 37 رکورد metadata برای نوع entity و وضعیت بررسی. هیچ کد EMDN/GMDN حدس زده نشده و runtime هنوز از `equipment_menu.json` استفاده می‌کند.
-- [x] افزودن validator مستقل، ابزار audit read-only و export snapshot برای بازبینی محتوای کامل 70 رکورد؛ validator اکنون پوشش شناسه‌ها، metadata، صف بررسی، legacy و تعمیرات را کنترل می‌کند. CI #49606568191 موفق: 1273 تست، 8 warnings، frontend و browser-baseline.
+- [x] افزودن validator مستقل، ابزار audit read-only و export snapshot برای بازبینی محتوای کامل 70 رکورد؛ validator اکنون پوشش شناسه‌ها، metadata، صف بررسی، legacy و تعمیرات را کنترل می‌کند. CI #49607350115 موفق: 1273 تست، 8 warnings، 70 تصویر، 19 موضوع بررسی، frontend و 24 screenshot بدون overflow.
 - [x] ممیزی محتوایی 70 رکورد از دیتابیس tracked در GitHub؛ 70 تصویر موجود است. 19 موضوع بازبینی در taxonomy ثبت شد: هم‌پوشانی X-ray/CT/ماموگرافی/فلوروسکوپی، محتوای نادرست Breast Ultrasound در صفحه ماموگرافی، EEG، Audiometer، گلوکومترها، فشارسنج‌ها، ECG/مانیتور، پایش جنین، مجموعه تنفسی خانگی، پروتز/ارتز، لیزرها و خانواده‌های آزمایشگاهی. هیچ رکوردی ادغام یا حذف نشده است.
 - [ ] تکمیل بازبینی معنایی تک‌تک 70 ورودی با متن/تصویر و سوابق تعمیرات؛ تعیین نوع entity و نهایی‌سازی محتوای صفحات تکراری/مجموعه‌ای. سپس تأیید نهایی taxonomy و طراحی migration سازگار. تا آن زمان تغییر runtime و دیتابیس ممنوع.
 - [ ] baseline CI، audit دیتابیس و تست عدم تغییر رفتار. معیار پایان: مخزن کوچک و قابل فهم، فقط دو MD، هیچ کار منحصر به‌فرد از دست نرود.
