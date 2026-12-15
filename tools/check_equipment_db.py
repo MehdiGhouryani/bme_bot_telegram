@@ -139,10 +139,43 @@ def check_database(db_path: str, tree: dict, allowed_actions: set[str]) -> dict:
         select = ", ".join(["id", "name", "photo", *action_cols])
         rows = [dict(zip(["id", "name", "photo", *action_cols], r))
                 for r in conn.execute(f"SELECT {select} FROM information ORDER BY id")]
+
+        maintenance_tables = (
+            "device_maintenance_status",
+            "device_maintenance_items",
+            "device_maintenance_sections",
+            "device_maintenance_revisions",
+        )
+        maintenance_rows = {}
+        maintenance_devices = set()
+        for table in maintenance_tables:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table,),
+            ).fetchone()
+            if not exists:
+                continue
+            table_columns = {
+                row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')
+            }
+            if "device_name" not in table_columns:
+                warnings.append(f"{table}: ستون device_name وجود ندارد")
+                continue
+            count = conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            names = {
+                row[0] for row in conn.execute(
+                    f'SELECT DISTINCT device_name FROM "{table}" '
+                    "WHERE device_name IS NOT NULL"
+                )
+            }
+            maintenance_devices.update(names)
+            maintenance_rows[table] = {"rows": count, "devices": len(names)}
     finally:
         conn.close()
 
     info["rows"] = len(rows)
+    info["maintenance_tables"] = maintenance_rows
+    info["maintenance_device_names"] = sorted(maintenance_devices)
     by_name: dict[str, list[dict]] = {}
     for r in rows:
         name = r["name"]
@@ -168,6 +201,23 @@ def check_database(db_path: str, tree: dict, allowed_actions: set[str]) -> dict:
     extra = sorted(n for n in by_name if n not in reachable)
     if extra:
         warnings.append(f"ردیف‌هایی که در هیچ دکمه‌ی منویی نیستند ({len(extra)}): {extra}")
+
+    maintenance_unknown = sorted(maintenance_devices - set(device_line))
+    maintenance_without_info = sorted(maintenance_devices - set(by_name))
+    info["maintenance_references"] = {
+        "unknown_menu_devices": maintenance_unknown,
+        "without_equipment_row": maintenance_without_info,
+    }
+    if maintenance_unknown:
+        warnings.append(
+            f"ارجاع تعمیرات به شناسه‌های خارج از منو ({len(maintenance_unknown)}): "
+            f"{maintenance_unknown}"
+        )
+    if maintenance_without_info:
+        warnings.append(
+            f"دستگاه‌های دارای تعمیرات ولی بدون ردیف اطلاعات ({len(maintenance_without_info)}): "
+            f"{maintenance_without_info}"
+        )
 
     # --- محتوای هر ردیف ---
     for name, group in by_name.items():
@@ -337,6 +387,11 @@ def main(argv: list[str]) -> int:
     result = check_database(db_path, equipment_tree._load_tree(), set(equipment_tree.get_allowed_actions()))
     print(f"ردیف‌ها: {result['info'].get('rows')} | دستگاه‌های قابل‌دسترس در منو: "
           f"{result['info'].get('reachable_devices')}")
+    maintenance = result["info"].get("maintenance_tables", {})
+    if maintenance:
+        counts = ", ".join(f"{name}={data['rows']}" for name, data in maintenance.items())
+        devices = len(result["info"].get("maintenance_device_names", []))
+        print(f"تعمیرات: {counts} | دستگاه‌های دارای ارجاع: {devices}")
     for w in result["warnings"]:
         print("⚠️ ", w)
     for e in result["errors"]:
