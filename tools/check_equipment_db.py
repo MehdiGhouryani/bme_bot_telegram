@@ -392,6 +392,9 @@ def main(argv: list[str]) -> int:
         counts = ", ".join(f"{name}={data['rows']}" for name, data in maintenance.items())
         devices = len(result["info"].get("maintenance_device_names", []))
         print(f"تعمیرات: {counts} | دستگاه‌های دارای ارجاع: {devices}")
+        names = result["info"].get("maintenance_device_names", [])
+        if names:
+            print("دستگاه‌های دارای تعمیرات:", ", ".join(names))
     for w in result["warnings"]:
         print("⚠️ ", w)
     for e in result["errors"]:
