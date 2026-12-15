@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { equipmentVisuals } from "@/lib/equipment-visuals";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, type EquipmentCategory, type EquipmentPage } from "@/lib/api";
 
@@ -44,7 +45,12 @@ export function EquipmentBrowser({
       page_size: String(PAGE_SIZE),
     });
 
-    if (appliedQuery) params.set("q", appliedQuery);
+    if (appliedQuery) {
+      const exactName = Object.entries(equipmentVisuals).find(([, visual]) =>
+        visual.english.toLowerCase() === appliedQuery.toLowerCase()
+      );
+      params.set("q", exactName?.[0] ?? appliedQuery);
+    }
     if (categoryId) params.set("category_id", categoryId);
 
     try {
@@ -97,7 +103,7 @@ export function EquipmentBrowser({
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPage(1);
-    setAppliedQuery(query.trim());
+    setAppliedQuery(query.trim().replace(/ي/g, "ی").replace(/ك/g, "ک"));
   }
 
   function selectCategory(nextCategoryId: string) {
@@ -128,45 +134,6 @@ export function EquipmentBrowser({
 
   return (
     <div className="catalog-layout">
-      <aside className="catalog-sidebar">
-        <div className="sidebar-heading">
-          <span className="sidebar-icon">⌘</span>
-          <div>
-            <strong>دسته‌بندی‌ها</strong>
-            <small>انتخاب حوزه تجهیزات</small>
-          </div>
-        </div>
-
-        <button
-          className={`category-option ${categoryId === "" ? "is-active" : ""}`}
-          onClick={() => selectCategory("")}
-          type="button"
-          aria-pressed={categoryId === ""}
-        >
-          <span>همه تجهیزات</span>
-          <small>نمایش کامل</small>
-        </button>
-
-        {categories.map((category) => {
-          const selected = categoryId === category.id;
-
-          return (
-            <button
-              className={`category-option ${selected ? "is-active" : ""}`}
-              key={category.id}
-              onClick={() => selectCategory(category.id)}
-              type="button"
-              aria-pressed={selected}
-            >
-              <span>{category.label}</span>
-              <small>
-                {category.device_count.toLocaleString("fa-IR")} دستگاه
-              </small>
-            </button>
-          );
-        })}
-      </aside>
-
       <div className="catalog-main">
         <form className="search-panel" onSubmit={submitSearch}>
           <label className="search-field">
@@ -174,7 +141,9 @@ export function EquipmentBrowser({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="نام دستگاه یا کلیدواژه را وارد کن..."
+              placeholder="نام فارسی یا انگلیسی دستگاه"
+              type="search"
+              dir="auto"
               aria-label="جست‌وجوی تجهیزات"
               maxLength={120}
             />
@@ -194,16 +163,27 @@ export function EquipmentBrowser({
           </button>
         </form>
 
-        <div className="results-heading">
+        <div className="catalog-filter">
+          <label htmlFor="equipment-category">دسته‌بندی</label>
+          <select id="equipment-category" value={categoryId} onChange={(event) => selectCategory(event.target.value)}>
+            <option value="">همه تجهیزات</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.label} ({category.device_count.toLocaleString("fa-IR")})
+              </option>
+            ))}
+          </select>
+          {(categoryId || appliedQuery) && <button type="button" className="filter-reset" onClick={resetFilters}>پاک کردن</button>}
+        </div>
+        <div className="results-heading" aria-live="polite">
           <div>
             <h2>{heading}</h2>
             <p>
               {loading
                 ? "در حال دریافت اطلاعات..."
-                : `${(result?.total || 0).toLocaleString("fa-IR")} نتیجه در پایگاه داده`}
+                : error ? "دریافت اطلاعات ناموفق بود" : `${(result?.total || 0).toLocaleString("fa-IR")} دستگاه`}
             </p>
           </div>
-          <span className="results-tag">مرجع تجهیزات</span>
         </div>
 
         {error && (
@@ -249,25 +229,29 @@ export function EquipmentBrowser({
         {!loading && !error && result && result.items.length > 0 && (
           <>
             <div className="equipment-grid">
-              {result.items.map((item) => (
+              {result.items.map((item) => {
+                const visual = equipmentVisuals[item.id];
+                return (
                 <Link
                   href={`/equipment/${encodeURIComponent(item.id)}`}
                   className="equipment-card"
                   key={item.id}
                 >
-                  <span className="equipment-card-icon">✳</span>
-                  <span className="equipment-card-category">
-                    {item.category_path.at(-1)}
+                  <span className="equipment-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" width="34" height="34" data-device-icon={visual ? item.id : "fallback"}>
+                      <path d={visual?.path ?? "M5 7h22v18H5zM9 16h14m-7-7v14"} />
+                    </svg>
                   </span>
-                  <h3>{item.label}</h3>
-                  <span className="equipment-card-id" dir="ltr">
-                    {item.id}
-                  </span>
+                  <div className="equipment-card-copy">
+                    <h3>{item.id === "xray" ? "رادیوگرافی" : item.id === "ct_scan" ? "سی‌تی اسکن" : item.label.replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*/g, " ").trim()}</h3>
+                    <span className="equipment-card-id" lang="en" dir="ltr">{visual?.english ?? item.id.replaceAll("_", " ")}</span>
+                    <span className="equipment-card-category">{item.category_path.at(-1)}</span>
+                  </div>
                   <span className="card-arrow" aria-hidden="true">
                     ←
                   </span>
                 </Link>
-              ))}
+              ); })}
             </div>
 
             <div className="pagination">

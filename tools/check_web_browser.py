@@ -82,6 +82,10 @@ def capture(output: Path) -> None:
                                 ) == "none"
                             if route == "/equipment":
                                 expect(page.locator('main a[href^="/equipment/"]').first).to_be_visible(timeout=15000)
+                                expect(page.locator("#equipment-category")).to_be_visible()
+                                expect(page.locator('[data-device-icon="xray"]')).to_be_visible()
+                                expect(page.locator('.equipment-card-id').first).to_have_text("X-ray")
+                                expect(page.locator('[data-device-icon="fallback"]')).to_have_count(0)
                             if route == "/assistant":
                                 expect(page.get_by_role("heading", name="برای استفاده از دستیار وارد شوید")).to_be_visible(timeout=15000)
                             page.evaluate("document.fonts.ready")
@@ -114,6 +118,17 @@ def capture(output: Path) -> None:
                                     location = page.locator(".header-location").bounding_box()
                                     account = page.locator(".header-account").bounding_box()
                                     assert location and account and location["x"] > account["x"]
+                            if width == 390:
+                                for theme in ("dark", "light"):
+                                    page.goto(WEB + "/equipment", wait_until="domcontentloaded")
+                                    expect(page.locator(".equipment-card").first).to_be_visible()
+                                    expect(page.locator("html")).to_have_attribute("data-theme", re.compile("^(light|dark)$"))
+                                    if page.locator("html").get_attribute("data-theme") != theme:
+                                        page.get_by_role("button", name="تغییر حالت نمایش").click()
+                                    expect(page.locator("html")).to_have_attribute("data-theme", theme)
+                                    page.evaluate("document.fonts.ready")
+                                    page.screenshot(path=str(output / f"{engine}-{width}-equipment-{theme}.png"), full_page=True, animations="disabled", caret="initial")
+                                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")

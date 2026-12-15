@@ -20,10 +20,10 @@ export default async function EquipmentPage() {
     : "";
 
   return (
-    <section className="page-section container">
+    <section className="page-section container equipment-page">
       <div className="page-heading">
         <h1>کتابخانه تجهیزات پزشکی</h1>
-        <p>دستگاه موردنظر را جست‌وجو کن یا از دسته‌بندی‌ها برای پیدا کردن آن استفاده کن.</p>
+        <p>جست‌وجو و شناخت تجهیزات پزشکی بر اساس نام یا دسته‌بندی.</p>
       </div>
       <EquipmentBrowser
         initialCategories={categories?.items ?? []}

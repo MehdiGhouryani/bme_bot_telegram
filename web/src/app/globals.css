@@ -240,3 +240,36 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
  .header-actions{gap:4px}
  .account-name{max-width:52px}
 }
+
+/* Equipment library: compact filters and device-specific pictograms. */
+.equipment-page{max-width:980px}
+.equipment-page .page-heading{margin-bottom:16px}
+.equipment-page .page-heading h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.5px}
+.equipment-page .catalog-layout{display:block}
+.catalog-filter{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.catalog-filter label{color:var(--muted);font-size:12px;font-weight:650;white-space:nowrap}
+.catalog-filter select{flex:1;min-width:0;min-height:44px;background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:14px}
+.filter-reset{border:0;background:transparent;color:var(--cyan-deep);font-size:12px;min-height:44px;white-space:nowrap}
+.equipment-page .results-heading{margin:20px 0 10px}
+.equipment-page .results-heading p{font-size:12px}
+.equipment-page .equipment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.equipment-page .equipment-card{min-height:110px;display:grid;grid-template-columns:52px minmax(0,1fr) 16px;align-items:center;gap:12px;padding:14px;border-radius:15px}
+.equipment-page .equipment-card-icon{width:52px;height:52px;color:var(--cyan-deep);background:var(--surface-blue)}
+.equipment-card-copy{min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.equipment-page .equipment-card h3{font-size:15px;line-height:1.6;margin:0;overflow-wrap:anywhere}
+.equipment-page .equipment-card-id{font-family:Arial,Helvetica,system-ui,sans-serif;font-size:13px;font-weight:600;letter-spacing:.1px;line-height:1.45;color:var(--ink);max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.equipment-page .equipment-card-category{font-size:11px;margin:0;color:var(--muted)}
+.equipment-page .card-arrow{position:static;color:var(--cyan-deep);font-size:17px}
+.equipment-page .search-field input::placeholder{color:var(--muted)}
+.equipment-page .search-panel .clear-search{min-width:44px;min-height:44px}
+.equipment-page .pagination .button{min-height:44px}
+@media(max-width:720px){
+ .equipment-page .equipment-grid{grid-template-columns:1fr;gap:8px}
+ .equipment-page .equipment-card{min-height:92px;grid-template-columns:48px minmax(0,1fr) 14px;gap:10px;padding:12px}
+ .equipment-page .equipment-card-icon{width:48px;height:48px}
+ .equipment-page .equipment-card h3{font-size:14px}
+ .equipment-page .equipment-card-id{font-size:13px}
+ .catalog-filter{gap:7px;padding:8px}
+ .catalog-filter select{font-size:13px}
+ .equipment-page .search-field input{font-size:16px}
+}
