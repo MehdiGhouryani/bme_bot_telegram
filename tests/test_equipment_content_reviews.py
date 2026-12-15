@@ -486,3 +486,45 @@ def test_implantable_record_is_icd_not_generic_implantable_device():
     assert "loop recorder" in related
     assert "defibrillation" in rewrite["definition"].casefold()
     _validate_field(rewrite, "types")
+
+
+
+def test_ct_scanner_architecture_is_separate_from_exam_protocols():
+    rewrite = _load_rewrite("ct_scan")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for architecture in ("single-slice", "multidetector", "dual-energy"):
+        assert architecture in types
+    for protocol in ("cta", "hrct", "low-dose", "ct perfusion"):
+        assert protocol not in types
+        assert protocol in related
+    assert "cbct" in related
+    _validate_field(rewrite, "types")
+
+
+def test_fluoroscopy_separates_installation_detector_and_acquisition_mode():
+    rewrite = _load_rewrite("fluoroscopy")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for system in ("fixed", "mobile c-arm", "mini c-arm"):
+        assert system in types
+    for feature in ("pulsed", "continuous", "flat-panel", "image intensifier"):
+        assert feature not in types
+        assert feature in related
+    assert "dsa" in related
+    _validate_field(rewrite, "types")
+    _validate_field(rewrite, "related_technologies")
+
+
+def test_panorama_is_2d_and_cbct_is_a_separate_modality():
+    rewrite = _load_rewrite("panoramic")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "digital panoramic" in types
+    assert "film-based panoramic" in types
+    assert "cbct" not in types
+    assert "3d" not in types
+    assert "cbct" in related
+    assert "cephalometric" in related
+    assert "2d" in rewrite["definition"].casefold()
+    _validate_field(rewrite, "types")

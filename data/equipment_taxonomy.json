@@ -655,7 +655,7 @@
         "fluoroscopy",
         "panoramic"
       ],
-      "notes": "پیش‌نویس Types به رادیوگرافی عمومی محدود شده است؛ DR/CR فناوری ثبت تصویر و ثابت/سیار پیکربندی نصب‌اند. CT، ماموگرافی، فلوروسکوپی و تصویربرداری دندانی روش/سامانه‌های جدا هستند؛ DXA هنوز نامزد بررسی برای رکورد مستقل است. بازبینی سایر بخش‌های محتوا ادامه دارد."
+      "notes": "پیش‌نویس Types به رادیوگرافی عمومی محدود شده؛ CT، ماموگرافی، فلوروسکوپی و تصویربرداری دندانی روش/سامانه‌های جدا هستند. DXA در snapshot دیتابیس 70 رکوردی هیچ رکورد مستقل یا منوی جداگانه‌ای ندارد و فقط در متن X-ray اشاره شده؛ افزودن آن به‌عنوان رکورد جدید باید در مرحله‌ی تصمیم نهایی بررسی شود."
     },
     "mammography": {
       "entity_kind": "imaging_equipment",
@@ -683,12 +683,9 @@
       "notes": "سامانه سونوگرافی تخصصی زنان و زایمان است؛ تخصص به‌عنوان facet نیز ثبت شود."
     },
     "panoramic": {
-      "entity_kind": "imaging_equipment",
+      "entity_kind": "dental_panoramic_radiography_system",
       "review_status": "provisional",
-      "related_ids": [
-        "xray"
-      ],
-      "notes": "دستگاه رادیوگرافی پانورامیک دندان‌پزشکی است؛ در خانواده تصویربرداری رادیولوژی قرار می‌گیرد."
+      "notes": "تصویر پانورامیک 2D با حرکت قوسی منبع و آشکارساز ایجاد می‌شود. CBCT سه‌بعدی روش جداست؛ سامانه‌ی ترکیبی می‌تواند هر دو را داشته باشد، اما CBCT نوع پانورامیک نیست."
     },
     "pet_scan": {
       "entity_kind": "nuclear_medicine_imaging_equipment",
@@ -1082,6 +1079,16 @@
         "electrophoresis"
       ],
       "notes": "UV-Vis و NIR دامنه‌های طیفی‌اند؛ single/double beam و diode-array پیکربندی اپتیکی/آشکارسازند. Fluorometer ابزار نشر فلورسانس و جدا از جذب‌سنجی معمول است؛ ممکن است spectrophotometer در chemistry analyzer یکپارچه باشد."
+    },
+    "ct_scan": {
+      "entity_kind": "computed_tomography_system",
+      "review_status": "provisional",
+      "notes": "CT با چرخش تیوب/آشکارساز، تصاویر مقطعی و حجمی بازسازی می‌کند. Single-slice/MDCT معماری، dual-energy فناوری طیفی؛ axial/helical روش اخذ و CTA/HRCT/low-dose/perfusion پروتکل‌اند. CBCT هندسه‌ی جداگانه دارد."
+    },
+    "fluoroscopy": {
+      "entity_kind": "fluoroscopy_system",
+      "review_status": "provisional",
+      "notes": "تصویربرداری پویا با پرتو X پیوسته یا پالسی. Fixed R/F، mobile C-arm و mini C-arm پیکربندی نصب‌اند؛ flat-panel/image intensifier نوع آشکارساز و pulsed/continuous حالت اخذ داده‌اند. DSA روش پردازش/کاربرد آنژیوگرافی است."
     }
   }
 }
