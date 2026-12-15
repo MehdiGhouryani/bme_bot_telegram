@@ -57,7 +57,7 @@ def capture(output: Path) -> None:
                 for width in widths:
                     page = browser.new_page(
                         viewport={"width": width, "height": 900 if width >= 768 else 844},
-                        locale="fa-IR", reduced_motion="reduce",
+                        locale="fa-IR", reduced_motion="reduce", device_scale_factor=2,
                     )
                     errors = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))

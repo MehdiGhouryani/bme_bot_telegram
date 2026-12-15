@@ -33,6 +33,9 @@ export type EquipmentDetail = {
 export type AuthSession = {
   user_id: number;
   expires_at: number;
+  first_name?: string;
+  last_name?: string | null;
+  username?: string | null;
 };
 
 export type ChatTurn = {

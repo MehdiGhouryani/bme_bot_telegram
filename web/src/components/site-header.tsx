@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, type AuthSession } from "@/lib/api";
+import { getWebSession, suppressMiniAppLogin } from "@/lib/telegram-session";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -14,7 +15,7 @@ export function SiteHeader() {
 
   const refreshSession = useCallback(async () => {
     try {
-      setSession(await apiRequest<AuthSession>("/auth/me"));
+      setSession(await getWebSession());
     } catch {
       setSession(null);
     }
@@ -31,6 +32,7 @@ export function SiteHeader() {
     setLoggingOut(true);
     try {
       await apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" });
+      suppressMiniAppLogin();
       setSession(null);
       window.dispatchEvent(new Event("studentsbme:auth-changed"));
     } catch {
@@ -43,6 +45,7 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="container header-inner">
+        {session && <span className="telegram-user-name" title={[session.first_name, session.last_name].filter(Boolean).join(" ")}>{session.first_name || session.username || "حساب من"}</span>}
         <Link className="brand" href="/" aria-label="StudentsBME، صفحه اصلی" onClick={() => setMenuOpen(false)}>
           <span className="brand-mark">
             {/* Existing repository logo; keep the source asset unchanged. */}
@@ -77,7 +80,6 @@ export function SiteHeader() {
           <ThemeToggle />
           {session ? (
             <>
-              <span className="user-chip">حساب متصل</span>
               <button className="button button-quiet button-small" type="button" onClick={logout} disabled={loggingOut}>
                 {loggingOut ? "..." : "خروج"}
               </button>

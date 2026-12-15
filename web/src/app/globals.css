@@ -184,3 +184,5 @@ body{background:var(--page);font-family:"Vazirmatn Variable",Vazirmatn,Tahoma,Ar
  .chat-message p,.faq-copy,.detail-field p{font-size:14px}.education-tabs button{min-height:44px;font-size:12px}
  .site-footer{margin-top:12px}.footer-inner{padding-block:18px}
 }
+.telegram-user-name{max-width:112px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;font-weight:650;padding:6px 10px;border:1px solid var(--line);background:var(--surface-soft);border-radius:99px;color:var(--ink)}
+@media(max-width:720px){.telegram-user-name{max-width:70px;padding:5px 7px;font-size:11px}.header-inner:has(.telegram-user-name) .brand-copy{display:none}}

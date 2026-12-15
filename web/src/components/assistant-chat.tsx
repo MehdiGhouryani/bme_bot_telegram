@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, ApiError, type AuthSession, type ChatTurn } from "@/lib/api";
+import { getWebSession } from "@/lib/telegram-session";
 
 type AIResponse = { answer: string };
 
@@ -41,11 +42,15 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
 
   useEffect(() => {
     let active = true;
-    apiRequest<AuthSession>("/auth/me")
-      .then((data) => { if (active) setSession(data); })
-      .catch(() => { if (active) setSession(null); })
-      .finally(() => { if (active) setCheckingSession(false); });
-    return () => { active = false; };
+    const refresh = () => {
+      void getWebSession()
+        .then((data) => { if (active) setSession(data); })
+        .catch(() => { if (active) setSession(null); })
+        .finally(() => { if (active) setCheckingSession(false); });
+    };
+    refresh();
+    window.addEventListener("studentsbme:auth-changed", refresh);
+    return () => { active = false; window.removeEventListener("studentsbme:auth-changed", refresh); };
   }, []);
 
   useEffect(() => {

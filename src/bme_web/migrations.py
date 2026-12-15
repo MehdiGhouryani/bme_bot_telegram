@@ -47,6 +47,24 @@ WEB_AUTH_MIGRATIONS = (
                ON web_sessions(expires_at)""",
         ),
     ),
+    Migration(
+        version=2,
+        name="telegram_mini_app_identity",
+        statements=(
+            """CREATE TABLE web_telegram_profiles (
+                user_id INTEGER PRIMARY KEY,
+                first_name TEXT NOT NULL,
+                last_name TEXT,
+                username TEXT,
+                updated_at INTEGER NOT NULL
+            )""",
+            """CREATE TABLE web_telegram_proofs (
+                proof_hash TEXT PRIMARY KEY CHECK (length(proof_hash) = 64),
+                expires_at INTEGER NOT NULL
+            )""",
+            "CREATE INDEX idx_web_telegram_proofs_expiry ON web_telegram_proofs(expires_at)",
+        ),
+    ),
 )
 
 

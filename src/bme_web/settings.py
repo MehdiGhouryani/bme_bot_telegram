@@ -74,6 +74,7 @@ class WebSettings:
     ai_max_output_tokens_cap: int = 4096
     admin_ids: tuple[str, ...] = ()
     main_admin_id: str | None = None
+    telegram_bot_token: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(
@@ -199,6 +200,7 @@ class WebSettings:
             ),
             ai_max_output_tokens_cap=output_token_cap,
             admin_ids=static_admin_ids,
+            telegram_bot_token=source.get("Token") or None,
             main_admin_id=source.get("MAIN_ADMIN_CHAT_ID") or (
                 static_admin_ids[0] if static_admin_ids else None
             ),

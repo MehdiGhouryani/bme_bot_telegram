@@ -2,6 +2,8 @@
 
 import asyncio
 import gzip
+import hashlib
+import hmac
 import json
 import os
 import subprocess
@@ -10,7 +12,7 @@ import time
 import sys
 from pathlib import Path
 from dataclasses import replace
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import aiosqlite
 import pytest
@@ -569,3 +571,48 @@ asyncio.run(main())
     ).fetchone()[0]
     connection.close()
     assert count == 1
+
+
+def make_mini_app_proof(token, *, user_id=42, auth_date=None, first_name="علی"):
+    fields = {
+        "auth_date": str(int(time.time()) if auth_date is None else auth_date),
+        "query_id": "test-mini-app-launch",
+        "user": json.dumps({"id": user_id, "first_name": first_name, "last_name": "آزمایشی", "username": "demo_user"}, ensure_ascii=False),
+    }
+    check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(key, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+def test_mini_app_signed_identity_and_replay(tmp_path):
+    token = "test-bot-token"
+    settings = replace(make_auth_settings(tmp_path), telegram_bot_token=token)
+    headers = {"Origin": "http://testserver"}
+    proof = make_mini_app_proof(token, user_id=43)
+    with TestClient(create_app(settings)) as client:
+        first = client.post("/api/v1/auth/telegram/mini-app", json={"init_data": proof}, headers=headers)
+        assert first.status_code == 200
+        assert first.json()["first_name"] == "علی"
+        assert first.json()["username"] == "demo_user"
+        assert first.json()["user_id"] == 43
+        assert "httponly" in first.headers["set-cookie"].lower()
+        assert client.get("/api/v1/auth/me").json()["first_name"] == "علی"
+        assert client.post("/api/v1/auth/telegram/mini-app", json={"init_data": proof}, headers=headers).status_code == 200
+        client.cookies.clear()
+        assert client.post("/api/v1/auth/telegram/mini-app", json={"init_data": proof}, headers=headers).status_code == 401
+
+
+def test_mini_app_rejects_tampering_expiry_origin_and_banned_user(tmp_path):
+    token = "test-bot-token"
+    settings = replace(make_auth_settings(tmp_path), telegram_bot_token=token)
+    headers = {"Origin": "http://testserver"}
+    with TestClient(create_app(settings)) as client:
+        endpoint = "/api/v1/auth/telegram/mini-app"
+        valid = make_mini_app_proof(token)
+        for proof in (make_mini_app_proof("wrong-token"), make_mini_app_proof(token, auth_date=int(time.time()) - 600), valid + "&auth_date=1"):
+            assert client.post(endpoint, json={"init_data": proof}, headers=headers).status_code == 401
+        assert client.post(endpoint, json={"init_data": valid}, headers={"Origin": "https://other.example"}).status_code == 403
+        with sqlite3.connect(settings.users_db_path) as connection:
+            connection.execute("UPDATE users SET is_banned=1 WHERE user_id=42")
+        assert client.post(endpoint, json={"init_data": valid}, headers=headers).status_code == 401

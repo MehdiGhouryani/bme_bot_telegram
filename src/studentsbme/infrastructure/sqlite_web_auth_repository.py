@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from studentsbme.auth.telegram_mini_app import MiniAppIdentity
+
 from studentsbme.auth.models import WebSessionRecord
 
 
@@ -37,6 +39,70 @@ class SQLiteWebAuthRepository:
             migration == (1, "web_auth_links_and_sessions")
             and "is_banned" in user_columns
         )
+
+    async def is_mini_app_schema_ready(self) -> bool:
+        async with self._connection_factory() as connection:
+            async with connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name IN ('web_telegram_profiles', 'web_telegram_proofs')"
+            ) as cursor:
+                names = {row[0] for row in await cursor.fetchall()}
+        return names == {"web_telegram_profiles", "web_telegram_proofs"}
+
+    async def get_mini_app_profile(self, user_id: int) -> dict | None:
+        async with self._connection_factory() as connection:
+            async with connection.execute(
+                "SELECT first_name, last_name, username FROM web_telegram_profiles WHERE user_id=?",
+                (user_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+        if row is None:
+            return None
+        return dict(zip(("first_name", "last_name", "username"), row))
+
+    async def create_mini_app_session(
+        self, identity: MiniAppIdentity, session_hash: str, now: int, expires_at: int,
+    ) -> bool:
+        async with self._connection_factory() as connection:
+            await connection.execute("BEGIN IMMEDIATE")
+            try:
+                await connection.execute(
+                    "DELETE FROM web_telegram_proofs WHERE expires_at <= ?", (now,),
+                )
+                async with connection.execute(
+                    "INSERT OR IGNORE INTO web_telegram_proofs(proof_hash, expires_at) VALUES (?, ?)",
+                    (identity.proof_hash, identity.proof_expires_at),
+                ) as cursor:
+                    if cursor.rowcount != 1:
+                        await connection.rollback()
+                        return False
+                await connection.execute(
+                    "INSERT OR IGNORE INTO users(user_id) VALUES (?)", (identity.user_id,),
+                )
+                async with connection.execute(
+                    "SELECT is_banned FROM users WHERE user_id=?", (identity.user_id,),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                if row is None or row[0] != 0:
+                    await connection.rollback()
+                    return False
+                await connection.execute(
+                    "INSERT INTO web_telegram_profiles(user_id,first_name,last_name,username,updated_at) "
+                    "VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
+                    "first_name=excluded.first_name,last_name=excluded.last_name,"
+                    "username=excluded.username,updated_at=excluded.updated_at",
+                    (identity.user_id, identity.first_name, identity.last_name, identity.username, now),
+                )
+                await connection.execute(
+                    "INSERT INTO web_sessions(session_hash,user_id,created_at,expires_at,last_seen_at) "
+                    "VALUES (?,?,?,?,?)",
+                    (session_hash, identity.user_id, now, expires_at, now),
+                )
+                await connection.commit()
+                return True
+            except BaseException:
+                await connection.rollback()
+                raise
 
     async def create_link_request(
         self,

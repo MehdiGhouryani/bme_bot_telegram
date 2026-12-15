@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import secrets
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -39,6 +41,7 @@ from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthServic
 
 from .middleware import RequestContextMiddleware, request_id_context
 from .settings import WebSettings
+from studentsbme.auth.telegram_mini_app import validate_init_data
 
 
 logger = logging.getLogger(__name__)
@@ -148,6 +151,9 @@ def create_app(
             session_ttl_seconds=config.session_ttl_seconds,
         )
         application.state.auth_enabled = auth_enabled
+        application.state.mini_app_ready = (
+            auth_enabled and await auth_repository.is_mini_app_schema_ready()
+        )
 
         ai_usage_repository = SQLiteAIUsageRepository(
             _writable_connection_factory(config.users_db_path)
@@ -327,6 +333,45 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return {"user_id": session.user_id, "expires_at": session.expires_at}
 
+    @router.post("/auth/telegram/mini-app")
+    async def telegram_mini_app(payload: dict, request: Request, response: Response):
+        _require_same_origin(request)
+        auth_service = _require_auth_enabled(request)
+        if not config.telegram_bot_token or not request.app.state.mini_app_ready:
+            raise HTTPException(status_code=503, detail="Mini App sign-in is not configured")
+        now = int(time.time())
+        try:
+            identity = validate_init_data(payload.get("init_data"), config.telegram_bot_token, now)
+        except ValueError:
+            raise HTTPException(status_code=401, detail="Invalid or expired Telegram launch") from None
+
+        repository = request.app.state.web_auth_repository
+        current = await auth_service.get_session(request.cookies.get(SESSION_COOKIE_NAME, ""))
+        token = secrets.token_urlsafe(32)
+        expires_at = now + config.session_ttl_seconds
+        accepted = await repository.create_mini_app_session(
+            identity, hashlib.sha256(token.encode()).hexdigest(), now, expires_at,
+        )
+        if not accepted:
+            # Reloads can reuse a still-valid cookie, but a captured proof cannot mint a new one.
+            if current is None or current.user_id != identity.user_id:
+                raise HTTPException(status_code=401, detail="Telegram launch already used or account blocked")
+            profile = await repository.get_mini_app_profile(current.user_id)
+            if profile is None:
+                raise HTTPException(status_code=401, detail="Telegram launch rejected")
+            response.headers["Cache-Control"] = "no-store"
+            return {"user_id": current.user_id, "expires_at": current.expires_at, **profile}
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME, value=token, max_age=config.session_ttl_seconds,
+            httponly=True, secure=config.cookie_secure, samesite="lax", path="/",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "user_id": identity.user_id, "expires_at": expires_at,
+            "first_name": identity.first_name, "last_name": identity.last_name,
+            "username": identity.username,
+        }
+
     @router.get("/auth/me")
     async def current_web_session(request: Request, response: Response):
         auth_service = _require_auth_enabled(request)
@@ -350,7 +395,10 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             return {"detail": "session expired or revoked"}
         response.headers["Cache-Control"] = "no-store"
-        return {"user_id": session.user_id, "expires_at": session.expires_at}
+        profile = None
+        if request.app.state.mini_app_ready:
+            profile = await request.app.state.web_auth_repository.get_mini_app_profile(session.user_id)
+        return {"user_id": session.user_id, "expires_at": session.expires_at, **(profile or {})}
 
     @router.post("/auth/logout")
     async def logout_web_session(request: Request, response: Response):
