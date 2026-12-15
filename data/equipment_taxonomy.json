@@ -575,7 +575,7 @@
         "nebulizers",
         "ventilators"
       ],
-      "issue": "home_respiratory_equipment یک مجموعه شامل چند دستگاه است؛ باید صفحه مجموعه باشد، نه دستگاه هم‌سطح با اجزای خود."
+      "issue": "home_respiratory_equipment صفحه مجموعه است، نه دستگاه. رکوردهای مستقل موجود: oxygen، nebulizers، ventilators؛ CPAP/BiPAP هنوز رکورد جدا ندارند. در منوی فعلی فقط oxygen زیر این مجموعه است و دو رکورد دیگر زیر respiratory_equipment قرار دارند؛ اصلاح نهایی مسیرها تا تثبیت کل taxonomy باقی بماند."
     },
     {
       "priority": "medium",
@@ -627,7 +627,7 @@
       "ids": [
         "spirometer"
       ],
-      "issue": "Incentive Spirometer در صفحه آزمون عملکرد ریه آمده؛ باید از اسپیرومتر تشخیصی جدا شود."
+      "issue": "اسپیرومتر تشخیصی حجم/جریان تنفس را برای آزمون اسپیرومتری اندازه می‌گیرد؛ Incentive Spirometer وسیله‌ی تمرین تنفسی است و از Types به related technologies منتقل شد. دیجیتال و پرتابل ویژگی طراحی‌اند، نه انواع اصل اندازه‌گیری."
     },
     {
       "priority": "medium",
@@ -861,7 +861,7 @@
         "nebulizers",
         "ventilators"
       ],
-      "notes": "خود یک دستگاه نیست؛ مجموعه‌ای از اکسیژن‌ساز، نبولایزر، CPAP/BiPAP و ونتیلاتور خانگی است. شناسه حفظ شود اما به‌عنوان صفحه مجموعه نمایش داده شود."
+      "notes": "صفحه مجموعه/ناوبری است، نه دستگاه. رکوردهای مستقل فعلی: oxygen، nebulizers، ventilators. CPAP/BiPAP دستگاه‌های PAP جدا هستند و هنوز رکورد مستقل بازنویسی ندارند. در منوی فعلی فقط oxygen زیر این مجموعه قرار دارد؛ nebulizers و ventilators زیر respiratory_equipment هستند؛ اصلاح نهایی مسیرها تا پایان ممیزی به تعویق افتاده است."
     },
     "physical_therapy": {
       "entity_kind": "equipment_collection",
@@ -946,9 +946,9 @@
       "notes": "این شناسه محتوای ICD را نشان می‌دهد؛ نام نمایشی باید Implantable Cardioverter-Defibrillator باشد، نه عنوان عمومی implantable."
     },
     "spirometer": {
-      "entity_kind": "respiratory_function_measurement_equipment",
-      "review_status": "content_review_required",
-      "notes": "Types شامل Incentive Spirometer درمانی نیز هست؛ از اسپیرومتری تشخیصی جدا شود."
+      "entity_kind": "diagnostic_spirometer",
+      "review_status": "provisional",
+      "notes": "اسپیرومتر تشخیصی بر اساس اصل اندازه‌گیری حجمی/جریانی طبقه‌بندی شد. Incentive Spirometer وسیله تمرینی/درمانی جداست و از Types به related technologies منتقل شد؛ دیجیتال/پرتابل ویژگی طراحی‌اند."
     },
     "pacemaker": {
       "entity_kind": "active_implantable_cardiac_device",
@@ -965,6 +965,30 @@
         "blood_pumps"
       ],
       "notes": "تعریف به سامانه همودیالیز محدود شد. APD Cycler دستگاه دیالیز صفاقی است و CAPD تعویض دستی بدون دستگاه برقی؛ این دو نباید با همودیالیز ادغام شوند. اجزای سامانه شامل دیالایزر، مدار، پمپ خون، تصفیه آب و کنترل/هشدار است."
+    },
+    "oxygen": {
+      "entity_kind": "oxygen_concentrator",
+      "review_status": "provisional",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "Stationary/portable پیکربندی‌اند؛ continuous-flow و pulse-dose حالت تحویل‌اند. سیلندر فشرده و اکسیژن مایع منابع مستقل اکسیژن‌اند، نه انواع اکسیژن‌ساز. تنظیمات pulse-dose معادل L/min جریان پیوسته نیست."
+    },
+    "nebulizers": {
+      "entity_kind": "nebulizer",
+      "review_status": "provisional",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "Types بر اساس سازوکار تولید آئروسل بازنویسی شد: jet/compressor، ultrasonic و vibrating mesh. نوع دستی حذف شد؛ تمیزکاری/ضدعفونی باید تابع دستور سازنده باشد."
+    },
+    "ventilators": {
+      "entity_kind": "mechanical_ventilator_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "home_respiratory_equipment"
+      ],
+      "notes": "تهاجمی و غیرتهاجمی به‌عنوان رابط/نوع حمایت جدا شدند. CPAP/BiPAP از Types خارج و در related technologies ثبت شدند؛ حالت‌های volume/pressure control نوع دستگاه نیستند. حمل‌ونقل، منزل و گروه سنی پیکربندی/کاربردند."
     }
   }
 }

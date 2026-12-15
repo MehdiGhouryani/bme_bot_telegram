@@ -152,3 +152,63 @@ def test_infusion_pump_mechanisms_are_separate_from_special_purpose_configuratio
     assert "blood pump" not in types
     assert "blood pump" in related
     assert "سازوکار انتقال مایع" in rewrite["definition"]
+
+
+
+def test_home_respiratory_equipment_is_a_collection_not_a_device():
+    rewrite = _load_rewrite("home_respiratory_equipment")
+    types = rewrite["types"].casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "صفحه‌ی مجموعه‌ای" in rewrite["definition"]
+    for child in ("oxygen", "nebulizers", "ventilators"):
+        assert child in types
+    assert "cpap" in related and "bipap" in related
+    assert "پالس اکسیمتر" in related
+
+
+def test_mechanical_ventilator_is_not_conflated_with_pap_devices():
+    rewrite = _load_rewrite("ventilators")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "invasive" in types
+    assert "non-invasive" in types
+    assert "cpap" not in types
+    assert "bipap" not in types
+    assert "cpap" in related and "bipap" in related
+    assert "حالت‌های تهویه" in rewrite["types"]
+
+
+def test_oxygen_concentrator_types_are_not_mixed_with_delivery_modes_or_sources():
+    rewrite = _load_rewrite("oxygen")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "stationary concentrator" in types
+    assert "portable oxygen concentrator" in types
+    assert "pulse dose" not in types
+    assert "medical" not in types
+    assert "continuous flow" in related
+    assert "compressed oxygen" in related
+    assert "liquid oxygen" in related
+
+
+def test_nebulizer_types_follow_aerosol_generation_mechanism():
+    rewrite = _load_rewrite("nebulizers")
+    types = _table_only(rewrite["types"]).casefold()
+    assert "compressor" in types
+    assert "ultrasonic" in types
+    assert "mesh" in types
+    assert "manual" not in types
+    assert "سازگار" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_diagnostic_spirometer_is_separate_from_incentive_spirometer():
+    rewrite = _load_rewrite("spirometer")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "volume-displacement" in types
+    assert "flow-sensing" in types
+    assert "incentive spirometer" not in types
+    assert "incentive spirometer" in related
+    assert "وسیله‌ی تمرین" in related
+    _validate_field(rewrite, "types")
