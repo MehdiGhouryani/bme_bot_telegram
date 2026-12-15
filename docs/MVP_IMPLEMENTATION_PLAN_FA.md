@@ -4,7 +4,7 @@
 
 ## ۱. مبنا و محدودیت‌ها
 
-- مبنای ممیزی این دور: main / 11eaf589؛ دیتابیس tracked در GitHub همان snapshot ثبت‌شده در 1cbc486 است. CI #49603071705 سبز: 1271 passed، 8 warnings؛ lint، database audit، taxonomy audit، frontend و browser-baseline موفق.
+- مبنای ممیزی این دور: main / cf8c3c3؛ دیتابیس tracked در GitHub همان snapshot ثبت‌شده در 1cbc486 است. CI #49603870742 سبز: 1271 passed، 8 warnings؛ lint، database audit، taxonomy audit، frontend و browser-baseline موفق.
 - ساختار موجود: Python 3.13، PTB 21.4، FastAPI، Next.js/TypeScript، SQLite/WAL، LiteLLM 1.94.1. حفظ پشته؛ تغییر فناوری فقط با دلیل و تست.
 - وب فعلی: کاتالوگ و جزئیات تجهیزات SSR، FAQ/سنسورها/قطعات، ورود deep-link تلگرام، دستیار AI و بکاپ ادمین. پنل جامع مدیریت و آزمون مرورگر واقعی هنوز موجود نیست.
 - ربات فعلی: آموزش، تجهیزات، تعمیرات، AI، OCR، STT، آزمون، جزوه، کاربران، مدیریت ادمین، سهمیه، آمار، سلامت، ارسال همگانی، تنظیم خوشامدگویی، بکاپ و audit.
@@ -57,7 +57,8 @@
 - [x] اصلاح CI پس از sync دیتابیس: self-comparison نامعتبر حذف شد؛ تست restore به‌جای عدد ثابت، تعداد رکورد snapshot ورودی را مبنا می‌گیرد. audit تعمیرات به checker اضافه شد. CI #49595998737 سبز: 1267 passed، 8 warnings؛ frontend و browser-baseline نیز موفق.
 - [x] baseline snapshot GitHub: 70 رکورد information، 76 شناسه منو، 78 فایل rewrite؛ 8 شناسه منویی بدون ردیف اطلاعات و 2 رکورد DB خارج از منو (`pacemaker` و `home_respiratory_equipment`). هر 70 ردیف در dump snapshot دارای تصویر است. جداول تعمیرات 25 item، 42 section، 25 revision و 2 status دارند؛ 9 شناسه دستگاه ارجاع تعمیراتی دارند و `cpr` بدون ردیف information باید حفظ شود.
 - [x] ایجاد `data/equipment_taxonomy.json` به‌صورت draft: 7 گروه اصلی، 70 شناسه DB با یک مسیر اصلی، 8 ورودی legacy مستند، 2 ورودی DB-only، و facetهای جدا برای تخصص/محل استفاده/نقش. هیچ کد EMDN/GMDN حدس زده نشده و runtime هنوز از `equipment_menu.json` استفاده می‌کند.
-- [x] افزودن validator مستقل در `studentsbme.catalog.equipment_taxonomy`، ابزار read-only `tools/check_equipment_taxonomy.py` و تست‌های پوشش/تکرار/legacy/maintenance؛ CI #49603071705 موفق: audit دیتابیس و taxonomy، 1271 تست و browser-baseline.
+- [x] افزودن validator مستقل در `studentsbme.catalog.equipment_taxonomy`، ابزار read-only `tools/check_equipment_taxonomy.py` و تست‌های پوشش/تکرار/legacy/maintenance؛ CI #49603870742 موفق: audit دیتابیس و taxonomy، 1271 تست، frontend و browser-baseline.
+- [x] ممیزی محتوایی اولیه 70 ردیف و مسیرهای قدیمی: رکورد `xray` شامل انواع/مودالیتی‌هایی مثل CT، ماموگرافی، فلوروسکوپی، DEXA و X-ray دندانی است؛ `ultrasound` به echo/OB-GYN هم‌پوشانی دارد؛ `electrotherapy` شامل EMS است؛ `audiogram` در عمل محتوای audiometer دارد؛ `oxygen` و `home_respiratory_equipment` هر دو اکسیژن‌ساز را پوشش می‌دهند. 12 مورد review در taxonomy ثبت شد؛ هیچ مورد مشابهی هنوز ادغام نشده است.
 - [ ] بازبینی معنایی تک‌تک 70 ورودی با متن/تصویر و سوابق تعمیرات؛ تعیین نوع entity (دستگاه، سیستم، خانواده، ملزوم یا محتوای تجمیعی)، سپس اصلاح مسیرها و تأیید نهایی taxonomy. تا آن زمان migration دیتابیس و تغییر runtime ممنوع.
 - [ ] baseline CI، audit دیتابیس و تست عدم تغییر رفتار. معیار پایان: مخزن کوچک و قابل فهم، فقط دو MD، هیچ کار منحصر به‌فرد از دست نرود.
 
