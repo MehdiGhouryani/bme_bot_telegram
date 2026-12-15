@@ -563,3 +563,43 @@ def test_ultrasound_description_does_not_claim_unconditional_safety():
     definition = rewrite["definition"]
     assert "پرتو یونیزان استفاده نمی‌کند" in definition
     assert "بدون اندیکاسیون" in definition
+
+
+
+def test_ctg_separates_external_fhr_toco_and_internal_sensors():
+    rewrite = _load_rewrite("fetals")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "cardiotocography" in rewrite["definition"].casefold()
+    assert "doppler" in types and "toco" in types
+    assert "fetal scalp electrode" in types
+    assert "intrauterine pressure catheter" in types
+    assert "fetal doppler" in related
+    assert "neonatal monitor" in related
+    assert "iucp" not in types
+    _validate_field(rewrite, "types")
+
+
+def test_neonatal_monitor_is_postnatal_and_not_a_collection_of_parameters():
+    rewrite = _load_rewrite("neonatal_monitors")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "after birth" in rewrite["definition"].casefold()
+    for kind in ("multiparameter", "cardiorespiratory", "apnea", "neonatal pulse oximeter"):
+        assert kind in types
+    assert "incubator" not in types and "warmer" not in types
+    assert "incubator" in related and "radiant warmer" in related
+    assert "ctg" in related
+    _validate_field(rewrite, "types")
+
+
+def test_maternal_equipment_page_is_a_collection_and_separates_patient_groups():
+    rewrite = _load_rewrite("maternal")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "collection" in rewrite["definition"].casefold()
+    for group in ("maternal", "fetal", "ob/gyn", "neonatal"):
+        assert group in types
+    assert "ctg" in related
+    assert "neonatal monitor" in related
+    _validate_field(rewrite, "types")

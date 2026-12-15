@@ -555,7 +555,7 @@
         "neonatal_monitors",
         "maternal"
       ],
-      "issue": "fetal_heart_rate تصویر CTG دارد و با fetals هم‌پوشانی تصویری دارد؛ FHR Doppler به تصویر مستقل نیاز دارد. fetals سامانه CTG است؛ neonatal_monitors پایش پس از تولد است و باید مسیر منویی مستقل از جنین داشته باشد."
+      "issue": "fetal_heart_rate به داپلر مستقل و متناوب FHR محدود شده؛ fetals سامانه CTG کامل (FHR + فعالیت رحم) است. FSE سیگنال ECG جنین و IUPC فشار رحم را ثبت می‌کند و دو حسگر متفاوت‌اند. neonatal_monitors پایش پس از تولد است؛ maternal صفحه‌ی مجموعه‌ای است که پایش مادر، جنین، تصویربرداری و مراقبت نوزاد را تفکیک می‌کند. مسیر منو و اصلاح تصاویر FHR Doppler/CTG باید در مرحله‌ی نهایی انجام شود."
     },
     {
       "priority": "medium",
@@ -826,12 +826,14 @@
       "notes": "باید به پایش مستقل ضربان قلب جنین (مانند Fetal Doppler) محدود شود. تصویر فعلی یک نمودار CTG با حسگر ضربان جنین و انقباض رحم است و به سامانه کامل CTG/fetals تعلق دارد؛ تصویر مناسب داپلر جنین لازم است."
     },
     "fetals": {
-      "entity_kind": "fetal_monitoring_system",
-      "review_status": "content_review_required",
+      "entity_kind": "cardiotocography_system",
+      "review_status": "provisional",
       "related_ids": [
-        "fetal_heart_rate"
+        "fetal_heart_rate",
+        "maternal",
+        "neonatal_monitors"
       ],
-      "notes": "سامانه CTG با پایش ضربان قلب جنین و فعالیت رحمی تعریف می‌شود؛ تصویر فعلی دستگاه CTG است. از FHR Doppler مستقل تفکیک شود."
+      "notes": "CTG خارجی از FHR Doppler + TOCO استفاده می‌کند؛ پایش داخلی FSE سیگنال ECG جنین و IUPC فشار رحم را اندازه می‌گیرد. FSE و IUPC دو حسگر با کارکرد متفاوت‌اند؛ wireless/central monitoring پیکربندی است."
     },
     "prosthes": {
       "entity_kind": "prosthetics_orthotics_collection",
@@ -1097,6 +1099,26 @@
         "ultrasound"
       ],
       "notes": "اکوکاردیوگرافی کاربرد تخصصی اولتراسوند است؛ TTE/TEE مسیر پروب، Doppler و 3D حالت تصویربرداری و Stress پروتکل معاینه‌اند، نه انواع مستقل دستگاه."
+    },
+    "neonatal_monitors": {
+      "entity_kind": "neonatal_multiparameter_monitor",
+      "review_status": "provisional",
+      "related_ids": [
+        "fetals",
+        "maternal"
+      ],
+      "notes": "پایش پس از تولد. HR/ECG، تنفس، SpO2، NIBP و دما پارامتر/ماژول‌اند؛ multiparameter، cardiorespiratory/apnea و standalone neonatal pulse oximeter خانواده‌های سامانه‌اند. Incubator/warmer حمایت حرارتی است نه مانیتور."
+    },
+    "maternal": {
+      "entity_kind": "maternal_care_equipment_collection",
+      "review_status": "collection_review_required",
+      "related_ids": [
+        "fetals",
+        "fetal_heart_rate",
+        "obgyn",
+        "neonatal_monitors"
+      ],
+      "notes": "صفحه‌ی مجموعه‌ای است؛ پایش مادر، CTG/FHR جنین، OB/GYN ultrasound و مراقبت نوزاد پس از تولد اهداف متفاوت دارند و باید در رکوردهای مستقل بمانند."
     }
   }
 }
