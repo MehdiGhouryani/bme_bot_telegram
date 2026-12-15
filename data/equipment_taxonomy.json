@@ -555,7 +555,7 @@
         "neonatal_monitors",
         "maternal"
       ],
-      "issue": "fetal_heart_rate به داپلر مستقل و متناوب FHR محدود شده؛ fetals سامانه CTG کامل (FHR + فعالیت رحم) است. FSE سیگنال ECG جنین و IUPC فشار رحم را ثبت می‌کند و دو حسگر متفاوت‌اند. neonatal_monitors پایش پس از تولد است؛ maternal صفحه‌ی مجموعه‌ای است که پایش مادر، جنین، تصویربرداری و مراقبت نوزاد را تفکیک می‌کند. مسیر منو و اصلاح تصاویر FHR Doppler/CTG باید در مرحله‌ی نهایی انجام شود."
+      "issue": "fetal_heart_rate به داپلر مستقل و متناوب FHR محدود شده؛ fetals سامانه CTG کامل (FHR + فعالیت رحم) است. FSE سیگنال ECG جنین و IUPC فشار رحم را ثبت می‌کند و دو حسگر متفاوت‌اند. neonatal_monitors پایش پس از تولد است. maternal فقط یک ورودی legacy در منو است و در دیتابیس 70 رکوردی ردیف مستقلی ندارد؛ فایل maternal.py صرفاً پیش‌نویس صفحه‌ی مجموعه است و تا تصمیم درباره‌ی افزودن رکورد واقعی مانیتور مادر یا حذف/جایگزینی ورودی منو نباید روی DB اعمال شود."
     },
     {
       "priority": "medium",
@@ -1108,17 +1108,6 @@
         "maternal"
       ],
       "notes": "پایش پس از تولد. HR/ECG، تنفس، SpO2، NIBP و دما پارامتر/ماژول‌اند؛ multiparameter، cardiorespiratory/apnea و standalone neonatal pulse oximeter خانواده‌های سامانه‌اند. Incubator/warmer حمایت حرارتی است نه مانیتور."
-    },
-    "maternal": {
-      "entity_kind": "maternal_care_equipment_collection",
-      "review_status": "collection_review_required",
-      "related_ids": [
-        "fetals",
-        "fetal_heart_rate",
-        "obgyn",
-        "neonatal_monitors"
-      ],
-      "notes": "صفحه‌ی مجموعه‌ای است؛ پایش مادر، CTG/FHR جنین، OB/GYN ultrasound و مراقبت نوزاد پس از تولد اهداف متفاوت دارند و باید در رکوردهای مستقل بمانند."
     }
   }
 }
