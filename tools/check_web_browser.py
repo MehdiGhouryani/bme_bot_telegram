@@ -73,11 +73,21 @@ def capture(output: Path) -> None:
                                 expect(page.get_by_role("heading", name="برای استفاده از دستیار وارد شوید")).to_be_visible(timeout=15000)
                             page.evaluate("document.fonts.ready")
                             name = f"{engine}-{width}-{route.strip('/') or 'home'}"
-                            page.screenshot(path=str(output / f"{name}.png"), full_page=True, animations="disabled")
+                            page.screenshot(path=str(output / f"{name}.png"), full_page=True, animations="disabled", caret="initial")
                             overflow = page.evaluate(
                                 "Math.max(0, document.documentElement.scrollWidth - innerWidth)"
                             )
                             records.append({"engine": engine, "width": width, "route": route, "overflow_px": overflow})
+                        if engine == "chromium" and width == 390:
+                            page.goto(WEB, wait_until="domcontentloaded")
+                            page.locator('main a[href="/education"]').click()
+                            expect(page).to_have_url(WEB + "/education")
+                            page.locator('main a[href="/equipment"]').click()
+                            expect(page).to_have_url(WEB + "/equipment")
+                            expect(page.locator('main a[href^="/equipment/"]').first).to_be_visible()
+                            page.goto(WEB, wait_until="domcontentloaded")
+                            page.locator('main a[href="/assistant"]').click()
+                            expect(page).to_have_url(WEB + "/assistant")
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:
                         page.close()
