@@ -705,3 +705,84 @@ def test_tonometer_separates_iop_methods_and_not_diagnose_glaucoma_alone():
     assert "به‌تنهایی" in rewrite["definition"]
     assert "گلوکوم" in rewrite["definition"]
     _validate_field(rewrite, "types")
+
+
+
+def test_emg_separates_muscle_recording_from_nerve_conduction_studies():
+    rewrite = _load_rewrite("emg")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for method in ("needle", "surface emg", "single-fiber", "high-density"):
+        assert method in types
+    assert "ncs" not in types
+    assert "nerve conduction study" in related
+    assert "ncs" in rewrite["definition"].casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_mri_separates_field_strength_geometry_and_exam_protocols():
+    rewrite = _load_rewrite("mri")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for scanner in ("low-field", "1.5 t", "3 t", "ultra-high-field", "closed-bore", "open-bore"):
+        assert scanner in types
+    for protocol in ("functional mri", "dwi", "mra", "mrs"):
+        assert protocol not in types
+        assert protocol in related
+    assert "پرتو یونیزان استفاده نمی‌کند" in rewrite["definition"]
+    assert "mr conditional" in rewrite["safety"].casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_patient_lifts_separate_lift_architecture_from_drive_mechanism():
+    rewrite = _load_rewrite("patient_lifts")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for kind in ("mobile floor lift", "ceiling", "sit-to-stand"):
+        assert kind in types
+    for mechanism in ("manual", "hydraulic", "electric"):
+        assert mechanism not in types
+        assert mechanism in related
+    assert "sling" in related
+    assert "safe working load" in rewrite["safety"].casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_pressure_relief_surfaces_separate_reactive_active_and_specialty_systems():
+    rewrite = _load_rewrite("pressure_relief")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for surface in ("high-specification foam", "static air", "alternating-pressure", "low-air-loss", "air-fluidized"):
+        assert surface in types
+    assert "heel offloading" in related
+    assert "repositioning" in related
+    assert "جایگزین" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_robotic_surgery_is_surgeon_controlled_and_brand_agnostic():
+    rewrite = _load_rewrite("robo_surgical")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "surgeon" in rewrite["definition"].casefold()
+    assert "not" in rewrite["definition"].casefold() and "autonomous" in rewrite["definition"].casefold()
+    assert "master" in types and "navigation" in types
+    for brand in ("da vinci", "versius", "monarch"):
+        assert brand not in types
+    assert "monarch" in related and "ion" in related
+    assert "bronchoscopy" in related
+    _validate_field(rewrite, "types")
+
+
+def test_tms_separates_pulse_protocols_from_coil_and_navigation():
+    rewrite = _load_rewrite("tms_machines")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for protocol in ("single-pulse", "paired-pulse", "repetitive", "theta-burst"):
+        assert protocol in types
+    assert "deep tms" not in types and "navigated tms" not in types
+    for feature in ("deep tms", "navigated tms", "tdcs", "ect", "dbs"):
+        assert feature in related
+    assert "seizure" in rewrite["safety"].casefold()
+    assert "hearing protection" in rewrite["safety"].casefold()
+    _validate_field(rewrite, "types")

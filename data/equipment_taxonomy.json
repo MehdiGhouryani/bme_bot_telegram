@@ -1156,6 +1156,59 @@
       "entity_kind": "intraocular_pressure_tonometer",
       "review_status": "provisional",
       "notes": "Goldmann/Perkins applanation، non-contact air-puff، rebound و dynamic contour روش‌های تونومتری‌اند. IOP به‌تنهایی تشخیص گلوکوم نیست؛ ضخامت قرنیه و ارزیابی عصب/میدان دید لازم است. تصویر فعلی non-contact air-puff را نشان می‌دهد و نماینده‌ی همه‌ی روش‌ها نیست."
+    },
+    "emg": {
+      "entity_kind": "electromyography_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "eeg",
+        "tms_machines"
+      ],
+      "notes": "Needle EMG، surface EMG، SFEMG و HD-sEMG روش/پیکربندی ثبت‌اند. NCS/NCV آزمون جداگانه‌ی هدایت عصب است که ممکن است با همان سامانه‌ی الکترودیاگنوستیک انجام شود."
+    },
+    "mri": {
+      "entity_kind": "magnetic_resonance_imaging_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "ct_scan",
+        "pet_scan"
+      ],
+      "notes": "قدرت میدان و هندسه‌ی دهانه دو محور مستقل‌اند. fMRI/DWI/DTI/MRA/MRS/MRCP پروتکل یا کاربردند، نه نوع اسکنر. MRI پرتو یونیزان ندارد اما میدان ایستا، گرادیان و RF خطر پرتابه، صدا، گرمایش و تداخل ایمپلنت ایجاد می‌کنند."
+    },
+    "patient_lifts": {
+      "entity_kind": "mechanical_patient_lift_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "pressure_relief"
+      ],
+      "notes": "Mobile floor lift، ceiling/overhead track و sit-to-stand خانواده‌های اصلی‌اند. manual/hydraulic/electric محرک، bariatric ظرفیت و sling لوازم جانبی‌اند. انتخاب باید بر اساس ارزیابی بیمار و safe working load باشد."
+    },
+    "pressure_relief": {
+      "entity_kind": "pressure_redistribution_support_surface",
+      "review_status": "provisional",
+      "related_ids": [
+        "patient_lifts"
+      ],
+      "notes": "Reactive foam/static air/gel از active alternating pressure و specialty low-air-loss/air-fluidized تفکیک شد. سطح حمایتی جایگزین repositioning و ارزیابی پوست نیست."
+    },
+    "robo_surgical": {
+      "entity_kind": "robotically_assisted_surgical_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "surgical_instruments",
+        "endoscopy"
+      ],
+      "notes": "RAS تحت کنترل مستقیم جراح است و خودمختار نیست. Telemanipulation و robotic guidance/navigation دو معماری‌اند؛ Monarch/Ion رباتیک برونکوسکوپی/ناوبری تشخیصی‌اند، نه جراحی تله‌منیپولیشن."
+    },
+    "tms_machines": {
+      "entity_kind": "transcranial_magnetic_stimulation_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "emg",
+        "eeg",
+        "electrotherapy"
+      ],
+      "notes": "Single-pulse، paired-pulse، rTMS و TBS پروتکل‌های پالس‌اند. Deep TMS هندسه‌ی کویل و nTMS ناوبری تصویری است. تشنج و آسیب شنوایی از ریسک‌های مهم‌اند؛ غربالگری ایمپلنت‌ها ضروری است."
     }
   }
 }
