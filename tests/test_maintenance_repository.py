@@ -96,6 +96,26 @@ async def test_set_enabled_only_affects_given_device(temp_equipment_db):
     assert await mr.is_enabled("mri") is False
 
 
+@pytest.mark.asyncio
+async def test_set_enabled_rejects_unknown_device(temp_equipment_db):
+    with pytest.raises(ValueError, match="unknown maintenance device"):
+        await mr.set_enabled("fabricated_device", True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_value", [1, 0, "true", None])
+async def test_set_enabled_requires_boolean_state(temp_equipment_db, invalid_value):
+    with pytest.raises(ValueError, match="enabled must be a boolean"):
+        await mr.set_enabled("xray", invalid_value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_version", [-1, True, "0"])
+async def test_set_enabled_rejects_invalid_expected_version(temp_equipment_db, invalid_version):
+    with pytest.raises(ValueError, match="expected_version"):
+        await mr.set_enabled("xray", True, expected_version=invalid_version)
+
+
 # --- add_item / get_items / get_item_counts / display_order ---
 
 @pytest.mark.asyncio

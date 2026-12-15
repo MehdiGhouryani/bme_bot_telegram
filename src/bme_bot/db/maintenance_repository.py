@@ -444,6 +444,25 @@ async def set_enabled(
     operation_id: str | None = None, admin_id: int | None = None,
     expected_version: int | None = None,
 ) -> bool:
+    if not isinstance(device_name, str) or not equipment_tree.is_device(device_name):
+        raise ValueError(f"unknown maintenance device: {device_name!r}")
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be a boolean")
+    if expected_version is not None and (
+        not isinstance(expected_version, int)
+        or isinstance(expected_version, bool)
+        or expected_version < 0
+    ):
+        raise ValueError("expected_version must be a non-negative integer")
+    if operation_id is not None and (
+        not isinstance(operation_id, str) or not operation_id.strip()
+    ):
+        raise ValueError("operation_id must be a non-empty string")
+    if operation_id is not None and (
+        not isinstance(admin_id, int) or isinstance(admin_id, bool)
+    ):
+        raise ValueError("admin_id must be an integer when operation_id is provided")
+
     async with equipment_connection.get_connection() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         try:
