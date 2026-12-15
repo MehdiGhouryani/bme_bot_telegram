@@ -832,7 +832,7 @@ def test_mammography_does_not_overstate_cyst_characterization_or_contraindicatio
 def test_fluoroscopy_safety_covers_patient_dose_and_occupational_protection():
     rewrite = _load_rewrite("fluoroscopy")
     safety = rewrite["safety"].casefold()
-    for term in ("نرخ پالس", "نرخ فریم", "میدان تابش", "cumulative air kerma", "kap/dap", "دوزیمتر", "شیلد"):
+    for term in ("نرخ پالس", "نرخ فریم", "collimation", "cumulative air kerma", "kap/dap", "دوزیمتر", "شیلد"):
         assert term in safety
     assert "سقفی" in safety
     _validate_field(rewrite, "safety")
