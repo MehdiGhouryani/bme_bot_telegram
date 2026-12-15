@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "taxonomy_version": "0.1.0-draft",
+  "taxonomy_version": "0.2.0-draft",
   "status": "draft",
   "source_snapshot": {
     "repository": "MehdiGhouryani/bme_bot_telegram",
@@ -10,10 +10,12 @@
   },
   "classification_policy": [
     "هر رکورد فعلی دقیقاً یک مسیر اصلی سه‌سطحی دارد؛ شناسه information.name پایدار می‌ماند.",
-    "تخصص پزشکی، محل استفاده و نوع کارکرد به‌صورت facet مستقل نگه‌داری می‌شوند و دسته اصلی را تکثیر نمی‌کنند.",
-    "شباهت نام یا محتوا به‌تنهایی مجوز ادغام رکوردها نیست؛ متن، تصویر، تعمیرات و ارجاعات باید مقایسه شوند.",
-    "کدهای EMDN/GMDN/FDA فقط پس از تطبیق دقیق با منبع رسمی ثبت می‌شوند؛ هیچ کدی حدس زده نمی‌شود.",
-    "این فایل در این نسخه پیش‌نویس است و هنوز منبع runtime منو نیست."
+    "دسته اصلی بر اساس کارکرد بالینی غالب انتخاب می‌شود؛ تخصص پزشکی، محل استفاده و نقش تجهیز facetهای جدا هستند.",
+    "نوع رکورد (دستگاه منفرد، خانواده تجهیز، سیستم، مجموعه، ابزار مداخله‌ای یا ایمپلنت) جدا از مسیر دسته‌بندی ثبت می‌شود.",
+    "رکورد مجموعه‌ای مانند home_respiratory_equipment نباید به‌عنوان یک دستگاه منفرد نمایش داده شود؛ اجزای آن با رکوردهای مستقل مرتبط می‌مانند.",
+    "شباهت نام یا محتوا به‌تنهایی مجوز ادغام نیست؛ تمام فیلدها، تصاویر و ارجاعات تعمیرات باید مقایسه شوند.",
+    "کدهای EMDN/GMDN/FDA فقط پس از تطبیق دقیق با منبع رسمی، نسخه و دامنه مجاز ثبت می‌شوند؛ هیچ کدی حدس زده نمی‌شود.",
+    "این فایل پیش‌نویس است و تا تأیید نهایی منبع runtime منو نیست."
   ],
   "categories": [
     {
@@ -23,7 +25,7 @@
       "subcategories": [
         {
           "id": "radiology_and_cross_sectional_imaging",
-          "name_fa": "تصویربرداری رادیولوژی و مقطعی",
+          "name_fa": "رادیولوژی و تصویربرداری مقطعی",
           "name_en": "Radiology & Cross-sectional Imaging",
           "device_ids": [
             "xray",
@@ -32,6 +34,15 @@
             "ultrasound",
             "mammography",
             "fluoroscopy",
+            "panoramic",
+            "obgyn"
+          ]
+        },
+        {
+          "id": "nuclear_medicine_imaging",
+          "name_fa": "تصویربرداری پزشکی هسته‌ای",
+          "name_en": "Nuclear Medicine Imaging",
+          "device_ids": [
             "pet_scan"
           ]
         },
@@ -43,19 +54,9 @@
             "endoscopy",
             "otoscope",
             "ear_endoscopes",
-            "laryngoscope",
             "ophthalmoscope",
             "slit_lamp",
             "dermatoscopes"
-          ]
-        },
-        {
-          "id": "specialty_imaging",
-          "name_fa": "تصویربرداری تخصصی",
-          "name_en": "Specialty Imaging",
-          "device_ids": [
-            "panoramic",
-            "obgyn"
           ]
         },
         {
@@ -97,13 +98,27 @@
       "name_en": "Physiological Diagnostics & Patient Monitoring",
       "subcategories": [
         {
-          "id": "cardiovascular_diagnostics_monitoring",
-          "name_fa": "تشخیص و پایش قلبی‌عروقی",
-          "name_en": "Cardiovascular Diagnostics & Monitoring",
+          "id": "cardiovascular_diagnostics",
+          "name_fa": "تشخیص قلبی‌عروقی",
+          "name_en": "Cardiovascular Diagnostics",
           "device_ids": [
             "ecg",
-            "echocardiography",
-            "ecg_monitors",
+            "echocardiography"
+          ]
+        },
+        {
+          "id": "cardiovascular_patient_monitoring",
+          "name_fa": "پایش قلبی‌عروقی",
+          "name_en": "Cardiovascular Patient Monitoring",
+          "device_ids": [
+            "ecg_monitors"
+          ]
+        },
+        {
+          "id": "blood_pressure_monitoring",
+          "name_fa": "اندازه‌گیری و پایش فشار خون",
+          "name_en": "Blood Pressure Measurement & Monitoring",
+          "device_ids": [
             "automatic_pressure",
             "manual_pressure",
             "home_blood"
@@ -121,11 +136,25 @@
         },
         {
           "id": "respiratory_function_diagnostics",
-          "name_fa": "تشخیص عملکرد تنفسی",
+          "name_fa": "آزمون عملکرد تنفسی",
           "name_en": "Respiratory Function Diagnostics",
           "device_ids": [
-            "spirometer",
-            "polysomnography",
+            "spirometer"
+          ]
+        },
+        {
+          "id": "sleep_diagnostics",
+          "name_fa": "تشخیص اختلالات خواب",
+          "name_en": "Sleep Diagnostics",
+          "device_ids": [
+            "polysomnography"
+          ]
+        },
+        {
+          "id": "patient_vital_signs_monitoring",
+          "name_fa": "پایش علائم حیاتی بیمار",
+          "name_en": "Patient Vital Signs Monitoring",
+          "device_ids": [
             "pulse_oximetry"
           ]
         },
@@ -166,9 +195,9 @@
       "name_en": "Therapeutic & Interventional Equipment",
       "subcategories": [
         {
-          "id": "cardiovascular_intervention_implants",
-          "name_fa": "مداخلات و تجهیزات کاشتنی قلبی‌عروقی",
-          "name_en": "Cardiovascular Intervention & Implantables",
+          "id": "cardiovascular_interventional_devices_and_implants",
+          "name_fa": "ابزارهای مداخله‌ای و کاشتنی قلبی‌عروقی",
+          "name_en": "Cardiovascular Interventional Devices & Implants",
           "device_ids": [
             "pacemaker",
             "implantable",
@@ -229,11 +258,18 @@
           ]
         },
         {
-          "id": "infusion_and_circulatory_support",
-          "name_fa": "پمپ‌های تزریق و پشتیبانی گردش خون",
-          "name_en": "Infusion & Circulatory Support Pumps",
+          "id": "infusion_and_enteral_delivery",
+          "name_fa": "پمپ‌های تزریق دارو و تغذیه",
+          "name_en": "Infusion & Enteral Delivery Pumps",
           "device_ids": [
-            "infusion_pumps",
+            "infusion_pumps"
+          ]
+        },
+        {
+          "id": "circulatory_support_pumps",
+          "name_fa": "پمپ‌های پشتیبانی گردش خون",
+          "name_en": "Circulatory Support Pumps",
+          "device_ids": [
             "blood_pumps"
           ]
         },
@@ -246,6 +282,12 @@
           ]
         },
         {
+          "id": "emergency_resuscitation_and_airway_support",
+          "name_fa": "احیای تنفسی و حمایت راه هوایی",
+          "name_en": "Respiratory Resuscitation & Airway Support",
+          "device_ids": []
+        },
+        {
           "id": "respiratory_support_therapy",
           "name_fa": "حمایت و درمان تنفسی",
           "name_en": "Respiratory Support & Therapy",
@@ -254,6 +296,14 @@
             "nebulizers",
             "oxygen",
             "home_respiratory_equipment"
+          ]
+        },
+        {
+          "id": "airway_management",
+          "name_fa": "مدیریت راه هوایی",
+          "name_en": "Airway Management",
+          "device_ids": [
+            "laryngoscope"
           ]
         }
       ]
@@ -373,7 +423,7 @@
       "id": "ambu_bags",
       "label_fa": "آمبوبگ ها",
       "kind": "menu_only",
-      "target_subcategory": "emergency_cardiac_support",
+      "target_subcategory": "emergency_resuscitation_and_airway_support",
       "status": "content_missing",
       "reason": "منو دارد؛ ردیف اطلاعات مستقل در snapshot دیتابیس ندارد."
     },
@@ -381,7 +431,7 @@
       "id": "cpr",
       "label_fa": "دستگاه های CPR",
       "kind": "maintenance_only",
-      "target_subcategory": "emergency_cardiac_support",
+      "target_subcategory": "emergency_resuscitation_and_airway_support",
       "status": "preserve_maintenance_reference",
       "reason": "ردیف information ندارد اما ارجاعات تعمیراتی دارد؛ حذف یا تغییر شناسه ممنوع است."
     }
@@ -427,105 +477,468 @@
   },
   "review_queue": [
     {
+      "priority": "high",
       "ids": [
         "xray",
         "ct_scan",
-        "mri",
-        "ultrasound",
         "mammography",
         "fluoroscopy",
-        "pet_scan",
         "panoramic"
       ],
-      "issue": "رکورد xray چند modality مستقل از جمله CT، ماموگرافی، فلوروسکوپی، DEXA و تصویربرداری دندانی را در Types خود دارد؛ تعیین مرز رادیوگرافی عمومی و استخراج subtypeها بدون حذف محتوا"
+      "issue": "Types رکورد xray چند modality مستقل را در خود دارد؛ CT، ماموگرافی، فلوروسکوپی، تصویربرداری دندانی و DXA باید از رادیوگرافی عمومی تفکیک شوند."
     },
     {
+      "priority": "high",
+      "ids": [
+        "mammography",
+        "ultrasound"
+      ],
+      "issue": "Breast Ultrasound در Types ماموگرافی درج شده، درحالی‌که روش تصویربرداری متفاوتی است."
+    },
+    {
+      "priority": "high",
       "ids": [
         "ultrasound",
         "echocardiography",
         "obgyn"
       ],
-      "issue": "بررسی overlap سونوگرافی عمومی، اکوکاردیوگرافی و رکورد OB/GYN؛ در محتوای OB/GYN نوع portable ultrasound آمده است"
+      "issue": "مرز سونوگرافی عمومی، اکوکاردیوگرافی و سونوگرافی تخصصی زنان و زایمان باید مشخص شود."
     },
     {
+      "priority": "high",
       "ids": [
         "eeg",
         "eeg_machines"
       ],
-      "issue": "محتوای دو رکورد شامل EEG روتین/ویدئویی است؛ مقایسه کامل فیلدها و تعمیرات پیش از تصمیم درباره ادغام یا تفکیک"
+      "issue": "تعریف و انواع دو صفحه بسیار مشابه‌اند؛ تطبیق تمام فیلدها، تصویر و ارجاعات پیش از ادغام."
     },
     {
+      "priority": "high",
       "ids": [
         "audiogram",
         "audiometry_equipment"
       ],
-      "issue": "شناسه audiogram از نظر اصطلاح‌شناسی به نمودار آزمون اشاره می‌کند، اما محتوا درباره audiometer است؛ هم‌پوشانی دو رکورد بررسی شود، شناسه فعلی فعلاً ثابت بماند"
+      "issue": "audiogram نام نتیجه آزمون است اما محتوای صفحه درباره Audiometer است؛ نام نمایشی و هم‌پوشانی دو رکورد اصلاح شود."
     },
     {
+      "priority": "high",
+      "ids": [
+        "portable_glucose",
+        "home_glucose",
+        "contine_glucose"
+      ],
+      "issue": "دو صفحه گلوکومتر قابل حمل/خانگی هم‌پوشانی زیاد دارند و CGM نیز به‌اشتباه در Types یکی از آن‌ها آمده است."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "automatic_pressure",
+        "manual_pressure",
+        "home_blood"
+      ],
+      "issue": "فناوری اندازه‌گیری (خودکار/دستی) از محل استفاده (خانگی/کلینیکی) جدا شود؛ برخی انواع فعلی در چند صفحه تکرار شده‌اند."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "ecg",
+        "ecg_monitors"
+      ],
+      "issue": "ECG تشخیصی و مانیتورینگ مداوم یکسان نیستند؛ Holter/Ambulatory ECG در رکورد ECG نیازمند بازنگری است."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "fetal_heart_rate",
+        "fetals",
+        "neonatal_monitors",
+        "maternal"
+      ],
+      "issue": "FHR، CTG، پایش مادر و پایش نوزاد باید بر اساس پارامترهای واقعاً اندازه‌گیری‌شده تفکیک شوند."
+    },
+    {
+      "priority": "medium",
       "ids": [
         "physical_therapy",
         "electrotherapy",
         "tens_units",
         "ems_units"
       ],
-      "issue": "محتوای electrotherapy شامل EMS است و رکوردهای مستقل TENS/EMS هم وجود دارند؛ مرز خانواده، modality و دستگاه مستقل روشن شود"
+      "issue": "دو رکورد نخست مجموعه/مدالیته‌اند و TENS/EMS دستگاه‌های مشخص‌تر؛ از تکرار محتوا جلوگیری شود."
     },
     {
-      "ids": [
-        "automatic_pressure",
-        "manual_pressure",
-        "home_blood"
-      ],
-      "issue": "تفکیک فشارسنج خودکار، دستی و خانگی بر اساس فناوری/کاربرد؛ از ادغام صرفاً بر اساس محل استفاده پرهیز شود"
-    },
-    {
-      "ids": [
-        "portable_glucose",
-        "home_glucose",
-        "contine_glucose"
-      ],
-      "issue": "تفکیک گلوکومتر نقطه‌ای/خانگی از CGM؛ احتمال تکرار محتوای دو رکورد اول بررسی شود"
-    },
-    {
+      "priority": "high",
       "ids": [
         "oxygen",
-        "home_respiratory_equipment"
+        "home_respiratory_equipment",
+        "nebulizers",
+        "ventilators"
       ],
-      "issue": "محتوای home_respiratory_equipment شامل اکسیژن‌ساز است؛ بررسی دامنه CPAP/BiPAP و تکرار با oxygen"
+      "issue": "home_respiratory_equipment یک مجموعه شامل چند دستگاه است؛ باید صفحه مجموعه باشد، نه دستگاه هم‌سطح با اجزای خود."
     },
     {
+      "priority": "medium",
       "ids": [
         "prosthes",
         "prosthetics",
         "external_fixators"
       ],
-      "issue": "تفکیک پروتز اندام، پروتز/ارتز ارتوپدی و فیکساتور؛ تعیین entity type و دامنه کاربرد"
+      "issue": "prosthes پروتز و ارتز را با هم پوشش می‌دهد و با prosthetics هم‌پوشانی دارد؛ مرز ارتز، پروتز و فیکساتور مشخص شود."
     },
     {
-      "ids": [
-        "neonatal_monitors",
-        "fetal_heart_rate",
-        "fetals",
-        "maternal"
-      ],
-      "issue": "تفکیک مانیتور نوزاد، فتال داپلر و CTG؛ maternal فعلاً ورودی منویی بدون ردیف اطلاعات است"
-    },
-    {
+      "priority": "medium",
       "ids": [
         "therapy_laser",
         "derma_laser",
         "dental_lasers",
         "surgical_laser"
       ],
-      "issue": "تفکیک لیزر درمانی عمومی، پوست، دندان‌پزشکی و جراحی بر اساس کاربرد و تخصص"
+      "issue": "انواع لیزر بر اساس کاربرد درمانی و تخصصی هم‌پوشانی دارند؛ modality، کاربرد و تخصص به‌صورت جدا ثبت شوند."
     },
     {
+      "priority": "medium",
+      "ids": [
+        "otoscope",
+        "ear_endoscopes",
+        "endoscopy"
+      ],
+      "issue": "اتوسکوپ و اندوسکوپ گوش ابزارهای نزدیک اما متفاوت‌اند؛ دامنه معاینه و نوع ابزار حفظ شود."
+    },
+    {
+      "priority": "medium",
       "ids": [
         "blood_analyzers",
         "spectrophotometers",
         "electrophoresis"
       ],
-      "issue": "blood_analyzers یک خانواده چندکاره شامل هماتولوژی، بیوشیمی، الکترولیت و ایمونواسی است؛ نوع entity و زیرشاخه‌های محتوایی بررسی شود"
+      "issue": "خانواده‌های آنالایزر و روش‌های تحلیلی باید از نظر نوع تجهیز و کاربرد IVD دقیق‌تر شوند."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "infusion_pumps",
+        "blood_pumps"
+      ],
+      "issue": "پمپ تزریق دارو/تغذیه از پمپ گردش خون تفکیک شود."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "spirometer"
+      ],
+      "issue": "Incentive Spirometer در صفحه آزمون عملکرد ریه آمده؛ باید از اسپیرومتر تشخیصی جدا شود."
+    },
+    {
+      "priority": "medium",
+      "ids": [
+        "laryngoscope"
+      ],
+      "issue": "کاربرد اصلی مستندشده مدیریت راه هوایی و لوله‌گذاری است؛ از معاینه اپتیکی عمومی جدا شد."
     }
-  ]
+  ],
+  "record_metadata": {
+    "xray": {
+      "entity_kind": "imaging_equipment_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "ct_scan",
+        "mammography",
+        "fluoroscopy",
+        "panoramic"
+      ],
+      "notes": "فهرست Types شامل چند modality مستقل با رکورد جداگانه است؛ X-ray عمومی باید از CT، ماموگرافی، فلوروسکوپی، تصویربرداری دندانی و DXA تفکیک شود."
+    },
+    "mammography": {
+      "entity_kind": "imaging_equipment",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "ultrasound"
+      ],
+      "notes": "در Types، Breast Ultrasound آمده که ماموگرافی نیست و باید از این صفحه خارج شود."
+    },
+    "ultrasound": {
+      "entity_kind": "imaging_equipment_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "echocardiography",
+        "obgyn"
+      ],
+      "notes": "Types شامل کاربردهای تخصصی و اکوکاردیوگرافی است؛ modality عمومی از صفحات تخصصی جدا شود."
+    },
+    "obgyn": {
+      "entity_kind": "specialty_imaging_equipment",
+      "review_status": "provisional",
+      "related_ids": [
+        "ultrasound"
+      ],
+      "notes": "سامانه سونوگرافی تخصصی زنان و زایمان است؛ تخصص به‌عنوان facet نیز ثبت شود."
+    },
+    "panoramic": {
+      "entity_kind": "imaging_equipment",
+      "review_status": "provisional",
+      "related_ids": [
+        "xray"
+      ],
+      "notes": "دستگاه رادیوگرافی پانورامیک دندان‌پزشکی است؛ در خانواده تصویربرداری رادیولوژی قرار می‌گیرد."
+    },
+    "pet_scan": {
+      "entity_kind": "nuclear_medicine_imaging_equipment",
+      "review_status": "reclassified",
+      "related_ids": [
+        "ct_scan",
+        "mri"
+      ],
+      "notes": "PET بر پایه ردیاب رادیواکتیو و تصویربرداری پزشکی هسته‌ای است؛ با CT/MRI صرفاً به دلیل ترکیب PET/CT یا PET/MRI یکی نیست."
+    },
+    "laryngoscope": {
+      "entity_kind": "airway_management_instrument",
+      "review_status": "reclassified",
+      "related_ids": [
+        "ventilators"
+      ],
+      "notes": "کاربرد شاخص در متن، مشاهده حنجره برای لوله‌گذاری تراشه و مدیریت راه هوایی است؛ از معاینه اپتیکی عمومی جدا شد."
+    },
+    "polysomnography": {
+      "entity_kind": "sleep_diagnostic_system",
+      "review_status": "reclassified",
+      "related_ids": [
+        "eeg",
+        "pulse_oximetry"
+      ],
+      "notes": "سامانه چندپارامتری تشخیص خواب است؛ صرفاً دستگاه تشخیص عملکرد تنفسی نیست."
+    },
+    "pulse_oximetry": {
+      "entity_kind": "patient_monitoring_device",
+      "review_status": "reclassified",
+      "related_ids": [
+        "ecg_monitors"
+      ],
+      "notes": "پایش غیرتهاجمی SpO2 و ضربان قلب است؛ در پایش علائم حیاتی قرار گرفت."
+    },
+    "audiogram": {
+      "entity_kind": "audiometry_equipment",
+      "review_status": "label_review_required",
+      "canonical_name_en": "Audiometer",
+      "canonical_name_fa": "دستگاه شنوایی‌سنج (آدیومتر)",
+      "related_ids": [
+        "audiometry_equipment"
+      ],
+      "notes": "Audiogram نام نمودار نتیجه آزمون است، نه دستگاه؛ شناسه فعلی برای سازگاری حفظ می‌شود."
+    },
+    "eeg": {
+      "entity_kind": "neurophysiology_diagnostic_equipment",
+      "review_status": "duplicate_candidate",
+      "related_ids": [
+        "eeg_machines"
+      ],
+      "notes": "تعریف و انواع با eeg_machines هم‌پوشانی زیاد دارند؛ ادغام تا تطبیق کامل محتوا، تصویر و ارجاعات ممنوع."
+    },
+    "eeg_machines": {
+      "entity_kind": "neurophysiology_diagnostic_equipment",
+      "review_status": "duplicate_candidate",
+      "related_ids": [
+        "eeg"
+      ],
+      "notes": "تعریف و انواع با eeg هم‌پوشانی زیاد دارند؛ ادغام تا تطبیق کامل محتوا، تصویر و ارجاعات ممنوع."
+    },
+    "audiometry_equipment": {
+      "entity_kind": "audiometry_equipment_family",
+      "review_status": "duplicate_candidate",
+      "related_ids": [
+        "audiogram"
+      ],
+      "notes": "با audiogram هر دو درباره audiometer هستند؛ تفاوت زیرگروه‌ها و محتوا باید بررسی شود."
+    },
+    "portable_glucose": {
+      "entity_kind": "blood_glucose_meter",
+      "review_status": "duplicate_candidate",
+      "related_ids": [
+        "home_glucose",
+        "contine_glucose"
+      ],
+      "notes": "با home_glucose در تعریف و انواع بسیار مشابه است؛ CGM باید از گلوکومتر نوار تستی تفکیک شود."
+    },
+    "home_glucose": {
+      "entity_kind": "blood_glucose_meter",
+      "review_status": "duplicate_candidate",
+      "related_ids": [
+        "portable_glucose",
+        "contine_glucose"
+      ],
+      "notes": "در Types، CGM نیز آمده که رکورد مستقل دارد؛ نوع سنجش و محل استفاده باید از هم تفکیک شوند."
+    },
+    "automatic_pressure": {
+      "entity_kind": "automated_blood_pressure_monitor",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "manual_pressure",
+        "home_blood"
+      ],
+      "notes": "تعریف دستگاه خودکار است، اما home_blood و manual_pressure بعضی انواع مشترک دارند؛ مرز فناوری و محل استفاده روشن شود."
+    },
+    "manual_pressure": {
+      "entity_kind": "manual_blood_pressure_monitor",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "automatic_pressure",
+        "home_blood"
+      ],
+      "notes": "صفحه فشارسنج دستی است؛ انواع دیجیتال نیمه‌خودکار باید دقیق‌تر تعریف شوند."
+    },
+    "home_blood": {
+      "entity_kind": "home_blood_pressure_monitor_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "automatic_pressure",
+        "manual_pressure"
+      ],
+      "notes": "کاربری خانگی یک facet است؛ Types شامل فناوری خودکار و آنالوگ است و نباید به‌عنوان فناوری مستقل تلقی شود."
+    },
+    "ecg": {
+      "entity_kind": "electrocardiograph",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "ecg_monitors"
+      ],
+      "notes": "Types شامل Holter و Ambulatory ECG است که با ECG monitor هم‌پوشانی دارد؛ تشخیص کوتاه‌مدت از پایش طولانی‌مدت تفکیک شود."
+    },
+    "ecg_monitors": {
+      "entity_kind": "cardiac_patient_monitor",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "ecg"
+      ],
+      "notes": "پایش مداوم بیمار با ECG تشخیصی کوتاه‌مدت یکسان نیست؛ Types و کاربردها تفکیک شوند."
+    },
+    "fetal_heart_rate": {
+      "entity_kind": "fetal_monitoring_device",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "fetals",
+        "neonatal_monitors"
+      ],
+      "notes": "مرز FHR monitor و سامانه کامل CTG/پایش انقباضات رحم مشخص شود."
+    },
+    "fetals": {
+      "entity_kind": "fetal_monitoring_system",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "fetal_heart_rate"
+      ],
+      "notes": "سامانه پایش جنین شامل ضربان قلب و انقباضات رحم است؛ از مانیتور صرف FHR تفکیک شود."
+    },
+    "prosthes": {
+      "entity_kind": "mixed_orthotics_prosthetics_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "prosthetics",
+        "external_fixators"
+      ],
+      "notes": "هم پروتز و هم ارتز را پوشش می‌دهد؛ زیرشاخه‌ها و مرز با prosthetics باید روشن شود."
+    },
+    "prosthetics": {
+      "entity_kind": "limb_prosthetics_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "prosthes"
+      ],
+      "notes": "با بخش پروتز در prosthes هم‌پوشانی دارد؛ تفکیک بر اساس دامنه محتوایی و نوع محصول."
+    },
+    "home_respiratory_equipment": {
+      "entity_kind": "equipment_collection",
+      "review_status": "collection_review_required",
+      "related_ids": [
+        "oxygen",
+        "nebulizers",
+        "ventilators"
+      ],
+      "notes": "خود یک دستگاه نیست؛ مجموعه‌ای از اکسیژن‌ساز، نبولایزر، CPAP/BiPAP و ونتیلاتور خانگی است. شناسه حفظ شود اما به‌عنوان صفحه مجموعه نمایش داده شود."
+    },
+    "physical_therapy": {
+      "entity_kind": "equipment_collection",
+      "review_status": "collection_review_required",
+      "related_ids": [
+        "electrotherapy",
+        "tens_units",
+        "ems_units"
+      ],
+      "notes": "مجموعه‌ای از تجهیزات تمرین، تحرک، گرما/سرما، الکتروتراپی و ابزارهای سنجش است؛ یک دستگاه واحد نیست."
+    },
+    "electrotherapy": {
+      "entity_kind": "therapy_modality_collection",
+      "review_status": "collection_review_required",
+      "related_ids": [
+        "tens_units",
+        "ems_units"
+      ],
+      "notes": "انواع صفحه شامل TENS و EMS است که هرکدام رکورد مستقل دارند؛ از تکرار محتوای کامل آن‌ها جلوگیری شود."
+    },
+    "blood_analyzers": {
+      "entity_kind": "laboratory_analyzer_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "spectrophotometers",
+        "electrophoresis"
+      ],
+      "notes": "CBC، بیوشیمی، الکترولیت، ایمونولوژی، سرولوژی و Blood Gas در یک خانواده جمع شده‌اند؛ دامنه هر زیرگروه باید دقیق باشد."
+    },
+    "electrophoresis": {
+      "entity_kind": "laboratory_method_and_equipment",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "blood_analyzers"
+      ],
+      "notes": "الکتروفورز نام روش جداسازی و نیز سامانه/تجهیزات اجرای آن است؛ عنوان صفحه باید ماهیت تجهیزاتی را روشن کند."
+    },
+    "surgical_instruments": {
+      "entity_kind": "surgical_instrument_family",
+      "review_status": "provisional",
+      "notes": "خانواده ابزارهای دستی و غیرهمسان است؛ در فهرست دستگاه‌های فعال به‌عنوان یک دستگاه منفرد مدل نشود."
+    },
+    "infusion_pumps": {
+      "entity_kind": "fluid_delivery_pump_family",
+      "review_status": "content_review_required",
+      "related_ids": [
+        "blood_pumps"
+      ],
+      "notes": "Types شامل پمپ انسولین و تغذیه روده‌ای نیز هست؛ مرز پمپ دارو، تغذیه و مایع‌درمانی روشن شود."
+    },
+    "blood_pumps": {
+      "entity_kind": "blood_circulation_pump_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "infusion_pumps"
+      ],
+      "notes": "پمپ گردش خون/خون‌رسانی با پمپ تزریق دارو یکسان نیست."
+    },
+    "catheters": {
+      "entity_kind": "invasive_cardiovascular_device_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "stents"
+      ],
+      "notes": "ابزار مداخله‌ای داخل عروقی است، نه ایمپلنت دائمی؛ زیرنوع‌های تشخیصی و درمانی حفظ شوند."
+    },
+    "stents": {
+      "entity_kind": "implantable_device_family",
+      "review_status": "provisional",
+      "related_ids": [
+        "catheters"
+      ],
+      "notes": "وسیله کاشتنی داخل عروق/مجاری است و با کاتتر تفاوت دارد."
+    },
+    "implantable": {
+      "entity_kind": "active_implantable_cardiac_device",
+      "review_status": "provisional",
+      "related_ids": [
+        "pacemaker"
+      ],
+      "notes": "این شناسه محتوای ICD را نشان می‌دهد؛ نام نمایشی باید Implantable Cardioverter-Defibrillator باشد، نه عنوان عمومی implantable."
+    },
+    "spirometer": {
+      "entity_kind": "respiratory_function_measurement_equipment",
+      "review_status": "content_review_required",
+      "notes": "Types شامل Incentive Spirometer درمانی نیز هست؛ از اسپیرومتری تشخیصی جدا شود."
+    }
+  }
 }
