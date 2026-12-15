@@ -56,6 +56,20 @@ jobs:
           PYTHONPATH: src
         run: python tools/check_equipment_taxonomy.py medical_device.db
 
+      - name: Export equipment review snapshot
+        run: |
+          python tools/export_equipment_review.py medical_device.db \
+            --output "$RUNNER_TEMP/equipment-review/equipment-review.json"
+
+      - name: Upload equipment review snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: equipment-review-snapshot
+          path: ${{ runner.temp }}/equipment-review/equipment-review.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Run test suite
         env:
           PYTHONPATH: src
