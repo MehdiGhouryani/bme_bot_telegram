@@ -634,7 +634,7 @@
       "ids": [
         "laryngoscope"
       ],
-      "issue": "کاربرد اصلی مستندشده مدیریت راه هوایی و لوله‌گذاری است؛ از معاینه اپتیکی عمومی جدا شد."
+      "issue": "لارنگوسکوپ برای مشاهده‌ی راه هوایی فوقانی و کمک به جای‌گذاری لوله تراشه است؛ انواع rigid direct، video و flexible/fiberoptic جدا شدند. Macintosh/Miller هندسه تیغه‌اند و LED منبع نور؛ نازولارنگوسکوپ ENT و برونکوسکوپ ابزارهای مرتبط اما با هدف متفاوت‌اند. مسیر فعلی منو زیر ENT diagnostics است و در بازطراحی نهایی باید به airway/anesthesia منتقل شود."
     },
     {
       "priority": "high",
@@ -642,7 +642,7 @@
         "pacemaker",
         "implantable"
       ],
-      "issue": "pacemaker در دیتابیس است اما در منو نیست؛ با ICD در implantable اشتباه یا ادغام نشود. پس از تطبیق محتوای مستقل، مسیر منویی پیس‌میکر اضافه شود."
+      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان هم دارند. CRT-P با CRT-D متفاوت است. pacemaker در دیتابیس هست اما منو ندارد؛ مسیر مستقل آن باید در مرحله‌ی نهایی منو افزوده شود. شناسه implantable محتوای ICD را دارد و id فنی legacy است."
     }
   ],
   "record_metadata": {
@@ -700,12 +700,12 @@
       "notes": "PET بر پایه ردیاب رادیواکتیو و تصویربرداری پزشکی هسته‌ای است؛ با CT/MRI صرفاً به دلیل ترکیب PET/CT یا PET/MRI یکی نیست."
     },
     "laryngoscope": {
-      "entity_kind": "airway_management_instrument",
-      "review_status": "reclassified",
+      "entity_kind": "airway_management_laryngoscope",
+      "review_status": "provisional",
       "related_ids": [
         "ventilators"
       ],
-      "notes": "کاربرد شاخص در متن، مشاهده حنجره برای لوله‌گذاری تراشه و مدیریت راه هوایی است؛ از معاینه اپتیکی عمومی جدا شد."
+      "notes": "تعریف مطابق FDA 21 CFR 868.5530/5540: مشاهده و روشن‌سازی راه هوایی فوقانی و کمک به جای‌گذاری لوله تراشه. Types: rigid direct، video، flexible/fiberoptic. Macintosh/Miller هندسه تیغه؛ LED منبع نور؛ single-use وضعیت مصرف است. مسیر فعلی منو زیر ENT diagnostics است و باید در بازطراحی نهایی به airway/anesthesia منتقل شود."
     },
     "polysomnography": {
       "entity_kind": "sleep_diagnostic_system",
@@ -938,12 +938,12 @@
       "notes": "وسیله کاشتنی داخل عروق/مجاری است و با کاتتر تفاوت دارد."
     },
     "implantable": {
-      "entity_kind": "active_implantable_cardiac_device",
+      "entity_kind": "implantable_cardioverter_defibrillator",
       "review_status": "provisional",
       "related_ids": [
         "pacemaker"
       ],
-      "notes": "این شناسه محتوای ICD را نشان می‌دهد؛ نام نمایشی باید Implantable Cardioverter-Defibrillator باشد، نه عنوان عمومی implantable."
+      "notes": "این شناسه محتوای ICD را دارد، نه مجموعه‌ی عمومی implantable. انواع: transvenous، S-ICD، EV-ICD و CRT-D. CRT-P پیس‌میکر بازهمگام‌ساز بدون شوک است و در related قرار دارد. نام نمایشی فعلی منو «دفیبریلاتورهای کاشتنی» درست است؛ id فنی legacy است."
     },
     "spirometer": {
       "entity_kind": "diagnostic_spirometer",
@@ -951,12 +951,12 @@
       "notes": "اسپیرومتر تشخیصی بر اساس اصل اندازه‌گیری حجمی/جریانی طبقه‌بندی شد. Incentive Spirometer وسیله تمرینی/درمانی جداست و از Types به related technologies منتقل شد؛ دیجیتال/پرتابل ویژگی طراحی‌اند."
     },
     "pacemaker": {
-      "entity_kind": "active_implantable_cardiac_device",
+      "entity_kind": "implantable_pacemaker_system",
       "review_status": "provisional",
       "related_ids": [
         "implantable"
       ],
-      "notes": "رکورد در دیتابیس وجود دارد اما مسیر منویی ندارد؛ با ICD موجود در implantable متفاوت است و پس از بررسی محتوا باید مسیر مستقل پیس‌میکر به منو افزوده شود."
+      "notes": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای تشخیص آریتمی بطنی و شوک درمانی. انواع دائمی: single/dual chamber، CRT-P و leadless؛ pacing موقت باید جدا ثبت شود. رکورد در دیتابیس هست اما هنوز مسیر منویی ندارد."
     },
     "dialysis": {
       "entity_kind": "hemodialysis_delivery_system",

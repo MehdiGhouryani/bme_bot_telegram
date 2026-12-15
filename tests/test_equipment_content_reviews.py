@@ -442,3 +442,47 @@ def test_electrophoresis_instrument_separates_format_from_method_and_application
         assert assay in related
     assert "electron microscopy" not in related
     _validate_field(rewrite, "types")
+
+
+
+def test_laryngoscope_is_airway_intubation_equipment():
+    rewrite = _load_rewrite("laryngoscope")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "upper airway" in rewrite["definition"].casefold()
+    assert "tracheal tube" in rewrite["definition"].casefold()
+    for kind in ("direct rigid", "video laryngoscope", "flexible"):
+        assert kind in types
+    assert "macintosh" in types and "miller" in types
+    assert "bronchoscope" in related
+    assert "stylet" in related
+    _validate_field(rewrite, "types")
+
+
+def test_pacemaker_is_distinct_from_icd_and_temporary_pacing():
+    rewrite = _load_rewrite("pacemaker")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for kind in ("single-chamber", "dual-chamber", "crt-p", "leadless"):
+        assert kind in types
+    assert "temporary" not in types
+    assert "temporary" in related
+    assert "icd" in related
+    assert "شوک درمانی" in rewrite["definition"]
+    assert "icd" in rewrite["definition"].casefold()
+    _validate_field(rewrite, "types")
+
+
+def test_implantable_record_is_icd_not_generic_implantable_device():
+    rewrite = _load_rewrite("implantable")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for kind in ("transvenous icd", "subcutaneous icd", "extravascular icd", "crt-d"):
+        assert kind in types
+    for excluded in ("temporary", "leadless pacemaker"):
+        assert excluded not in types
+    assert "pacemaker" in related
+    assert "wearable cardioverter" in related
+    assert "loop recorder" in related
+    assert "defibrillation" in rewrite["definition"].casefold()
+    _validate_field(rewrite, "types")
