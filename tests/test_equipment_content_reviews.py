@@ -1079,7 +1079,7 @@ def test_spirometer_quality_assurance_distinguishes_daily_verification_from_cali
     rewrite = _load_rewrite("spirometer")
     safety = rewrite["safety"].casefold()
     related = rewrite["related_technologies"].casefold()
-    assert "daily" in safety and "3" in safety
+    assert "روزانه" in safety and "۳" in safety
     assert "verification" in safety and "recalibration" in safety
     assert "incentive spirometer" in related
     _validate_field(rewrite, "safety")
