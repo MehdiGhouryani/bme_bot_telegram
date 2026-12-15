@@ -56,7 +56,7 @@ def test_draft_taxonomy_covers_database_and_documents_legacy_gaps():
     assert result["categories"] == 7
     assert result["subcategories"] == 33
     assert result["metadata_records"] == 70
-    assert result["review_items"] == 21
+    assert result["review_items"] == 22
     assert result["menu_only_legacy"] == 8
     assert result["database_only"] == 2
     assert "cpr" in {item["id"] for item in taxonomy["legacy_unmapped"]}

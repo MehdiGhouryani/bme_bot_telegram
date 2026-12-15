@@ -537,7 +537,7 @@
         "manual_pressure",
         "home_blood"
       ],
-      "issue": "فشارسنج دستی و خودکار فناوری‌های متمایزند؛ home_blood فقط زمینه استفاده است. تصویر home_blood بازویی و automatic_pressure مچی است؛ برای مصرف خانگی AHA دستگاه بازویی اعتبارسنجی‌شده را ترجیح می‌دهد."
+      "issue": "بازبینی محتوایی تکمیل شد: automatic BP بر پایه‌ی oscillometric و manual BP بر پایه‌ی صداهای Korotkoff است؛ home_blood زمینه‌ی استفاده و نه فناوری مستقل است. دستگاه بازویی اعتبارسنجی‌شده، کاف درست، استراحت/پوزیشن و دو اندازه‌گیری ثبت شدند؛ بررسی سالانه‌ی دقت با دستگاه مرجع از «کالیبراسیون سالانه‌ی خانگی» تفکیک شد."
     },
     {
       "priority": "medium",
@@ -657,6 +657,13 @@
         "ophthalmoscope"
       ],
       "issue": "محتوای افتالموسکوپ (Direct/Indirect) بازبینی شد؛ اما تصویر ophthalmoscope.png در snapshot فعلی اسلیت‌لمپ است، نه افتالموسکوپ. جایگزینی تصویر فقط پس از تأمین/تأیید دارایی درست انجام شود."
+    },
+    {
+      "priority": "high",
+      "ids": [
+        "pulse_oximetry"
+      ],
+      "issue": "بازبینی محتوایی تکمیل شد: SpO₂ برآورد نوری است، نه ABG مستقیم. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط افزوده شد؛ احتمال بیش‌برآورد در پوست تیره‌تر و لزوم تفسیر همراه علائم/روند تصریح شد."
     }
   ],
   "record_metadata": {
@@ -729,11 +736,11 @@
     },
     "pulse_oximetry": {
       "entity_kind": "patient_monitoring_device",
-      "review_status": "reclassified",
+      "review_status": "provisional",
       "related_ids": [
         "ecg_monitors"
       ],
-      "notes": "پایش غیرتهاجمی SpO2 و ضربان قلب است؛ در پایش علائم حیاتی قرار گرفت."
+      "notes": "بازبینی تکمیل شد. SpO₂ برآورد نوری است، نه اندازه‌گیری مستقیم ABG. محدودیت‌های FDA شامل پرفیوژن، حرکت، دما، رنگدانه‌ی پوست، لاک و نور محیط اضافه شد؛ در پوست تیره‌تر احتمال بیش‌برآورد و ضرورت تفسیر همراه علائم/روند تصریح شد."
     },
     "audiogram": {
       "entity_kind": "audiometry_equipment",
@@ -789,12 +796,12 @@
     },
     "automatic_pressure": {
       "entity_kind": "automated_blood_pressure_monitor",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "manual_pressure",
         "home_blood"
       ],
-      "notes": "تصویر فعلی فشارسنج مچی است. بازویی/مچی محل اندازه‌گیری و پیکربندی‌اند، نه فناوری مستقل. AHA برای پایش خانگی دستگاه خودکار بازوییِ کاف‌دار و اعتبارسنجی‌شده را ترجیح می‌دهد؛ مچی/انگشتی قابل‌اتکایی کمتری دارند."
+      "notes": "بازبینی تکمیل شد. اندازه‌گیری بر پایه‌ی oscillometric و تخمین الگوریتمی SBP/DBP است؛ کاف معتبر و متناسب، پوزیشن، استراحت، عدم صحبت و تکرار اندازه‌گیری در safety ثبت شد."
     },
     "manual_pressure": {
       "entity_kind": "manual_blood_pressure_monitor",
@@ -807,20 +814,20 @@
     },
     "home_blood": {
       "entity_kind": "home_blood_pressure_monitor_family",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "automatic_pressure",
         "manual_pressure"
       ],
-      "notes": "خانگی بودن محل استفاده است، نه فناوری مستقل؛ تصویر فعلی دستگاه خودکار بازویی است. AHA دستگاه خودکار بازوییِ کاف‌دار و اعتبارسنجی‌شده را توصیه می‌کند و مچی/انگشتی را به‌دلیل قابلیت اطمینان کمتر توصیه نمی‌کند. نامزد تبدیل به facet/alias رکورد automatic_pressure است."
+      "notes": "بازبینی تکمیل شد. Home BP زمینه‌ی استفاده است نه فناوری جدا؛ دستگاه بازویی اعتبارسنجی‌شده ترجیح دارد. پروتکل AHA برای استراحت، پوزیشن، پرهیز ۳۰ دقیقه‌ای، دو اندازه‌گیری و مقایسه‌ی سالانه با دستگاه کلینیک جایگزین ادعای کالیبراسیون سالانه‌ی خانگی شد."
     },
     "ecg": {
       "entity_kind": "electrocardiograph",
-      "review_status": "content_review_required",
+      "review_status": "provisional",
       "related_ids": [
         "ecg_monitors"
       ],
-      "notes": "دستگاه ECG تشخیصی کوتاه‌مدت باید از پایش طولانی‌مدت جدا شود. تصویر فعلی این رکورد با ecg_monitors دقیقاً یکسان است و هر دو تصویر مانیتور کنار تخت‌اند، نه دستگاه ثبت ECG تشخیصی. تصویر eeg_machines احتمالاً دستگاه ECG با لیدهای اندامی است و نامزد انتقال به این رکورد است. چهار بخش سابقه تعمیراتی این شناسه باید حفظ شود."
+      "notes": "بازبینی محتوایی تکمیل شد. ECG ثبت کوتاه‌مدت فعالیت الکتریکی است؛ ۱۰ الکترود، ۱۲ لید استاندارد می‌سازند. یافته‌ی ECG به‌تنهایی تشخیص قطعی ایسکمی/آسیب قلبی نیست و باید بالینی تفسیر شود؛ پایش طولانی‌مدت در ecg_monitors جداست."
     },
     "ecg_monitors": {
       "entity_kind": "cardiac_patient_monitor",

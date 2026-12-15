@@ -799,7 +799,7 @@ def test_general_xray_scope_and_current_patient_shielding_guidance():
     assert "شیلد بیمار" in safety
     assert "روتین" in safety
     assert "کنترل خودکار تابش" in safety
-    assert "پرسنل" in rewrite["safety"]
+    assert "کارکنان" in rewrite["safety"]
     assert "اپرون" not in safety
     _validate_field(rewrite, "safety")
 
@@ -947,9 +947,10 @@ def test_pet_does_not_equate_increased_uptake_with_cancer():
 def test_endoscopy_reprocessing_distinguishes_flexible_scopes_and_critical_accessories():
     rewrite = _load_rewrite("endoscopy")
     safety = rewrite["safety"].casefold()
-    for term in ("high-level disinfection", "leak test", "single-use", "aer"):
+    for term in ("high-level disinfection", "single-use", "aer"):
         assert term in safety
     assert "اسکوپ‌های انعطاف‌پذیر" in rewrite["safety"]
+    assert "آزمون نشتی" in safety
     assert "استریل شوند" in safety
     assert "لاپاراسکوپ" in rewrite["safety"]
     _validate_field(rewrite, "safety")
@@ -969,8 +970,9 @@ def test_tonometer_uses_current_lld_guidance_and_escalates_for_infection_risk():
 def test_blood_analyzer_safety_covers_specimens_aerosols_sharps_and_quality():
     rewrite = _load_rewrite("blood_analyzers")
     safety = rewrite["safety"].casefold()
-    for term in ("ppe", "aerosol", "sharps container", "sds", "carryover"):
+    for term in ("ppe", "sharps container", "sds", "carryover"):
         assert term in safety
+    assert "آئروسل" in safety
     assert "نمونه‌ی خون" in rewrite["safety"]
     assert "کنترل داخلی" in rewrite["safety"]
     _validate_field(rewrite, "safety")
@@ -991,4 +993,44 @@ def test_electrophoresis_safety_covers_high_voltage_and_chemical_hazards():
     for term in ("high voltage", "power off", "acrylamide", "ethidium bromide", "uv"):
         assert term in safety
     assert "ولتاژ بالا" in safety
+    _validate_field(rewrite, "safety")
+
+
+
+def test_ecg_limits_automated_diagnosis_and_separates_short_recording():
+    rewrite = _load_rewrite("ecg")
+    definition = rewrite["definition"]
+    types = rewrite["types"]
+    assert "۱۰ الکترود" in types and "۱۲ لید" in types
+    assert "تشخیص قطعی" in definition
+    assert "ecg_monitors" in types
+    _validate_field(rewrite, "types")
+
+
+def test_home_blood_pressure_uses_validated_upper_arm_and_correct_measurement_protocol():
+    rewrite = _load_rewrite("home_blood")
+    safety = rewrite["safety"]
+    for term in ("۳۰ دقیقه", "۵ دقیقه", "هم‌سطح قلب", "دو بار", "یک دقیقه", "سالانه"):
+        assert term in safety
+    assert "کالیبراسیون خانگی" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_automatic_bp_uses_oscillometric_method_and_correct_cuff_fit():
+    rewrite = _load_rewrite("automatic_pressure")
+    definition = rewrite["definition"].casefold()
+    safety = rewrite["safety"]
+    assert "oscillometric" in definition
+    assert "کاف" in safety and "اعتبارسنجی بالینی" in safety
+    assert "۵ دقیقه" in safety and "هم‌سطح قلب" in safety
+    _validate_field(rewrite, "safety")
+
+
+def test_pulse_oximetry_discloses_skin_pigmentation_and_signal_limitations():
+    rewrite = _load_rewrite("pulse_oximetry")
+    safety = rewrite["safety"].casefold()
+    for term in ("پرفیوژن", "حرکت", "رنگدانه‌ی پوست", "بیش‌برآورد", "نور محیط"):
+        assert term in safety
+    assert "به یک عدد" in safety
+    assert "اندازه‌گیری مستقیم گاز خون" in rewrite["definition"]
     _validate_field(rewrite, "safety")
