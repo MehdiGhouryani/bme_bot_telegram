@@ -172,7 +172,6 @@ async def toggle_enabled(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if not await _ensure_current_admin(update, context):
         return ConversationHandler.END
 
-
     query = update.callback_query
     parts = query.data.split(":")
     if len(parts) != 4 or parts[0] not in {"maint_admin_set_enabled", "te"}:
@@ -441,19 +440,16 @@ async def exit_to_device(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     query = update.callback_query
     _, device = query.data.split(":", 1)
-    pending = context.user_data.get("maint_admin_pending")
-    await _clear_pending_preview_keyboard(context, pending)
+    pending_states = (
+        context.user_data.get("maint_admin_pending"),
+        context.user_data.get("maint_admin_delete_pending"),
+        context.user_data.get("maint_admin_section_delete_pending"),
+    )
+    for pending in pending_states:
+        await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
-    section_delete_pending = context.user_data.pop("maint_admin_section_delete_pending", None)
-    if isinstance(section_delete_pending, dict) and section_delete_pending.get("message_id"):
-        try:
-            await context.bot.edit_message_reply_markup(
-                chat_id=section_delete_pending.get("chat_id", query.message.chat_id),
-                message_id=section_delete_pending["message_id"], reply_markup=None,
-            )
-        except Exception as cleanup_error:
-            logger.debug("maintenance section exit cleanup skipped type=%s", type(cleanup_error).__name__)
+    context.user_data.pop("maint_admin_section_delete_pending", None)
 
     if not menu_builder.is_device(device):
         await _not_found_alert(query)
@@ -494,29 +490,15 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
 
     await cancel_managed_user_operation(update, context)
-    pending = context.user_data.get("maint_admin_pending")
-    delete_pending = context.user_data.get("maint_admin_delete_pending")
-    section_delete_pending = context.user_data.get("maint_admin_section_delete_pending")
-    await _clear_pending_preview_keyboard(context, pending)
-    if isinstance(delete_pending, dict) and delete_pending.get("message_id"):
-        try:
-            await context.bot.edit_message_reply_markup(
-                chat_id=delete_pending.get("chat_id", current_chat_id),
-                message_id=delete_pending["message_id"],
-                reply_markup=None,
-            )
-        except Exception as cleanup_error:
-            logger.debug("maintenance delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
+    pending_states = (
+        context.user_data.get("maint_admin_pending"),
+        context.user_data.get("maint_admin_delete_pending"),
+        context.user_data.get("maint_admin_section_delete_pending"),
+    )
+    for pending in pending_states:
+        await _clear_pending_preview_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
-    if isinstance(section_delete_pending, dict) and section_delete_pending.get("message_id"):
-        try:
-            await context.bot.edit_message_reply_markup(
-                chat_id=section_delete_pending.get("chat_id", current_chat_id),
-                message_id=section_delete_pending["message_id"], reply_markup=None,
-            )
-        except Exception as cleanup_error:
-            logger.debug("maintenance section delete cancel cleanup skipped type=%s", type(cleanup_error).__name__)
     context.user_data.pop("maint_admin_section_delete_pending", None)
     await update.effective_message.reply_text("لغو شد.")
     return ConversationHandler.END
@@ -541,15 +523,7 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _clear_pending_preview_keyboard(context, pending)
         context.user_data.pop("maint_admin_pending", None)
     if delete_matches_chat:
-        if delete_pending.get("message_id"):
-            try:
-                await context.bot.edit_message_reply_markup(
-                    chat_id=delete_pending.get("chat_id", current_chat_id),
-                    message_id=delete_pending["message_id"],
-                    reply_markup=None,
-                )
-            except Exception as cleanup_error:
-                logger.debug("maintenance delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
+        await _clear_pending_preview_keyboard(context, delete_pending)
         context.user_data.pop("maint_admin_delete_pending", None)
 
     section_delete_matches_chat = (
@@ -557,14 +531,7 @@ async def handle_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
         and (section_delete_pending.get("chat_id") is None or current_chat_id is None or section_delete_pending.get("chat_id") == current_chat_id)
     )
     if section_delete_matches_chat:
-        if section_delete_pending.get("message_id"):
-            try:
-                await context.bot.edit_message_reply_markup(
-                    chat_id=section_delete_pending.get("chat_id", current_chat_id),
-                    message_id=section_delete_pending["message_id"], reply_markup=None,
-                )
-            except Exception as cleanup_error:
-                logger.debug("maintenance section delete timeout cleanup skipped type=%s", type(cleanup_error).__name__)
+        await _clear_pending_preview_keyboard(context, section_delete_pending)
         context.user_data.pop("maint_admin_section_delete_pending", None)
 
     if update.effective_chat:
