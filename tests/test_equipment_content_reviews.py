@@ -447,7 +447,7 @@ def test_electrophoresis_instrument_separates_format_from_method_and_application
 
 def test_laryngoscope_is_airway_intubation_equipment():
     rewrite = _load_rewrite("laryngoscope")
-    types = _table_only(rewrite["types"]).casefold()
+    types = rewrite["types"].casefold()
     related = rewrite["related_technologies"].casefold()
     assert "upper airway" in rewrite["definition"].casefold()
     assert "tracheal tube" in rewrite["definition"].casefold()
