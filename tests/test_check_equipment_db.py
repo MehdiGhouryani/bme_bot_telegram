@@ -112,6 +112,32 @@ def test_missing_and_extra_rows_are_warnings_not_errors(tmp_path):
     assert any("ghost" in w for w in result["warnings"])
 
 
+def test_maintenance_references_are_checked_against_menu_and_information(tmp_path):
+    db = tmp_path / "m.db"
+    _make_db(db, [{"name": "dev_a"}])
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE device_maintenance_items "
+        "(id INTEGER PRIMARY KEY, device_name TEXT NOT NULL, item_key TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO device_maintenance_items (device_name, item_key) VALUES (?, ?)",
+        [("dev_a", "daily"), ("dev_b", "daily"), ("ghost", "daily")],
+    )
+    conn.commit()
+    conn.close()
+
+    result = _check(db)
+    assert result["info"]["maintenance_tables"]["device_maintenance_items"] == {
+        "rows": 3, "devices": 3
+    }
+    refs = result["info"]["maintenance_references"]
+    assert refs["unknown_menu_devices"] == ["ghost"]
+    assert refs["without_equipment_row"] == ["dev_b", "ghost"]
+    assert any("خارج از منو" in warning for warning in result["warnings"])
+    assert any("بدون ردیف اطلاعات" in warning for warning in result["warnings"])
+
+
 def test_duplicate_and_blank_names_are_errors(tmp_path):
     db = tmp_path / "m.db"
     _make_db(db, [{"name": "dev_a"}, {"name": "dev_a"}, {"name": " dev_b"}])
