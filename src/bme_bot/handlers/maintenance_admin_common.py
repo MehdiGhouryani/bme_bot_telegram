@@ -76,6 +76,6 @@ async def _clear_pending_keyboard(
         )
     except Exception as cleanup_error:
         logger.debug(
-            "maintenance add confirmation cleanup skipped error_type=%s",
+            "maintenance pending keyboard cleanup skipped error_type=%s",
             type(cleanup_error).__name__,
         )
