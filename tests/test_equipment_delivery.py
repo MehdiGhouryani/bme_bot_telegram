@@ -81,3 +81,53 @@ async def test_stale_state_pruning_preserves_future_rate_limit_cooldown():
     # An idle state may be pruned only after its blocked/next-send deadlines
     # have passed; otherwise a long RetryAfter could be forgotten.
     assert elapsed >= 0.05
+
+
+@pytest.mark.asyncio
+async def test_sessions_serialize_same_chat_without_blocking_other_chats():
+    limiter = ChatMessageRateLimiter()
+    entered = asyncio.Event()
+
+    async def competing():
+        async with limiter.session(111):
+            entered.set()
+
+    async with limiter.session(111):
+        task = asyncio.create_task(competing())
+        await asyncio.sleep(0)
+        assert not entered.is_set()
+        async with limiter.session(111, wait=False) as acquired:
+            assert not acquired
+        async with limiter.session(222, wait=False) as acquired:
+            assert acquired
+    await asyncio.wait_for(task, timeout=1)
+    assert entered.is_set()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_waiter_releases_session_reference():
+    limiter = ChatMessageRateLimiter()
+
+    async def competing():
+        async with limiter.session(111):
+            pytest.fail("cancelled waiter entered")
+
+    async with limiter.session(111):
+        task = asyncio.create_task(competing())
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert limiter._state_for(111)[1].sessions == 1
+    async with limiter.session(111, wait=False) as acquired:
+        assert acquired
+
+
+@pytest.mark.asyncio
+async def test_stale_pruning_preserves_active_delivery_session():
+    limiter = ChatMessageRateLimiter(stale_after_seconds=0.001)
+    async with limiter.session(111):
+        await asyncio.sleep(0.01)
+        async with limiter.session(222):
+            async with limiter.session(111, wait=False) as acquired:
+                assert not acquired

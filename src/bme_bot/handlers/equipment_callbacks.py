@@ -26,6 +26,7 @@ from ..utils.operation_manager import get_operation_manager
 from ..utils.equipment_delivery import (
     chat_send_interval_seconds,
     defer_equipment_chat_sends,
+    equipment_chat_delivery_session,
     wait_for_equipment_chat_send,
 )
 from . import maintenance_callbacks
@@ -685,12 +686,29 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
         )
         return True
 
-    if menu_builder.is_device(data):
-        await handle_device_click(update, context, data)
+    if not is_equipment_callback:
+        return False
+    chat = update.effective_chat
+    if chat is None:
+        await _safe_answer(update.callback_query, "درخواست نامعتبر است.", alert=True)
+        return True
+
+    if menu_builder.is_device(data) or menu_builder.is_menu(data):
+        async with equipment_chat_delivery_session(chat.id, wait=False) as acquired:
+            if not acquired:
+                await _safe_answer(update.callback_query, "نمایش اطلاعات در این چت در حال انجام است.", alert=True)
+            elif menu_builder.is_device(data):
+                await handle_device_click(update, context, data)
+            else:
+                await handle_menu_click(update, context, data)
         return True
     if menu_builder.decode_device_action(data) is not None:
         if manager is None:
-            await handle_device_action(update, context, data)
+            async with equipment_chat_delivery_session(chat.id, wait=False) as acquired:
+                if acquired:
+                    await handle_device_action(update, context, data)
+                else:
+                    await _safe_answer(update.callback_query, "نمایش اطلاعات در این چت در حال انجام است.", alert=True)
             return True
 
         if user is None:
@@ -701,9 +719,10 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
 
         async def run_device_action():
             await start_operation.wait()
-            await handle_device_action(
-                update, context, data, callback_answered=True,
-            )
+            async with equipment_chat_delivery_session(chat.id):
+                await handle_device_action(
+                    update, context, data, callback_answered=True,
+                )
 
         accepted = manager.submit(
             context.application,
@@ -722,8 +741,5 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -
             # Acknowledge the callback before any DB read or Telegram content send.
             await _safe_answer(update.callback_query)
             start_operation.set()
-        return True
-    if menu_builder.is_menu(data):
-        await handle_menu_click(update, context, data)
         return True
     return False

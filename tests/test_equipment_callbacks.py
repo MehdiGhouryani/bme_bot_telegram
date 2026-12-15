@@ -1128,3 +1128,18 @@ async def test_invalid_stored_photo_falls_back_to_valid_definition_text(
 
     assert bot.sent_photos == []
     assert query.edited_text == "تعریف اشعه ایکس"
+
+
+@pytest.mark.asyncio
+async def test_equipment_navigation_does_not_wait_for_chat_session(temp_equipment_db):
+    from bme_bot.utils.equipment_delivery import equipment_chat_delivery_session
+
+    query = FakeQuery("xray")
+    bot = FakeBot()
+    async with equipment_chat_delivery_session(111):
+        assert await asyncio.wait_for(
+            equipment_callbacks.route(make_update(query, bot), make_context(bot), query.data),
+            timeout=1,
+        )
+    assert query.answers and query.answers[-1][1] is True
+    assert query.edited_reply_markup is None

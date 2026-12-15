@@ -573,3 +573,16 @@ async def test_maintenance_content_route_uses_managed_task_and_blocks_duplicate(
     await asyncio.sleep(0)
     assert bot.sent_messages == [(111, "محتوای طولانی تعمیرات", None)]
     assert manager.active_count == 0
+
+
+@pytest.mark.asyncio
+async def test_busy_chat_rejects_navigation_without_waiting(temp_equipment_db):
+    from bme_bot.utils.equipment_delivery import equipment_chat_delivery_session
+
+    await mr.set_enabled("xray", True)
+    await mr.add_item("xray", "common_failures", "text", "متن", None)
+    query = FakeQuery("maint_view_open:xray")
+    async with equipment_chat_delivery_session(111):
+        await asyncio.wait_for(mc.route(_callback_update(query), _context(), query.data), timeout=1)
+    assert query.answers and query.answers[-1][1] is True
+    assert query.edited_text is None
