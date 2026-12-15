@@ -796,7 +796,7 @@ def test_general_xray_scope_and_current_patient_shielding_guidance():
     assert "general radiography" in rewrite["definition"].casefold()
     for modality in ("ct", "mammography", "fluoroscopy", "dxa"):
         assert modality in related
-    assert "patient shielding" in safety
+    assert "شیلد بیمار" in safety
     assert "روتین" in safety
     assert "automatic exposure control" in safety
     assert "پرسنل" in rewrite["safety"]
@@ -809,7 +809,7 @@ def test_ct_safety_uses_protocol_optimization_and_dose_indices():
     safety = rewrite["safety"].casefold()
     for term in ("ctdivol", "dlp", "اسکن", "شیلد", "ماده‌ی حاجب"):
         assert term in safety
-    assert "routine" in safety
+    assert "روتین" in safety
     assert "خودکار" in safety
     assert "اندیکاسیون بالینی" in rewrite["safety"]
     _validate_field(rewrite, "safety")
@@ -845,7 +845,7 @@ def test_panorama_uses_current_dental_patient_shielding_guidance():
     assert "cbct" in related
     assert "ada" in safety and "aaomr" in safety
     assert "تیروئید" in safety and "نمی‌شوند" in safety
-    assert "routine" in safety
+    assert "روتین" in safety
     assert "collimation" in safety
     _validate_field(rewrite, "safety")
 
@@ -905,7 +905,7 @@ def test_ctg_explains_indirect_toco_and_context_dependent_interpretation():
 def test_pet_uses_positron_annihilation_and_coincidence_detection():
     rewrite = _load_rewrite("pet_scan")
     operation = rewrite["operation"].casefold()
-    assert "positron" in operation
+    assert "پوزیترون" in operation
     assert "annihilation" in operation
     assert "coincidence" in operation
     assert "511 kev" in operation
@@ -928,9 +928,9 @@ def test_pet_distinguishes_standalone_hybrid_and_spect_modalities():
 def test_pet_safety_accounts_for_radiotracer_and_ct_dose_and_tracer_specific_prep():
     rewrite = _load_rewrite("pet_scan")
     safety = rewrite["safety"].casefold()
-    for term in ("alara", "radiotracer", "pet/ct", "pregnancy", "breastfeeding"):
+    for term in ("alara", "pet/ct"):
         assert term in safety
-    assert "نوع ردیاب" in safety
+    assert "نوع ردیاب" in safety and "رادیودارو" in safety and "بارداری" in safety and "شیردهی" in safety
     assert "پرتو" in safety
     _validate_field(rewrite, "safety")
 
@@ -941,3 +941,24 @@ def test_pet_does_not_equate_increased_uptake_with_cancer():
     assert "التهاب" in advantages and "عفونت" in advantages
     assert "تشخیص قطعی بدخیمی نیست" in advantages
     _validate_field(rewrite, "advantages_disadvantages")
+
+
+
+def test_endoscopy_reprocessing_distinguishes_flexible_scopes_and_critical_accessories():
+    rewrite = _load_rewrite("endoscopy")
+    safety = rewrite["safety"].casefold()
+    for term in ("high-level disinfection", "sterilization", "leak test", "single-use", "aer"):
+        assert term in safety
+    assert "اسکوپ‌های انعطاف‌پذیر" in rewrite["safety"]
+    assert "لاپاراسکوپ" in rewrite["safety"]
+    _validate_field(rewrite, "safety")
+
+
+def test_tonometer_uses_current_lld_guidance_and_escalates_for_infection_risk():
+    rewrite = _load_rewrite("tonometer")
+    safety = rewrite["safety"].casefold()
+    for term in ("low-level disinfection", "high-level disinfection", "single-use tip", "aao/ags", "2026"):
+        assert term in safety
+    assert "hld روتین را توصیه نمی‌کند" in safety
+    assert "گلوکوم" in rewrite["definition"]
+    _validate_field(rewrite, "safety")
