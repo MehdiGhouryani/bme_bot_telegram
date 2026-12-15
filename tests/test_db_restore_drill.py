@@ -201,6 +201,11 @@ async def test_actual_application_schemas_survive_backup_and_restore_drill(tmp_p
     await app_connection.setup_users_database()
     await maintenance_repository.setup_tables()
 
+    with sqlite3.connect(equipment_db) as conn:
+        expected_information_rows = conn.execute(
+            "SELECT COUNT(*) FROM information"
+        ).fetchone()[0]
+
     users_archive = db_backup.create_backup(
         str(users_db), str(tmp_path / "users-backups"), keep=1,
     )
@@ -217,4 +222,4 @@ async def test_actual_application_schemas_survive_backup_and_restore_drill(tmp_p
     assert users_result["quick_check"] == "ok"
     assert equipment_result["quick_check"] == "ok"
     assert users_result["row_counts"]["users"] == 0
-    assert equipment_result["row_counts"]["information"] == 78
+    assert equipment_result["row_counts"]["information"] == expected_information_rows
