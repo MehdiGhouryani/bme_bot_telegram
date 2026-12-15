@@ -623,6 +623,20 @@ async def test_replace_maintenance_media_enforces_telegram_caption_limit(temp_eq
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("flag", [1, 0, "yes", None])
+async def test_replace_media_requires_boolean_update_caption(temp_equipment_db, flag):
+    await mr.add_item("xray", "common_failures", "photo", None, "photo-old")
+    item_id, *_rest, revision = (await mr.get_items_with_ids("xray", "common_failures"))[0]
+    with pytest.raises(ValueError, match="update_caption must be a boolean"):
+        await mr.update_item_media(
+            "xray", "common_failures", item_id, "photo", "photo-new",
+            expected_revision=revision, caption="test", update_caption=flag,
+            operation_id=f"invalid-update-caption-{flag}", admin_id=42,
+        )
+    assert (await mr.get_item_snapshot(item_id))[4] == "photo-old"
+
+
+@pytest.mark.asyncio
 async def test_update_media_caption_supports_follow_up_text_length(temp_equipment_db):
     await mr.add_item("xray", "common_failures", "photo", "کپشن اولیه", "photo-file")
     item_id, _kind, _caption, _file_id, _order, revision = (
