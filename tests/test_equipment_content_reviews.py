@@ -65,3 +65,49 @@ def test_specialty_ultrasound_is_not_mixed_into_general_device_types():
     for specialty in ("echocardiography", "ob/gyn", "breast ultrasound"):
         assert specialty in related
     assert "مسیر و نوع پروب" in rewrite["related_technologies"]
+
+
+
+def test_smbg_and_cgm_are_separate_device_families():
+    home = _load_rewrite("home_glucose")
+    cgm = _load_rewrite("contine_glucose")
+    assert "cgm" not in _table_only(home["types"]).casefold()
+    assert "مایع بینابینی" in home["related_technologies"]
+    assert "implantable cgm" in cgm["types"].casefold()
+    for research_type in ("laser-based", "non-invasive", "combination"):
+        assert research_type not in cgm["types"].casefold()
+    assert "پژوهشی" in cgm["related_technologies"]
+
+
+def test_diagnostic_ecg_and_ambulatory_monitoring_are_separated():
+    ecg = _load_rewrite("ecg")
+    monitors = _load_rewrite("ecg_monitors")
+    ecg_types = _table_only(ecg["types"]).casefold()
+    monitor_types = _table_only(monitors["types"]).casefold()
+    assert "holter" not in ecg_types
+    assert "ambulatory" not in ecg_types
+    assert "holter" in ecg["related_technologies"].casefold()
+    for kind in ("holter", "event recorder", "patch monitor"):
+        assert kind in monitor_types
+    assert "bedside" not in monitor_types
+
+
+def test_fetal_doppler_is_separate_from_ctg_system():
+    fhr = _load_rewrite("fetal_heart_rate")
+    ctg = _load_rewrite("fetals")
+    fhr_types = _table_only(fhr["types"]).casefold()
+    assert "efm" not in fhr_types
+    assert "internal" not in fhr_types
+    assert "ctg" not in fhr_types
+    assert "ctg" in fhr["related_technologies"].casefold()
+    assert "انقباضات رحم" in ctg["definition"]
+
+
+def test_home_blood_pressure_content_prefers_validated_upper_arm_monitor():
+    home = _load_rewrite("home_blood")
+    types = _table_only(home["types"]).casefold()
+    assert "upper-arm" in types
+    assert "finger" not in types
+    assert "بازویی" in home["definition"]
+    assert "انگشتی" in home["related_technologies"]
+    _validate_field(home, "types")
