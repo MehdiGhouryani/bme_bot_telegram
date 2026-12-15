@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,24 @@ def _menu_paths(menu: dict[str, Any]) -> dict[str, list[str]]:
     return paths
 
 
-def export_snapshot(database: Path, menu_path: Path, taxonomy_path: Path) -> dict[str, Any]:
+def _photo_extension(photo: bytes) -> str | None:
+    if photo.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if photo.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if photo.startswith(b"RIFF") and photo[8:12] == b"WEBP":
+        return ".webp"
+    if photo.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    return None
+
+
+def export_snapshot(
+    database: Path,
+    menu_path: Path,
+    taxonomy_path: Path,
+    images_dir: Path | None = None,
+) -> dict[str, Any]:
     if not database.is_file():
         raise FileNotFoundError(f"database not found: {database}")
 
@@ -89,9 +107,25 @@ def export_snapshot(database: Path, menu_path: Path, taxonomy_path: Path) -> dic
             "SELECT * FROM information ORDER BY id"
         ).fetchall()
         records = []
+        exported_images = 0
+        unsupported_images = 0
+        if images_dir is not None:
+            images_dir.mkdir(parents=True, exist_ok=True)
         for row in rows:
             values = dict(row)
             photo = values.get("photo")
+            photo_file = None
+            if images_dir is not None and isinstance(photo, (bytes, bytearray)) and photo:
+                extension = _photo_extension(bytes(photo))
+                if extension:
+                    device_id = str(values["name"])
+                    if not re.fullmatch(r"[A-Za-z0-9_-]+", device_id):
+                        raise ValueError(f"unsafe image filename for device ID: {device_id!r}")
+                    photo_file = f"{device_id}{extension}"
+                    (images_dir / photo_file).write_bytes(photo)
+                    exported_images += 1
+                else:
+                    unsupported_images += 1
             content = {
                 column: values.get(column)
                 for column in action_columns
@@ -113,6 +147,7 @@ def export_snapshot(database: Path, menu_path: Path, taxonomy_path: Path) -> dic
                     "bytes": len(photo) if isinstance(photo, (bytes, bytearray)) else 0,
                     "sha256": hashlib.sha256(photo).hexdigest()
                     if isinstance(photo, (bytes, bytearray)) else None,
+                    "file_name": photo_file,
                 },
             })
 
@@ -163,6 +198,10 @@ def export_snapshot(database: Path, menu_path: Path, taxonomy_path: Path) -> dic
             "taxonomy_status": taxonomy.get("status"),
             "taxonomy_version": taxonomy.get("taxonomy_version"),
             "action_columns": action_columns,
+            "photo_exports": {
+                "exported": exported_images,
+                "unsupported": unsupported_images,
+            },
         },
         "records": records,
         "maintenance": maintenance,
@@ -177,9 +216,12 @@ def main() -> int:
     parser.add_argument("--menu", type=Path, default=ROOT / "data/equipment_menu.json")
     parser.add_argument("--taxonomy", type=Path, default=ROOT / "data/equipment_taxonomy.json")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--images-dir", type=Path)
     args = parser.parse_args()
 
-    report = export_snapshot(args.database, args.menu, args.taxonomy)
+    report = export_snapshot(
+        args.database, args.menu, args.taxonomy, images_dir=args.images_dir
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -189,7 +231,9 @@ def main() -> int:
         "Equipment review export: "
         f"{report['snapshot']['information_rows']} devices | "
         f"{sum(1 for item in report['records'] if item['photo']['present'])} photos | "
-        f"{len(report['review_queue'])} review items"
+        f"{len(report['review_queue'])} review items | "
+        f"{report['snapshot']['photo_exports']['exported']} image files exported | "
+        f"{report['snapshot']['photo_exports']['unsupported']} unsupported images"
     )
     print(f"Output: {args.output}")
     return 0

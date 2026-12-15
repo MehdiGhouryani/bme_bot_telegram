@@ -59,14 +59,15 @@ jobs:
       - name: Export equipment review snapshot
         run: |
           python tools/export_equipment_review.py medical_device.db \
-            --output "$RUNNER_TEMP/equipment-review/equipment-review.json"
+            --output "$RUNNER_TEMP/equipment-review/equipment-review.json" \
+            --images-dir "$RUNNER_TEMP/equipment-review/images"
 
       - name: Upload equipment review snapshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: equipment-review-snapshot
-          path: ${{ runner.temp }}/equipment-review/equipment-review.json
+          path: ${{ runner.temp }}/equipment-review/
           if-no-files-found: warn
           retention-days: 7
 
