@@ -640,14 +640,4 @@ async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
         await mr.update_item_text(
             "xray", "common_failures", item_id, "😀" * 2049,
             expected_revision=revision,
-        )@pytest.mark.asyncio
-async def test_maintenance_text_edit_rejects_overlong_text(temp_equipment_db):
-    await mr.add_item("xray", "common_failures", "text", "متن اولیه", None)
-    item_id, _kind, _text, _file_id, _order, revision = (
-        await mr.get_items_with_ids("xray", "common_failures")
-    )[0]
-    with pytest.raises(ValueError, match="4096"):
-        await mr.update_item_text(
-            "xray", "common_failures", item_id, "😀" * 2049,
-            expected_revision=revision,
         )
