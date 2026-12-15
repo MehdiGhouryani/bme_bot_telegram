@@ -303,5 +303,13 @@ export const equipmentVisuals: Record<string, { english: string; path: string }>
   "oxygen": {
     "english": "Oxygen Concentrator",
     "path": "M6 4h20v23H6zM9 7h14v9H9zM10 20h12m-12 3h12M26 12q6 0 3 10M10 27v2m12-2v2"
+  },
+  "pacemaker": {
+    "english": "Pacemaker",
+    "path": "M16 3l-2 5h4l-2 5 6-7h-4l2-3M5 15q0-4 4-4h14q4 0 4 4v9q0 3-4 3H9q-4 0-4-3zM10 19h3l2-3 3 6 2-3h3M8 12l-4-3"
+  },
+  "home_respiratory_equipment": {
+    "english": "Home Respiratory Equipment",
+    "path": "M4 6h9v16H4zM7 9h3v5H7zM5 22h7M18 5h9v11h-9zM20 8h5v5h-5zM22 16v4q0 4-4 4h-2M18 24h-3m10-2v5m-5-1h5"
   }
 };
