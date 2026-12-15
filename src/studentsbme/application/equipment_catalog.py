@@ -61,6 +61,14 @@ class EquipmentCatalogService:
         if len(self._entries_by_id) != len(self._entries):
             raise ValueError("equipment catalogue contains duplicate device IDs")
         self._repository = repository
+        self._search_aliases = equipment_tree.get("search_aliases", {})
+        if not isinstance(self._search_aliases, dict):
+            raise ValueError("equipment search_aliases must be an object")
+        for device_id, aliases in self._search_aliases.items():
+            if device_id not in self._entries_by_id or not isinstance(aliases, list):
+                raise ValueError(f"invalid search aliases for {device_id!r}")
+            if any(not isinstance(alias, str) or not alias.strip() for alias in aliases):
+                raise ValueError(f"search aliases for {device_id!r} must be non-empty text")
         categories = {}
         for entry in self._entries:
             category_id = entry["category_id"]
@@ -126,7 +134,10 @@ class EquipmentCatalogService:
                 entry["id"]
                 for entry in candidate_entries
                 if folded in " ".join(
-                    [entry["id"], entry["label"], *entry["category_path"]]
+                    [
+                        entry["id"], entry["label"], *entry["category_path"],
+                        *self._search_aliases.get(entry["id"], []),
+                    ]
                 ).casefold()
             }
             content_matches = await self._repository.find_existing_device_ids(

@@ -20,7 +20,7 @@ def test_shared_loader_reads_and_validates_real_equipment_tree():
         PROJECT_ROOT / "data" / "equipment_menu.json"
     )
 
-    assert len(tree["device_line"]) == 76
+    assert len(tree["device_line"]) == 78
     assert len(equipment_tree.get_allowed_actions(tree)) == 7
     assert equipment_tree.is_device(tree, "xray")
     assert equipment_tree.get_device_line(tree, "xray") == "imaging_devices"
@@ -57,13 +57,13 @@ def test_shared_catalog_exposes_device_labels_and_category_breadcrumbs():
     entries = equipment_tree.get_device_catalog_entries(tree)
     by_id = {entry["id"]: entry for entry in entries}
 
-    assert len(entries) == 76
-    assert len(by_id) == 76
+    assert len(entries) == 78
+    assert len(by_id) == 78
     assert by_id["xray"] == {
         "id": "xray",
         "label": "Xray",
         "category_id": "imaging_devices",
-        "category_path": ["تجهیزات تشخیصی", "تصویربرداری پزشکی"],
+        "category_path": ["تجهیزات تصویربرداری و معاینه بصری", "رادیولوژی و تصویربرداری مقطعی"],
     }
 
 

@@ -73,7 +73,7 @@ def test_equipment_categories_and_search_use_shared_catalogue(web_settings):
     with TestClient(create_app(web_settings)) as client:
         categories = client.get("/api/v1/equipment/categories").json()["items"]
         imaging = next(item for item in categories if item["id"] == "imaging_devices")
-        assert imaging["label"] == "تصویربرداری پزشکی"
+        assert imaging["label"] == "رادیولوژی و تصویربرداری مقطعی"
         assert imaging["device_count"] == 1
 
         result = client.get("/api/v1/equipment", params={"q": "Xray"}).json()

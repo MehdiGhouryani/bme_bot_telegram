@@ -89,8 +89,8 @@ async def test_catalogue_categories_are_ordered_and_include_device_counts(equipm
     categories = await service.list_categories()
     imaging = next(category for category in categories if category["id"] == "imaging_devices")
 
-    assert imaging["label"] == "تصویربرداری پزشکی"
-    assert imaging["path"] == ["تجهیزات تشخیصی", "تصویربرداری پزشکی"]
+    assert imaging["label"] == "رادیولوژی و تصویربرداری مقطعی"
+    assert imaging["path"] == ["تجهیزات تصویربرداری و معاینه بصری", "رادیولوژی و تصویربرداری مقطعی"]
     assert imaging["device_count"] == 7
 
 
@@ -136,9 +136,9 @@ async def test_catalogue_pagination_reports_total_before_slicing(equipment_tree)
 
     page = await service.list_equipment(page=2, page_size=10)
 
-    assert page.total == 76
+    assert page.total == 78
     assert len(page.items) == 10
-    assert page.items[0]["id"] == "ecg"
+    assert page.items[0]["id"] == "otoscope"
 
 
 @pytest.mark.asyncio
@@ -151,7 +151,7 @@ async def test_equipment_detail_uses_menu_metadata_and_safe_repository_fields(eq
     assert detail is not None
     assert detail.device_id == "xray"
     assert detail.label == "Xray"
-    assert detail.category_path == ("تجهیزات تشخیصی", "تصویربرداری پزشکی")
+    assert detail.category_path == ("تجهیزات تصویربرداری و معاینه بصری", "رادیولوژی و تصویربرداری مقطعی")
     assert detail.fields["definition"] == "تعریف xray"
     assert detail.has_image is True
     assert detail.image_media_type == "image/jpeg"

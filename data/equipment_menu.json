@@ -1302,5 +1302,35 @@
   ],
   "callback_aliases": {
     "home_respiratory_equipment": "home_resp"
+  },
+  "search_aliases": {
+    "xray": [
+      "تصویربرداری پزشکی",
+      "رادیوگرافی",
+      "X-ray",
+      "radiography"
+    ],
+    "ct_scan": [
+      "تصویربرداری پزشکی",
+      "سی‌تی‌اسکن",
+      "Computed Tomography",
+      "CT"
+    ],
+    "mri": [
+      "تصویربرداری پزشکی",
+      "ام‌آر‌آی",
+      "Magnetic Resonance Imaging",
+      "MRI"
+    ],
+    "ultrasound": [
+      "سونوگرافی",
+      "sonography"
+    ],
+    "mammography": [
+      "تصویربرداری پستان"
+    ],
+    "fluoroscopy": [
+      "تصویربرداری زنده با اشعه ایکس"
+    ]
   }
 }

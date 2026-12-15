@@ -35,8 +35,8 @@ def test_tree_has_expected_shape():
     # main_keyboard قدیمی ۷ ردیف مجزا بود، هرکدام با یک دکمه (نه یک ردیف با ۷ دکمه)
     assert len(tree["main_menu"]) == 7
     assert all(len(row) == 1 for row in tree["main_menu"])
-    assert len(tree["menus"]) == 37
-    assert len(tree["device_line"]) == 76
+    assert len(tree["menus"]) == 42
+    assert len(tree["device_line"]) == 78
     assert len(tree["device_detail_template"]) == 4
 
 
