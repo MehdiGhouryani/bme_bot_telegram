@@ -54,6 +54,9 @@ def test_draft_taxonomy_covers_database_and_documents_legacy_gaps():
     assert result["database_devices"] == 70
     assert result["assigned_devices"] == 70
     assert result["categories"] == 7
+    assert result["subcategories"] == 33
+    assert result["metadata_records"] == 36
+    assert result["review_items"] == 18
     assert result["menu_only_legacy"] == 8
     assert result["database_only"] == 2
     assert "cpr" in {item["id"] for item in taxonomy["legacy_unmapped"]}
@@ -90,4 +93,29 @@ def test_taxonomy_rejects_untracked_maintenance_reference():
     with pytest.raises(ValueError, match="maintenance references are not preserved"):
         validate_equipment_taxonomy(
             taxonomy, database_ids, menu_ids, maintenance_ids
+        )
+
+def test_taxonomy_rejects_unknown_entity_metadata_id():
+    taxonomy, menu_ids, database_ids, maintenance_ids = _inputs()
+    broken = copy.deepcopy(taxonomy)
+    broken["record_metadata"]["unknown_device"] = {
+        "entity_kind": "equipment",
+        "review_status": "provisional",
+        "notes": "unknown",
+    }
+
+    with pytest.raises(ValueError, match="record_metadata contains unknown database IDs"):
+        validate_equipment_taxonomy(
+            broken, database_ids, menu_ids, maintenance_ids
+        )
+
+
+def test_taxonomy_rejects_unknown_review_queue_id():
+    taxonomy, menu_ids, database_ids, maintenance_ids = _inputs()
+    broken = copy.deepcopy(taxonomy)
+    broken["review_queue"][0]["ids"].append("unknown_device")
+
+    with pytest.raises(ValueError, match="review_queue"):
+        validate_equipment_taxonomy(
+            broken, database_ids, menu_ids, maintenance_ids
         )
