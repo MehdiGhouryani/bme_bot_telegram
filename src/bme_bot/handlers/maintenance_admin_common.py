@@ -18,14 +18,14 @@ def _not_found_alert(query):
 
 async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Re-check permissions and keep one pending maintenance draft bound to its chat."""
+    pending_states = (
+        context.user_data.get("maint_admin_pending"),
+        context.user_data.get("maint_admin_delete_pending"),
+        context.user_data.get("maint_admin_section_delete_pending"),
+    )
     user = update.effective_user
     if user and is_admin(user.id):
         current_chat = getattr(update, "effective_chat", None)
-        pending_states = (
-            context.user_data.get("maint_admin_pending"),
-            context.user_data.get("maint_admin_delete_pending"),
-            context.user_data.get("maint_admin_section_delete_pending"),
-        )
         for pending in pending_states:
             pending_chat_id = pending.get("chat_id") if isinstance(pending, dict) else None
             if (
