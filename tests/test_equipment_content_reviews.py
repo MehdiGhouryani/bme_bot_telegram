@@ -664,3 +664,44 @@ def test_electrocautery_legacy_record_is_an_electrosurgical_generator():
     assert "argon plasma coagulation" in related
     assert "پلیت برگشت" in rewrite["safety"]
     _validate_field(rewrite, "types")
+
+
+
+def test_ophthalmoscope_separates_direct_and_indirect_fundus_exam():
+    rewrite = _load_rewrite("ophthalmoscope")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "fundus" in rewrite["definition"].casefold()
+    assert "direct ophthalmoscope" in types
+    assert "binocular indirect ophthalmoscope" in types
+    assert "fundus camera" in related
+    assert "oct" in related
+    assert "slit lamp" in related
+    _validate_field(rewrite, "types")
+
+
+def test_slit_lamp_separates_exam_platform_from_accessories():
+    rewrite = _load_rewrite("slit_lamp")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "table-mounted" in types
+    assert "portable" in types
+    assert "digital imaging" in types
+    assert "confocal" not in types and "laser" not in types
+    assert "goldmann" in related
+    assert "gonioscopy" in related
+    assert "oct" in related
+    _validate_field(rewrite, "types")
+
+
+def test_tonometer_separates_iop_methods_and_not_diagnose_glaucoma_alone():
+    rewrite = _load_rewrite("tonometer")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for method in ("goldmann", "perkins", "air-puff", "rebound", "dynamic contour"):
+        assert method in types
+    assert "ocular response analyzer" in related
+    assert "pachymetry" in related
+    assert "به‌تنهایی" in rewrite["definition"]
+    assert "گلوکوم" in rewrite["definition"]
+    _validate_field(rewrite, "types")

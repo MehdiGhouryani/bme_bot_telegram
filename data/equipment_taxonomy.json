@@ -1141,6 +1141,21 @@
       "entity_kind": "electrosurgical_generator_legacy_label_electrocautery",
       "review_status": "provisional",
       "notes": "تصویر این رکورد ژنراتور ESU مونополار/بای‌پولار است؛ جریان RF از بافت عبور می‌کند. الکتروکوتر حرارتی واقعی نوک گرم‌شده دارد و جریان از بیمار عبور نمی‌کند؛ در related جدا شده. Cut/Coag/Blend حالت خروجی و APC تکنیک/ماژول تخصصی است."
+    },
+    "ophthalmoscope": {
+      "entity_kind": "ophthalmoscope",
+      "review_status": "provisional",
+      "notes": "Direct و indirect دو اصل معاینه‌اند: direct تصویر قائم/بزرگ‌نمایی بالا/میدان محدود؛ indirect تصویر وارونه/میدان گسترده و می‌تواند binocular باشد. تصویر فعلی ophthalmoscope.png در واقع slit-lamp biomicroscope است و باید با تصویر مستقیم یا غیرمستقیم افتالموسکوپ جایگزین شود."
+    },
+    "slit_lamp": {
+      "entity_kind": "slit_lamp_biomicroscope",
+      "review_status": "provisional",
+      "notes": "میکروسکوپ دوچشمی با پرتو شکافی قابل‌تنظیم برای بخش قدامی چشم؛ عدسی کمکی امکان مشاهده‌ی بخش خلفی را می‌دهد. Table-mounted، portable و digital imaging پیکربندی‌اند؛ confocal microscopy ابزار مستقل است. تصویر فعلی با دستگاه مطابقت دارد."
+    },
+    "tonometer": {
+      "entity_kind": "intraocular_pressure_tonometer",
+      "review_status": "provisional",
+      "notes": "Goldmann/Perkins applanation، non-contact air-puff، rebound و dynamic contour روش‌های تونومتری‌اند. IOP به‌تنهایی تشخیص گلوکوم نیست؛ ضخامت قرنیه و ارزیابی عصب/میدان دید لازم است. تصویر فعلی non-contact air-puff را نشان می‌دهد و نماینده‌ی همه‌ی روش‌ها نیست."
     }
   }
 }
