@@ -642,7 +642,7 @@
         "pacemaker",
         "implantable"
       ],
-      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان هم دارند. CRT-P با CRT-D متفاوت است. pacemaker در دیتابیس هست اما منو ندارد؛ مسیر مستقل آن باید در مرحله‌ی نهایی منو افزوده شود. شناسه implantable محتوای ICD را دارد و id فنی legacy است."
+      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان دارند. CRT-P با CRT-D متفاوت است. رکورد defibr نیز فقط دفیبریلاتور خارجی (AED/Manual) را پوشش می‌دهد و نباید با ICD کاشتنی ادغام شود. pacemaker هنوز مسیر منویی ندارد."
     }
   ],
   "record_metadata": {
@@ -1108,6 +1108,24 @@
         "maternal"
       ],
       "notes": "پایش پس از تولد. HR/ECG، تنفس، SpO2، NIBP و دما پارامتر/ماژول‌اند؛ multiparameter، cardiorespiratory/apnea و standalone neonatal pulse oximeter خانواده‌های سامانه‌اند. Incubator/warmer حمایت حرارتی است نه مانیتور."
+    },
+    "defibr": {
+      "entity_kind": "external_defibrillator_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "implantable",
+        "pacemaker"
+      ],
+      "notes": "این رکورد فقط دفیبریلاتور خارجی را پوشش می‌دهد: AED نیمه‌خودکار/تمام‌خودکار و Manual External Defibrillator. ICD کاشتنی در رکورد implantable جداست؛ WCD و pacemaker نیز خانواده‌های مرتبط اما متمایزند. Synchronized cardioversion حالت درمانی است؛ biphasic/monophasic شکل موج است."
+    },
+    "contine_glucose": {
+      "entity_kind": "continuous_glucose_monitoring_system",
+      "review_status": "provisional",
+      "related_ids": [
+        "home_glucose",
+        "portable_glucose"
+      ],
+      "notes": "CGM گلوکز مایع بینابینی را با حسگر زیرپوستی پایش می‌کند؛ با SMBG که گلوکز خون مویرگی را با نوار می‌سنجد متفاوت است. AID/Hybrid Closed Loop سامانه‌ی درمانی ترکیبی است، نه نوع حسگر CGM؛ روش‌های نوری/لیزری غیرتهاجمی در این رکورد نوع تجاری تثبیت‌شده محسوب نمی‌شوند."
     }
   }
 }

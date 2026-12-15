@@ -603,3 +603,19 @@ def test_maternal_equipment_page_is_a_collection_and_separates_patient_groups():
     assert "ctg" in related
     assert "neonatal monitor" in related
     _validate_field(rewrite, "types")
+
+
+
+def test_external_defibrillator_is_separate_from_implantable_icd():
+    rewrite = _load_rewrite("defibr")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    assert "external defibrillator" in rewrite["definition"].casefold()
+    assert "aed" in types
+    assert "manual external defibrillator" in types
+    assert "icd" not in types
+    assert "implantable cardioverter-defibrillator" in related
+    assert "wearable cardioverter" in related
+    assert "pacemaker" in related
+    assert "synchronized cardioversion" in related
+    _validate_field(rewrite, "types")
