@@ -45,7 +45,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
         return True
 
     for pending in pending_states:
-        await _clear_pending_preview_keyboard(context, pending)
+        await _clear_pending_keyboard(context, pending)
     context.user_data.pop("maint_admin_pending", None)
     context.user_data.pop("maint_admin_delete_pending", None)
     context.user_data.pop("maint_admin_section_delete_pending", None)
@@ -60,7 +60,7 @@ async def _ensure_current_admin(update: Update, context: ContextTypes.DEFAULT_TY
     return False
 
 
-async def _clear_pending_preview_keyboard(
+async def _clear_pending_keyboard(
     context: ContextTypes.DEFAULT_TYPE, pending: dict | None,
 ) -> None:
     """Disable the most recent preview buttons when a draft is retired or replaced."""
