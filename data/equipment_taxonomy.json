@@ -642,7 +642,7 @@
         "pacemaker",
         "implantable"
       ],
-      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان دارند. CRT-P با CRT-D متفاوت است. رکورد defibr نیز فقط دفیبریلاتور خارجی (AED/Manual) را پوشش می‌دهد و نباید با ICD کاشتنی ادغام شود. pacemaker هنوز مسیر منویی ندارد."
+      "issue": "پیس‌میکر برای pacing و حفظ/هماهنگی ضربان است؛ ICD برای آریتمی بطنی خطرناک شوک می‌دهد و برخی مدل‌ها pacing پشتیبان دارند. CRT-P با CRT-D متفاوت است. defibr فقط دفیبریلاتور خارجی (AED/Manual) را پوشش می‌دهد و با ICD کاشتنی ادغام نمی‌شود. pacemaker هنوز مسیر منویی ندارد."
     }
   ],
   "record_metadata": {
@@ -1126,6 +1126,21 @@
         "portable_glucose"
       ],
       "notes": "CGM گلوکز مایع بینابینی را با حسگر زیرپوستی پایش می‌کند؛ با SMBG که گلوکز خون مویرگی را با نوار می‌سنجد متفاوت است. AID/Hybrid Closed Loop سامانه‌ی درمانی ترکیبی است، نه نوع حسگر CGM؛ روش‌های نوری/لیزری غیرتهاجمی در این رکورد نوع تجاری تثبیت‌شده محسوب نمی‌شوند."
+    },
+    "dental_units": {
+      "entity_kind": "integrated_dental_unit",
+      "review_status": "provisional",
+      "notes": "Types بر اساس نصب/جابه‌جایی: fixed integrated، mobile و portable. Over-patient/rear/side/split چیدمان delivery؛ digital/advanced/surgical ویژگی یا کاربردند، نه انواع انحصاری یونیت."
+    },
+    "dermatoscopes": {
+      "entity_kind": "dermatoscope",
+      "review_status": "provisional",
+      "notes": "Types بر اساس polarization و contact/non-contact و digital/video بازنویسی شد. LED منبع نور، zoom بزرگ‌نمایی و handheld/smartphone/stationary فرم دستگاه‌اند. Dermoscopy کمک به ارزیابی است، نه تشخیص قطعی ملانوما؛ biopsy/histopathology در موارد لازم مکمل است."
+    },
+    "electrocautery": {
+      "entity_kind": "electrosurgical_generator_legacy_label_electrocautery",
+      "review_status": "provisional",
+      "notes": "تصویر این رکورد ژنراتور ESU مونополار/بای‌پولار است؛ جریان RF از بافت عبور می‌کند. الکتروکوتر حرارتی واقعی نوک گرم‌شده دارد و جریان از بیمار عبور نمی‌کند؛ در related جدا شده. Cut/Coag/Blend حالت خروجی و APC تکنیک/ماژول تخصصی است."
     }
   }
 }

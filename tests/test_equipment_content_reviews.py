@@ -619,3 +619,48 @@ def test_external_defibrillator_is_separate_from_implantable_icd():
     assert "pacemaker" in related
     assert "synchronized cardioversion" in related
     _validate_field(rewrite, "types")
+
+
+
+def test_dental_unit_types_are_installation_configurations_not_feature_tiers():
+    rewrite = _load_rewrite("dental_units")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for kind in ("fixed integrated unit", "mobile dental unit", "portable dental unit"):
+        assert kind in types
+    for tier in ("advanced", "digital", "surgical"):
+        assert tier not in types
+    assert "delivery layout" in related
+    assert "cad/cam" in related
+    assert "intraoral" in related
+    _validate_field(rewrite, "types")
+
+
+def test_dermatoscope_types_separate_polarization_contact_and_digital_axes():
+    rewrite = _load_rewrite("dermatoscopes")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for mode in ("non-polarized", "polarized contact", "polarized non-contact", "digital"):
+        assert mode in types
+    for feature in ("led", "zoom", "stationary", "smartphone"):
+        assert feature not in types
+    assert "skin biopsy" in related
+    assert "histopathology" in related
+    assert "تشخیص قطعی" in rewrite["definition"]
+    _validate_field(rewrite, "types")
+
+
+def test_electrocautery_legacy_record_is_an_electrosurgical_generator():
+    rewrite = _load_rewrite("electrocautery")
+    types = _table_only(rewrite["types"]).casefold()
+    related = rewrite["related_technologies"].casefold()
+    for mode in ("monopolar", "bipolar", "combined"):
+        assert mode in types
+    for excluded in ("direct current", "alternating current", "plasma"):
+        assert excluded not in types
+    assert "electrosurgical unit" in rewrite["definition"].casefold()
+    assert "thermalcautery" not in rewrite["definition"].casefold()
+    assert "thermocautery" in related
+    assert "argon plasma coagulation" in related
+    assert "پلیت برگشت" in rewrite["safety"]
+    _validate_field(rewrite, "types")
