@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from studentsbme.catalog.search import search_key
 from studentsbme.catalog.models import EquipmentImageData, EquipmentRecord
 from typing import Any, Callable, Iterable
 
@@ -64,7 +65,7 @@ def _normalize_search(query: str | None) -> str | None:
     if len(query) > _MAX_SEARCH_LENGTH:
         raise ValueError(f"search query must not exceed {_MAX_SEARCH_LENGTH} characters")
     # Use ! as the SQL LIKE escape character so %, _ and ! are literal input.
-    return query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return search_key(query).replace("!", "!!").replace("%", "!%").replace("_", "!_")
 
 
 def _image_payload(value: Any) -> tuple[bytes | None, str | None]:
@@ -133,9 +134,12 @@ class SQLiteEquipmentRepository:
                 )
 
             if escaped_search is not None:
+                if not escaped_search:
+                    return set()
+                await connection.create_function("catalog_key", 1, search_key)
                 search_columns = ('"name"', *self._quoted_actions)
                 clauses = [
-                    f"CAST(COALESCE({column}, '') AS TEXT) LIKE ? ESCAPE '!'"
+                    f"catalog_key(CAST(COALESCE({column}, '') AS TEXT)) LIKE ? ESCAPE '!'"
                     for column in search_columns
                 ]
                 where += " AND (" + " OR ".join(clauses) + ")"

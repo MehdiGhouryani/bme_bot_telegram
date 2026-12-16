@@ -214,3 +214,17 @@ def test_catalogue_application_service_has_no_framework_imports():
         for module in imported_modules
     )
     assert "studentsbme.infrastructure" not in imported_modules
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", ["سِي تي اسك", "سی‌تی‌اس", "ct scann", "CT_SCAN"])
+async def test_partial_aliases_keep_category_filter(equipment_tree, query):
+    service = EquipmentCatalogService(equipment_tree, FakeEquipmentRepository({"xray", "ct_scan", "ecg"}))
+    result = await service.list_equipment(search=query, category_id="imaging_devices")
+    assert [item["id"] for item in result.items] == ["ct_scan"]
+
+
+@pytest.mark.asyncio
+async def test_formatting_only_search_does_not_match_everything(equipment_tree):
+    service = EquipmentCatalogService(equipment_tree, FakeEquipmentRepository({"xray"}))
+    assert (await service.list_equipment(search="ـَ")).total == 0

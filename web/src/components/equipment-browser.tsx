@@ -5,31 +5,37 @@ import { equipmentVisuals } from "@/lib/equipment-visuals";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, type EquipmentCategory, type EquipmentPage } from "@/lib/api";
 
-const PAGE_SIZE = 18;
+import { catalogSuffix, type CatalogFilters } from "@/lib/catalog-filters";
+
 const SKELETON_COUNT = 6;
 
 type EquipmentBrowserProps = {
+  filters: CatalogFilters;
   initialCategories: EquipmentCategory[];
   initialResult: EquipmentPage | null;
   initialError: string;
 };
 
 export function EquipmentBrowser({
+  filters,
   initialCategories,
   initialResult,
   initialError,
 }: EquipmentBrowserProps) {
   const [categories, setCategories] = useState(initialCategories);
-  const [categoryId, setCategoryId] = useState("");
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [categoryId, setCategoryId] = useState(filters.categoryId);
+  const [query, setQuery] = useState(filters.q);
+  const [appliedQuery, setAppliedQuery] = useState(filters.q);
+  const [page, setPage] = useState(filters.page);
   const [result, setResult] = useState<EquipmentPage | null>(initialResult);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
 
   const categoriesLoaded = useRef(initialCategories.length > 0);
-  const firstLoad = useRef(true);
+  const current = { q: appliedQuery, categoryId, page };
+  const suffix = catalogSuffix(current);
+  const apiSuffix = catalogSuffix(current, true);
+  const lastLoaded = useRef(catalogSuffix(filters, true));
   const activeRequest = useRef<AbortController | null>(null);
 
   const loadEquipment = useCallback(async () => {
@@ -40,22 +46,9 @@ export function EquipmentBrowser({
     setLoading(true);
     setError("");
 
-    const params = new URLSearchParams({
-      page: String(page),
-      page_size: String(PAGE_SIZE),
-    });
-
-    if (appliedQuery) {
-      const exactName = Object.entries(equipmentVisuals).find(([, visual]) =>
-        visual.english.toLowerCase() === appliedQuery.toLowerCase()
-      );
-      params.set("q", exactName?.[0] ?? appliedQuery);
-    }
-    if (categoryId) params.set("category_id", categoryId);
-
     try {
       const equipmentRequest = apiRequest<EquipmentPage>(
-        `/equipment?${params.toString()}`,
+        `/equipment${apiSuffix}`,
         { signal: controller.signal },
       );
       const categoriesRequest = categoriesLoaded.current
@@ -88,27 +81,31 @@ export function EquipmentBrowser({
         setLoading(false);
       }
     }
-  }, [appliedQuery, categoryId, page]);
+  }, [apiSuffix]);
 
   useEffect(() => {
-    if (firstLoad.current) {
-      firstLoad.current = false;
-      return () => activeRequest.current?.abort();
-    }
-
+    if (lastLoaded.current === apiSuffix) return;
+    lastLoaded.current = apiSuffix;
+    window.history.replaceState(null, "", "/equipment" + suffix);
     void loadEquipment();
-    return () => activeRequest.current?.abort();
-  }, [loadEquipment]);
+  }, [apiSuffix, suffix, loadEquipment]);
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPage(1);
-    setAppliedQuery(query.trim().replace(/ي/g, "ی").replace(/ك/g, "ک"));
+    setAppliedQuery(query.trim());
   }
 
   function selectCategory(nextCategoryId: string) {
     setCategoryId(nextCategoryId);
     setPage(1);
+  }
+
+  function changePage(next: number) {
+    setPage(next);
+    document.querySelector<HTMLElement>(".results-heading")?.focus();
   }
 
   function clearSearch() {
@@ -123,7 +120,7 @@ export function EquipmentBrowser({
   }
 
   const pageCount = result
-    ? Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+    ? Math.max(1, Math.ceil(result.total / result.page_size))
     : 1;
   const selectedCategory = categories.find(
     (category) => category.id === categoryId,
@@ -134,7 +131,7 @@ export function EquipmentBrowser({
 
   return (
     <div className="catalog-layout">
-      <div className="catalog-main">
+      <div className="catalog-main" aria-busy={loading}>
         <form className="search-panel" onSubmit={submitSearch}>
           <label className="search-field">
             <span aria-hidden="true">⌕</span>
@@ -175,7 +172,7 @@ export function EquipmentBrowser({
           </select>
           {(categoryId || appliedQuery) && <button type="button" className="filter-reset" onClick={resetFilters}>پاک کردن</button>}
         </div>
-        <div className="results-heading" aria-live="polite">
+        <div className="results-heading" tabIndex={-1} aria-live="polite">
           <div>
             <h2>{heading}</h2>
             <p>
@@ -214,7 +211,8 @@ export function EquipmentBrowser({
         {!loading && !error && result && result.items.length === 0 && (
           <div className="state-panel">
             <span className="state-icon">⌕</span>
-            <h3>موردی پیدا نشد</h3>
+            <h3>{result.total ? "این صفحه در دسترس نیست" : "موردی پیدا نشد"}</h3>
+            {result.total > 0 && <button className="button button-outline" type="button" onClick={() => changePage(1)}>صفحه اول</button>}
             <p>عبارت جست‌وجو یا دسته‌بندی را تغییر بده.</p>
             <button
               className="button button-quiet"
@@ -233,7 +231,7 @@ export function EquipmentBrowser({
                 const visual = equipmentVisuals[item.id];
                 return (
                 <Link
-                  href={`/equipment/${encodeURIComponent(item.id)}`}
+                  href={`/equipment/${encodeURIComponent(item.id)}${suffix}`}
                   className="equipment-card"
                   key={item.id}
                 >
@@ -254,12 +252,12 @@ export function EquipmentBrowser({
               ); })}
             </div>
 
-            <div className="pagination">
+            <nav className="pagination" aria-label="صفحه‌بندی تجهیزات">
               <button
                 className="button button-outline button-small"
                 type="button"
                 disabled={page <= 1}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                onClick={() => changePage(page - 1)}
               >
                 قبلی
               </button>
@@ -272,12 +270,12 @@ export function EquipmentBrowser({
                 type="button"
                 disabled={page >= pageCount}
                 onClick={() =>
-                  setPage((value) => Math.min(pageCount, value + 1))
+                  changePage(page + 1)
                 }
               >
                 بعدی
               </button>
-            </div>
+            </nav>
           </>
         )}
       </div>

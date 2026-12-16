@@ -196,3 +196,12 @@ async def test_repository_requires_an_iterable_of_device_ids(repository):
     with pytest.raises(TypeError, match="iterable"):
         # Validation happens before any database connection is opened.
         await repository.find_existing_device_ids("xray")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query, expected", [
+    ("تكنولوژي   ct", {"ct_scan"}), ("۱۰۰%", {"xray"}), ("ساختار‌CT", {"ct_scan"}),
+    ("ـَ", set()), ("_", {"ct_scan"}),
+])
+async def test_literal_normalized_text_search(repository, query, expected):
+    assert await repository.find_existing_device_ids(["xray", "ct_scan"], search=query) == expected

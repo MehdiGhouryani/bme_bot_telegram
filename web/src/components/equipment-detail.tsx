@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { EquipmentImage } from "./equipment-image";
 import Link from "next/link";
 import type { EquipmentDetail } from "@/lib/api";
 
@@ -12,7 +12,7 @@ const FIELD_LABELS: Record<string, string> = {
   safety: "نکات ایمنی",
 };
 
-export function EquipmentDetailView({ equipment }: { equipment: EquipmentDetail }) {
+export function EquipmentDetailView({ equipment, backHref }: { equipment: EquipmentDetail; backHref: string }) {
   const fields = Object.entries(equipment.fields).filter(
     ([, value]) => typeof value === "string" && value.trim(),
   );
@@ -20,7 +20,7 @@ export function EquipmentDetailView({ equipment }: { equipment: EquipmentDetail 
   return (
     <>
       <div className="breadcrumbs">
-        <Link href="/">خانه</Link><span>/</span><Link href="/equipment">تجهیزات</Link><span>/</span><span>{equipment.label}</span>
+        <Link href="/">خانه</Link><span>/</span><Link href={backHref}>تجهیزات</Link><span>/</span><span>{equipment.label}</span>
       </div>
       <div className="detail-hero">
         <div className="detail-title">
@@ -29,13 +29,7 @@ export function EquipmentDetailView({ equipment }: { equipment: EquipmentDetail 
           <p>شناسه مرجع: <bdi dir="ltr">{equipment.device_id}</bdi></p>
           <Link className="button button-primary" href={`/assistant?equipment_id=${encodeURIComponent(equipment.device_id)}`}>پرسش درباره این دستگاه <span aria-hidden="true">←</span></Link>
         </div>
-        {equipment.image_url ? (
-          <div className="detail-image">
-            <Image src={equipment.image_url} alt={`تصویر ${equipment.label}`} width={720} height={520} unoptimized />
-          </div>
-        ) : (
-          <div className="detail-image detail-image-empty"><span>✳</span><small>تصویری برای این دستگاه ثبت نشده است.</small></div>
-        )}
+        <EquipmentImage key={equipment.device_id} src={equipment.image_url} label={equipment.label} />
       </div>
       <div className="detail-content">
         <div className="detail-section-heading"><span className="eyebrow">اطلاعات مرجع</span><h2>مشخصات و توضیحات</h2></div>

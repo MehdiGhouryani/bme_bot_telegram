@@ -1,3 +1,4 @@
+import { catalogSuffix, readFilters, type SearchParams } from "@/lib/catalog-filters";
 import type { Metadata } from "next";
 import { EducationLibrary } from "@/components/education-library";
 import { EquipmentBrowser } from "@/components/equipment-browser";
@@ -8,10 +9,11 @@ export const metadata: Metadata = {
   description: "جست‌وجو و مرور دسته‌بندی‌ها و مشخصات تجهیزات پزشکی.",
 };
 
-export default async function EquipmentPage() {
+export default async function EquipmentPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const filters = readFilters(await searchParams);
   const [categories, initialResult, faq, content] = await Promise.all([
     getEquipmentCategories(),
-    getInitialEquipmentPage(),
+    getInitialEquipmentPage(catalogSuffix(filters, true)),
     getFaqContent(),
     getEducationContent(),
   ]);
@@ -26,6 +28,8 @@ export default async function EquipmentPage() {
         <p>جست‌وجو و شناخت تجهیزات پزشکی بر اساس نام یا دسته‌بندی.</p>
       </div>
       <EquipmentBrowser
+        key={catalogSuffix(filters)}
+        filters={filters}
         initialCategories={categories?.items ?? []}
         initialResult={initialResult}
         initialError={initialError}

@@ -1314,13 +1314,15 @@
       "تصویربرداری پزشکی",
       "سی‌تی‌اسکن",
       "Computed Tomography",
-      "CT"
+      "CT",
+      "CT Scanner"
     ],
     "mri": [
       "تصویربرداری پزشکی",
       "ام‌آر‌آی",
       "Magnetic Resonance Imaging",
-      "MRI"
+      "MRI",
+      "MRI Scanner"
     ],
     "ultrasound": [
       "سونوگرافی",
@@ -1331,6 +1333,171 @@
     ],
     "fluoroscopy": [
       "تصویربرداری زنده با اشعه ایکس"
+    ],
+    "pet_scan": [
+      "PET Scanner"
+    ],
+    "blood_analyzers": [
+      "Blood Analyzer"
+    ],
+    "pulse_oximetry": [
+      "Pulse Oximeter"
+    ],
+    "endoscopy": [
+      "Endoscope"
+    ],
+    "audiogram": [
+      "Audiometer"
+    ],
+    "slit_lamp": [
+      "Slit Lamp"
+    ],
+    "surgical_instruments": [
+      "Surgical Instruments"
+    ],
+    "electrocautery": [
+      "Electrosurgery Unit"
+    ],
+    "surgical_laser": [
+      "Surgical Laser"
+    ],
+    "infusion_pumps": [
+      "Infusion Pump"
+    ],
+    "blood_pumps": [
+      "Blood Pump"
+    ],
+    "robo_surgical": [
+      "Robotic Surgery"
+    ],
+    "prosthes": [
+      "Prostheses & Orthoses"
+    ],
+    "physical_therapy": [
+      "Physiotherapy Unit"
+    ],
+    "electrotherapy": [
+      "Electrotherapy Unit"
+    ],
+    "PCR": [
+      "PCR Thermal Cycler"
+    ],
+    "defibr": [
+      "Defibrillator"
+    ],
+    "dialysis": [
+      "Dialysis Machine"
+    ],
+    "therapy_laser": [
+      "Therapeutic Laser"
+    ],
+    "ecg_monitors": [
+      "ECG Monitor"
+    ],
+    "automatic_pressure": [
+      "Digital BP Monitor"
+    ],
+    "manual_pressure": [
+      "Manual BP Monitor"
+    ],
+    "maternal": [
+      "Maternal Monitor"
+    ],
+    "neonatal_monitors": [
+      "Neonatal Monitor"
+    ],
+    "fetal_heart_rate": [
+      "Fetal Heart Monitor"
+    ],
+    "portable_glucose": [
+      "Portable Glucose Meter"
+    ],
+    "contine_glucose": [
+      "Continuous Glucose Monitor"
+    ],
+    "hospital_beds": [
+      "Hospital Bed"
+    ],
+    "medical_trolleys": [
+      "Medical Trolley"
+    ],
+    "resuscitation": [
+      "Resuscitator"
+    ],
+    "ambu_bags": [
+      "Bag-Valve Mask"
+    ],
+    "cpr": [
+      "CPR Device"
+    ],
+    "catheters": [
+      "Cardiac Catheter"
+    ],
+    "stents": [
+      "Vascular Stent"
+    ],
+    "implantable": [
+      "Implantable Defibrillator"
+    ],
+    "eeg_machines": [
+      "EEG Machine"
+    ],
+    "tms_machines": [
+      "TMS Machine"
+    ],
+    "external_fixators": [
+      "External Fixator"
+    ],
+    "prosthetics": [
+      "Orthopedic Prosthesis"
+    ],
+    "obgyn": [
+      "OB/GYN Ultrasound"
+    ],
+    "fetals": [
+      "Fetal Monitoring System"
+    ],
+    "ear_endoscopes": [
+      "Ear Endoscope"
+    ],
+    "audiometry_equipment": [
+      "Audiometry Equipment"
+    ],
+    "dental_units": [
+      "Dental Unit"
+    ],
+    "panoramic": [
+      "Panoramic Dental X-ray"
+    ],
+    "dental_lasers": [
+      "Dental Laser"
+    ],
+    "derma_laser": [
+      "Dermatology Laser"
+    ],
+    "tens_units": [
+      "TENS Unit"
+    ],
+    "ems_units": [
+      "EMS Unit"
+    ],
+    "pressure_relief": [
+      "Pressure Relief Mattress"
+    ],
+    "patient_lifts": [
+      "Patient Lift"
+    ],
+    "home_blood": [
+      "Home BP Monitor"
+    ],
+    "home_glucose": [
+      "Home Glucose Meter"
+    ],
+    "oxygen": [
+      "Oxygen Concentrator"
+    ],
+    "home_respiratory_equipment": [
+      "Home Respiratory Equipment"
     ]
   }
 }

@@ -78,6 +78,63 @@ def check_mobile_nav(page: Page) -> None:
     expect(nav).to_be_hidden()
 
 
+def check_catalog(page: Page) -> None:
+    page.goto(WEB + "/equipment", wait_until="domcontentloaded")
+    expect(page.locator(".header-account a")).to_be_visible(timeout=15000)
+    cards = page.locator(".equipment-card")
+    expect(cards.first).to_have_attribute("href", "/equipment/xray")
+    page.get_by_role("button", name="بعدی", exact=True).click()
+    expect(page.locator(".pagination")).to_contain_text("صفحه ۲")
+    expect(cards.first).to_have_attribute("href", re.compile(r".+\?page=2$"))
+    page.get_by_role("button", name="قبلی", exact=True).click()
+    expect(cards.first).to_have_attribute("href", "/equipment/xray")
+
+    category = page.locator("#equipment-category")
+    category.select_option("imaging_devices")
+    expect(cards).to_have_count(7)
+    search = page.get_by_role("searchbox", name="جست‌وجوی تجهیزات")
+    search.fill("سِي تي اسك")
+    search.press("Enter")
+    ct = page.locator('a.equipment-card[href^="/equipment/ct_scan?q="]')
+    expect(ct).to_be_visible()
+    search.fill("zzz-no-such-equipment")
+    search.press("Enter")
+    expect(page.get_by_text("موردی پیدا نشد", exact=True)).to_be_visible()
+
+    pending = []
+    page.route("**/api/v1/equipment?*", pending.append, times=1)
+    search.fill("ct scann")
+    with page.expect_request("**/api/v1/equipment?*"):
+        search.press("Enter")
+    expect(page.locator(".skeleton-card").first).to_be_visible()
+    assert pending
+    pending[0].fulfill(status=503, json={"detail": "unavailable"})
+    page.get_by_role("button", name="تلاش دوباره").click()
+    expect(cards).to_have_count(1)
+    expect(ct).to_be_visible()
+    listing = page.url
+
+    page.route("**/api/v1/equipment/ct_scan/image", lambda r: r.fulfill(status=503), times=1)
+    ct.click()
+    expect(page.locator(".detail-title h1")).to_be_visible(timeout=20000)
+    expect(page.locator(".detail-image-empty")).to_contain_text("بارگذاری تصویر ممکن نشد")
+    page.locator(".detail-image-empty button").click()
+    page.wait_for_function("document.querySelector('.detail-image img')?.naturalWidth > 0")
+    expect(page.locator('.detail-title a')).to_have_attribute("href", "/assistant?equipment_id=ct_scan")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator('.breadcrumbs a[href^="/equipment"]').click()
+    expect(page).to_have_url(listing)
+    expect(search).to_have_value("ct scann")
+    expect(category).to_have_value("imaging_devices")
+    expect(cards).to_have_count(1)
+    page.reload(wait_until="domcontentloaded")
+    expect(ct).to_be_visible()
+    page.locator(".filter-reset").click()
+    expect(cards.first).to_have_attribute("href", "/equipment/xray")
+    expect(category).to_have_value("")
+    expect(search).to_have_value("")
+
+
 def snapshot(page: Page, output: Path, engine: str, width: int, route: str, variant: str = "") -> dict:
     expect(page.locator('.header-account a[href="/sign-in"]')).to_be_visible(timeout=15000)
     root = page.locator("html")
@@ -179,6 +236,7 @@ def capture(output: Path) -> None:
                                         page.reload(wait_until="domcontentloaded")
                                         check_theme(page, "/equipment", theme)
                                 check_mobile_nav(page)
+                                check_catalog(page)
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")

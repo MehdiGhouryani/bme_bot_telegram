@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from studentsbme.catalog.equipment_tree import get_device_catalog_entries
+from studentsbme.catalog.search import search_key
 from studentsbme.catalog.models import EquipmentImageData, EquipmentRecord
 
 
@@ -129,16 +130,19 @@ class EquipmentCatalogService:
         device_ids = [entry["id"] for entry in candidate_entries]
         existing_ids = await self._repository.find_existing_device_ids(device_ids)
         if query:
-            folded = query.casefold()
+            folded = search_key(query)
+            if not folded:
+                return EquipmentCatalogPage(items=(), total=0, page=page, page_size=page_size)
             metadata_matches = {
                 entry["id"]
                 for entry in candidate_entries
-                if folded in " ".join(
-                    [
-                        entry["id"], entry["label"], *entry["category_path"],
-                        *self._search_aliases.get(entry["id"], []),
-                    ]
-                ).casefold()
+                if any(
+                    folded in search_key(value)
+                    for value in (
+                        entry["id"], entry["id"].replace("_", " "), entry["label"],
+                        *entry["category_path"], *self._search_aliases.get(entry["id"], []),
+                    )
+                )
             }
             content_matches = await self._repository.find_existing_device_ids(
                 device_ids,

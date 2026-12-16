@@ -30,8 +30,8 @@ export const getEquipmentCategories = cache(() =>
   getJson<{ items: EquipmentCategory[] }>("/equipment/categories"),
 );
 
-export const getInitialEquipmentPage = cache(() =>
-  getJson<EquipmentPage>("/equipment?page=1&page_size=18"),
+export const getInitialEquipmentPage = cache((suffix: string) =>
+  getJson<EquipmentPage>(`/equipment${suffix}`),
 );
 
 export const getEquipmentDetail = cache(async (deviceId: string) => {
