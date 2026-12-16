@@ -1,10 +1,42 @@
 name: tests
 
+# Skip the expensive full suite for documentation-only commits; manual dispatch remains available.
+
 on:
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "tools/**"
+      - "web/**"
+      - "data/**"
+      - "content/**"
+      - "deploy/**"
+      - "requirements*.txt"
+      - "ruff.toml"
+      - "pytest.ini"
+      - "medical_device.db"
+      - ".env.example"
+      - ".gitignore"
+      - ".github/workflows/**"
   pull_request:
     branches: [main, "hardening/**"]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "tools/**"
+      - "web/**"
+      - "data/**"
+      - "content/**"
+      - "deploy/**"
+      - "requirements*.txt"
+      - "ruff.toml"
+      - "pytest.ini"
+      - "medical_device.db"
+      - ".env.example"
+      - ".gitignore"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
