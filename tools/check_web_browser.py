@@ -46,6 +46,38 @@ def stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
+def check_theme(page: Page, route: str, theme: str) -> None:
+    expect(page.locator("html")).to_have_attribute("data-theme", theme)
+    ink = "rgb(237, 243, 248)" if theme == "dark" else "rgb(23, 33, 45)"
+    selectors = (".home-intro h1", ".home-path h2") if route == "/" else (
+        ".equipment-page h1", ".results-heading h2", ".library-resources summary",
+    )
+    for selector in selectors:
+        expect(page.locator(selector).first).to_have_css("color", ink)
+
+
+def check_mobile_nav(page: Page) -> None:
+    toggle = page.locator(".mobile-menu-toggle")
+    nav = page.locator("#main-nav")
+    for selector in (".mobile-menu-toggle", ".theme-toggle"):
+        box = page.locator(selector).bounding_box()
+        assert box and min(box["width"], box["height"]) >= 44, selector
+    toggle.focus()
+    page.keyboard.press("Enter")
+    expect(nav.locator("a").first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(nav).to_be_hidden()
+    expect(toggle).to_be_focused()
+    toggle.click()
+    expect(nav).to_be_visible()
+    page.set_viewport_size({"width": 768, "height": 900})
+    expect(toggle).to_be_hidden()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(nav).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(nav).to_be_hidden()
+
+
 def snapshot(page: Page, output: Path, engine: str, width: int, route: str, variant: str = "") -> dict:
     expect(page.locator('.header-account a[href="/sign-in"]')).to_be_visible(timeout=15000)
     root = page.locator("html")
@@ -56,6 +88,8 @@ def snapshot(page: Page, output: Path, engine: str, width: int, route: str, vari
     if route == "/equipment":
         expect(page.locator(".skeleton-card")).to_have_count(0)
         expect(page.locator(".equipment-card-id").first).to_have_text("X-ray", timeout=15000)
+    if variant:
+        check_theme(page, route, variant)
     page.evaluate("document.fonts.ready")
     page.screenshot(path=str(output / filename), full_page=True, animations="disabled", caret="initial")
     if route == "/equipment":
@@ -125,6 +159,9 @@ def capture(output: Path) -> None:
                                     page.get_by_role("button", name="تغییر حالت نمایش").click()
                                 expect(page.locator("html")).to_have_attribute("data-theme", theme)
                                 records.append(snapshot(page, output, engine, width, "/", theme))
+                                if theme == "dark":
+                                    page.reload(wait_until="domcontentloaded")
+                                    check_theme(page, "/", theme)
                                 if width == 390:
                                     location = page.locator(".header-location").bounding_box()
                                     account = page.locator(".header-account").bounding_box()
@@ -138,6 +175,10 @@ def capture(output: Path) -> None:
                                         page.get_by_role("button", name="تغییر حالت نمایش").click()
                                     expect(page.locator("html")).to_have_attribute("data-theme", theme)
                                     records.append(snapshot(page, output, engine, width, "/equipment", theme))
+                                    if theme == "dark":
+                                        page.reload(wait_until="domcontentloaded")
+                                        check_theme(page, "/equipment", theme)
+                                check_mobile_nav(page)
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")

@@ -20,6 +20,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const navRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -44,6 +45,15 @@ export function SiteHeader() {
     window.addEventListener("studentsbme:auth-changed", onAuthChange);
     return () => window.removeEventListener("studentsbme:auth-changed", onAuthChange);
   }, [refreshSession]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    navRef.current?.querySelector<HTMLAnchorElement>("a")?.focus();
+    const mobile = window.matchMedia("(max-width: 720px)");
+    const resetMenu = () => setMenuOpen(false);
+    mobile.addEventListener("change", resetMenu);
+    return () => mobile.removeEventListener("change", resetMenu);
+  }, [menuOpen]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -106,7 +116,7 @@ export function SiteHeader() {
           <span>{section.label}</span>
         </Link>
 
-        <nav id="main-nav" className={`main-nav ${menuOpen ? "is-open" : ""}`} aria-label="ناوبری اصلی">
+        <nav ref={navRef} id="main-nav" className={`main-nav ${menuOpen ? "is-open" : ""}`} aria-label="ناوبری اصلی">
           <Link href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={closeMenus}>خانه</Link>
           <Link href="/equipment" aria-current={pathname === "/equipment" ? "page" : pathname.startsWith("/equipment/") ? "location" : undefined} onClick={closeMenus}>کتابخانه</Link>
           <Link href="/assistant" aria-current={pathname === "/assistant" ? "page" : undefined} onClick={closeMenus}>دستیار هوشمند</Link>
