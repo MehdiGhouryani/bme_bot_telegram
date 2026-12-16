@@ -1,0 +1,142 @@
+name: ai-readiness-audit
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-readiness-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-history:
+    name: Secret scan (full Git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out complete repository history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.0"
+          cache: false
+
+      - name: Install pinned Gitleaks
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+
+      - name: Scan all reachable Git history without exposing secrets
+        id: gitleaks
+        shell: bash
+        run: |
+          set +e
+          "$(go env GOPATH)/bin/gitleaks" git . \
+            --log-opts="--all" \
+            --redact=100 \
+            --report-format=json \
+            --report-path="$RUNNER_TEMP/gitleaks-private.json" \
+            --no-banner
+          scan_status=$?
+          set -e
+
+          python - "$RUNNER_TEMP/gitleaks-private.json" "$RUNNER_TEMP/secret-scan-summary.txt" "$scan_status" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          source, target, status = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+          findings = json.loads(source.read_text(encoding="utf-8")) if source.exists() else []
+          lines = [f"status={'findings' if findings else 'clean' if status == 0 else 'scanner-error'}",
+                   f"finding_count={len(findings)}"]
+          for item in findings:
+              lines.append(
+                  "finding: "
+                  f"rule={item.get('RuleID', 'unknown')} "
+                  f"file={item.get('File', 'unknown')} "
+                  f"line={item.get('StartLine', 0)} "
+                  f"commit={str(item.get('Commit', ''))[:12]}"
+              )
+          target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          source.unlink(missing_ok=True)
+          print("\n".join(lines))
+          PY
+
+          if [ "$scan_status" -ne 0 ]; then
+            echo "::error::Secret scan did not pass. Review the sanitized artifact; never print or copy secret values."
+            exit "$scan_status"
+          fi
+
+      - name: Upload sanitized secret scan summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-readiness-secret-scan
+          path: ${{ runner.temp }}/secret-scan-summary.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  dead-code-audit:
+    name: Dead-code candidates (review only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Vulture
+        run: python -m pip install --disable-pip-version-check vulture==2.14
+
+      - name: Audit Python unused-code candidates
+        shell: bash
+        run: |
+          set +e
+          vulture src tools --min-confidence 90 --sort-by-size > "$RUNNER_TEMP/vulture-findings.txt"
+          status=$?
+          set -e
+          printf "vulture_exit=%s\nfindings=%s\n" "$status" "$(wc -l < "$RUNNER_TEMP/vulture-findings.txt")"
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit TypeScript and frontend unused-code candidates
+        shell: bash
+        working-directory: web
+        run: |
+          set +e
+          npx --yes knip@5.85.0 --reporter compact > "$RUNNER_TEMP/knip-findings.txt" 2>&1
+          status=$?
+          set -e
+          printf "knip_exit=%s\n" "$status"
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+
+      - name: Upload dead-code candidate reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-readiness-dead-code-candidates
+          path: |
+            ${{ runner.temp }}/vulture-findings.txt
+            ${{ runner.temp }}/knip-findings.txt
+          if-no-files-found: warn
+          retention-days: 14
