@@ -11,26 +11,84 @@ const MAX_CONVERSATION_CHARS = 12_000;
 const MAX_CONVERSATION_TURNS = 20;
 
 function getRecentConversation(messages: ChatTurn[]): ChatTurn[] {
-  const recent: ChatTurn[] = [];
-  let totalChars = 0;
-
-  for (
-    let index = messages.length - 1;
-    index >= 0 && recent.length < MAX_CONVERSATION_TURNS;
-    index -= 1
-  ) {
-    const message = messages[index];
-    if (totalChars + message.content.length > MAX_CONVERSATION_CHARS) break;
-    recent.push(message);
-    totalChars += message.content.length;
+  const last = messages[messages.length - 1];
+  let total = last.content.length;
+  let start = messages.length - 1;
+  while (start >= 2 && messages.length - start + 2 <= MAX_CONVERSATION_TURNS) {
+    const pair = messages.slice(start - 2, start);
+    if (pair.some((turn) => turn.content.length > 4000)) break;
+    total += pair[0].content.length + pair[1].content.length;
+    if (total > MAX_CONVERSATION_CHARS) break;
+    start -= 2;
   }
-
-  return recent.reverse();
+  return messages.slice(start);
 }
 
 export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?: string }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      setSession(null);
+      setCheckingSession(true);
+      void getWebSession()
+        .then((data) => {
+          if (current !== generation) return;
+          const valid = data.expires_at * 1000 > Date.now();
+          setSession(valid ? data : null);
+          setExpired(!valid);
+        })
+        .catch(() => { if (current === generation) setSession(null); })
+        .finally(() => { if (current === generation) setCheckingSession(false); });
+    };
+    void Promise.resolve().then(() => { if (!generation) refresh(); });
+    window.addEventListener("studentsbme:auth-changed", refresh);
+    return () => { generation++; window.removeEventListener("studentsbme:auth-changed", refresh); };
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    const expiresAt = session.expires_at * 1000;
+    let timer: number;
+    function checkExpiry() {
+      const delay = expiresAt - Date.now();
+      if (delay <= 0) expire();
+      else timer = window.setTimeout(checkExpiry, Math.min(delay, 2_147_483_647));
+    }
+    checkExpiry();
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  function expire() {
+    setExpired(true);
+    setSession(null);
+    window.dispatchEvent(new Event("studentsbme:session-expired"));
+  }
+
+  if (checkingSession) return <div className="state-panel"><span className="loading-spinner" /><p>در حال بررسی نشست کاربری...</p></div>;
+  if (!session) {
+    return (
+      <div className="state-panel auth-required">
+        <span className="state-icon">🔐</span>
+        <h2>برای استفاده از دستیار وارد شوید</h2>
+        {expired && <p role="alert">نشست شما پایان یافته است. دوباره وارد شوید.</p>}
+        <p>دستیار هوشمند از سهمیه مشترک حساب تلگرام شما استفاده می‌کند.</p>
+        <Link className="button button-primary" href="/sign-in">ورود با تلگرام</Link>
+      </div>
+    );
+  }
+
+  return <Conversation key={JSON.stringify([session.user_id, initialEquipmentId])}
+    initialEquipmentId={initialEquipmentId} onExpired={expire} />;
+}
+
+type Quota = { daily_limit: number | null; remaining: number | null };
+
+function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: string; onExpired: () => void }) {
   const [messages, setMessages] = useState<ChatTurn[]>([
     { role: "assistant", content: "سلام! من دستیار آموزشی StudentsBME هستم. درباره تجهیزات پزشکی، اصول عملکرد یا مفاهیم مهندسی پزشکی چه سؤالی داری؟" },
   ]);
@@ -40,63 +98,79 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
   const [error, setError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      void getWebSession()
-        .then((data) => { if (active) setSession(data); })
-        .catch(() => { if (active) setSession(null); })
-        .finally(() => { if (active) setCheckingSession(false); });
-    };
-    refresh();
-    window.addEventListener("studentsbme:auth-changed", refresh);
-    return () => { active = false; window.removeEventListener("studentsbme:auth-changed", refresh); };
+  const active = useRef<AbortController | null>(null);
+  const [quota, setQuota] = useState<Quota | null>(null);
+  const [retry, setRetry] = useState(false);
+
+  useEffect(() => () => {
+    active.current?.abort();
+    active.current = null;
   }, []);
+
+  useEffect(() => {
+    if (busy) return;
+    const controller = new AbortController();
+    apiRequest<Quota>("/ai/quota", { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setQuota(data); })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setQuota(null);
+        if (reason instanceof ApiError && reason.status === 401) onExpired();
+      });
+    return () => controller.abort();
+  }, [busy, onExpired]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void send();
+  }
+
+  async function send() {
     const question = input.trim();
-    if (!question || busy) return;
-    const nextMessages: ChatTurn[] = [...messages, { role: "user", content: question }];
-    setMessages(nextMessages);
-    setInput("");
-    setError("");
+    if (!question || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const turn: ChatTurn = { role: "user", content: question };
     setBusy(true);
+    setRetry(false);
+    setError("");
     try {
       const response = await apiRequest<AIResponse>("/ai/ask", {
         method: "POST",
+        signal: controller.signal,
         body: JSON.stringify({
-          messages: getRecentConversation(nextMessages),
-          equipment_id: equipmentId.trim() || undefined,
+          messages: getRecentConversation([...messages.slice(1), turn]),
+          equipment_id: equipmentId || undefined,
         }),
       });
-      setMessages((current) => [...current, { role: "assistant", content: response.answer }]);
+      if (controller.signal.aborted || active.current !== controller) return;
+      if (!response?.answer?.trim()) throw new Error("پاسخی دریافت نشد.");
+      setMessages((current) => [...current, turn, { role: "assistant", content: response.answer }]);
+      setInput("");
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 401) {
-        setSession(null);
-        setError("نشست شما معتبر نیست. دوباره وارد شوید.");
-      } else {
-        setError(reason instanceof Error ? reason.message : "پاسخ‌گویی ممکن نشد.");
+      if (active.current !== controller) return;
+      if (!controller.signal.aborted && reason instanceof ApiError && reason.status === 401) {
+        onExpired();
+        return;
       }
+      const status = reason instanceof ApiError ? reason.status : 0;
+      setRetry(controller.signal.aborted || !status || status >= 500);
+      setError(controller.signal.aborted
+        ? "درخواست متوقف شد. اگر پردازش شروع شده باشد، سهمیه مصرف می‌شود."
+        : status === 429 && reason instanceof ApiError ? reason.message
+        : status === 404 ? "تجهیز پیدا نشد. زمینه تجهیز را حذف کنید."
+        : status === 0 ? "ارتباط قطع شد. پیش از ارسال مجدد سهمیه را بررسی کنید."
+        : "پاسخ‌گویی ممکن نشد. کمی بعد دوباره تلاش کنید.");
     } finally {
-      setBusy(false);
+      if (active.current === controller) {
+        active.current = null;
+        setBusy(false);
+      }
     }
-  }
-
-  if (checkingSession) return <div className="state-panel"><span className="loading-spinner" /><p>در حال بررسی نشست کاربری...</p></div>;
-  if (!session) {
-    return (
-      <div className="state-panel auth-required">
-        <span className="state-icon">🔐</span>
-        <h2>برای استفاده از دستیار وارد شوید</h2>
-        <p>دستیار هوشمند از سهمیه مشترک حساب تلگرام شما استفاده می‌کند.</p>
-        <Link className="button button-primary" href="/sign-in">ورود با تلگرام</Link>
-      </div>
-    );
   }
 
   return (
@@ -106,11 +180,14 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
         <div><strong>دستیار StudentsBME</strong><small><span className="online-dot" /> آماده پاسخ‌گویی آموزشی</small></div>
         {equipmentId && <span className="context-chip">زمینه تجهیز فعال</span>}
       </div>
+      <p className="chat-quota" role="status">{!quota ? "سهمیه در دسترس نیست" :
+        quota.daily_limit === null ? "بدون محدودیت روزانه" :
+        `سهمیه باقی‌مانده امروز: ${quota.remaining?.toLocaleString("fa-IR")} از ${quota.daily_limit.toLocaleString("fa-IR")}`}</p>
       {equipmentId && (
         <div className="equipment-context">
           <span>پرسش درباره شناسه تجهیز:</span>
           <bdi dir="ltr">{equipmentId}</bdi>
-          <button type="button" onClick={() => setEquipmentId("")} aria-label="حذف زمینه تجهیز">×</button>
+          <button type="button" disabled={busy} onClick={() => { setEquipmentId(""); setError(""); setRetry(false); }} aria-label="حذف زمینه تجهیز">×</button>
         </div>
       )}
       <div className="chat-messages" ref={scrollRef} aria-live="polite">
@@ -122,11 +199,14 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
         ))}
         {busy && <div className="chat-message from-assistant"><span className="message-author">دستیار</span><p className="typing-indicator">در حال آماده‌سازی پاسخ...</p></div>}
       </div>
-      {error && <p className="chat-error" role="alert">{error}</p>}
+      {error && <div className="chat-error" role="alert">{error}
+        {retry && <button className="button button-outline" type="button" onClick={() => void send()}>تلاش دوباره</button>}
+      </div>}
       <form className="chat-composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="assistant-input">متن پرسش</label>
-        <textarea id="assistant-input" rows={2} maxLength={4000} value={input} onChange={(event) => setInput(event.target.value)} placeholder="سؤالت را اینجا بنویس..." disabled={busy} />
-        <button className="button button-primary" type="submit" disabled={busy || !input.trim()}>ارسال <span aria-hidden="true">↑</span></button>
+        <textarea id="assistant-input" rows={2} maxLength={4000} value={input} onChange={(event) => { setInput(event.target.value); setRetry(false); setError(""); }} placeholder="سؤالت را اینجا بنویس..." disabled={busy} />
+        {busy ? <button className="button button-outline" type="button" onClick={() => active.current?.abort()}>توقف</button> :
+          <button className="button button-primary" type="submit" disabled={!input.trim()}>ارسال <span aria-hidden="true">↑</span></button>}
       </form>
       <p className="chat-disclaimer">پاسخ‌ها آموزشی‌اند و جایگزین دفترچه سازنده، دستورالعمل ایمنی یا نظر متخصص مسئول نیستند.</p>
     </div>

@@ -43,7 +43,15 @@ export function SiteHeader() {
     void Promise.resolve().then(refreshSession);
     const onAuthChange = () => void refreshSession();
     window.addEventListener("studentsbme:auth-changed", onAuthChange);
-    return () => window.removeEventListener("studentsbme:auth-changed", onAuthChange);
+    const clearSession = () => {
+      setSession(null);
+      setAccountOpen(false);
+    };
+    window.addEventListener("studentsbme:session-expired", clearSession);
+    return () => {
+      window.removeEventListener("studentsbme:auth-changed", onAuthChange);
+      window.removeEventListener("studentsbme:session-expired", clearSession);
+    };
   }, [refreshSession]);
 
   useEffect(() => {

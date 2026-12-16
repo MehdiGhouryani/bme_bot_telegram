@@ -616,3 +616,71 @@ def test_mini_app_rejects_tampering_expiry_origin_and_banned_user(tmp_path):
         with sqlite3.connect(settings.users_db_path) as connection:
             connection.execute("UPDATE users SET is_banned=1 WHERE user_id=42")
         assert client.post(endpoint, json={"init_data": valid}, headers=headers).status_code == 401
+
+
+def test_quota_requires_current_session_and_tracks_real_usage(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    provider = FakeAIProvider()
+    with TestClient(create_app(settings, ai_provider=provider)) as client:
+        url = "/api/v1/ai/quota"
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        before = client.get(url)
+        assert before.headers["cache-control"] == "no-store"
+        assert before.json() == {"daily_limit": 5, "remaining": 5}
+        body = {"messages": [{"role": "user", "content": "test"}]}
+        headers = {"Origin": "http://testserver"}
+        assert client.post("/api/v1/ai/ask", json=body, headers=headers).status_code == 200
+        assert client.get(url).json() == {"daily_limit": 5, "remaining": 4}
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("UPDATE web_sessions SET created_at=1, last_seen_at=1, expires_at=2")
+        assert client.get(url).status_code == 401
+        assert client.post("/api/v1/ai/ask", json=body, headers=headers).status_code == 401
+        assert len(provider.calls) == 1
+
+
+def test_admin_quota_matches_exemption_and_logout_revokes_access(tmp_path):
+    settings = replace(make_auth_settings(tmp_path), admin_ids=("42",))
+    with TestClient(create_app(settings, ai_provider=FakeAIProvider())) as client:
+        login_web_client(client, settings)
+        assert client.get("/api/v1/ai/quota").json() == {"daily_limit": None, "remaining": None}
+        assert client.post("/api/v1/auth/logout", headers={"Origin": "http://testserver"}).is_success
+        assert client.get("/api/v1/ai/quota").status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("started", [False, True])
+async def test_web_disconnect_settles_pending_quota_once(tmp_path, started):
+    from fastapi import Request
+    from bme_web.ai_connection import ClientDisconnected, ask_until_disconnect
+    from studentsbme.application.ai_assistant import AskAIUseCase
+
+    settings = await asyncio.to_thread(make_auth_settings, tmp_path)
+    repo = SQLiteAIUsageRepository(lambda: aiosqlite.connect(settings.users_db_path))
+    running = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    class SlowProvider:
+        async def ask(self, *args, **kwargs):
+            running.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+    async def receive():
+        if started:
+            await running.wait()
+        return {"type": "http.disconnect"}
+
+    reservation = await AskAIUseCase(SlowProvider(), repo, repo).reserve(42)
+    assert await repo.daily_quota(42) == (5, 4)
+    request = Request({"type": "http"}, receive)
+    with pytest.raises(ClientDisconnected):
+        await asyncio.wait_for(ask_until_disconnect(request, reservation, "test", "prompt"), 3)
+    assert running.is_set() == cancelled.is_set() == started
+    assert await repo.daily_quota(42) == (5, 4 if started else 5)
+    with sqlite3.connect(settings.users_db_path) as db:
+        assert db.execute("SELECT status FROM usage_reservations").fetchall() == [
+            ("committed" if started else "released",)
+        ]

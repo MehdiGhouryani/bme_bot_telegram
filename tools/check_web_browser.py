@@ -78,6 +78,62 @@ def check_mobile_nav(page: Page) -> None:
     expect(nav).to_be_hidden()
 
 
+def check_assistant(page: Page) -> None:
+    me = "**/api/v1/auth/me"
+    quota = "**/api/v1/ai/quota"
+    ask = "**/api/v1/ai/ask"
+    identity = {"user_id": 42, "first_name": "مهدی", "expires_at": 4102444800}
+    page.route(me, lambda route: route.fulfill(json=identity))
+    page.route(quota, lambda route: route.fulfill(json={"daily_limit": 5, "remaining": 4}))
+    attempts = []
+
+    def respond(route):
+        attempts.append(route.request.post_data_json)
+        if len(attempts) == 2:
+            route.abort()
+        elif len(attempts) == 4:
+            return
+        elif len(attempts) == 5:
+            route.fulfill(status=401, json={"detail": "expired"})
+        else:
+            route.fulfill(json={"answer": "پاسخ آزمایشی", "model": "fake"})
+
+    page.route(ask, respond)
+    page.goto(WEB + "/assistant?equipment_id=xray", wait_until="domcontentloaded")
+    expect(page.locator(".chat-quota")).to_contain_text("۴ از ۵", timeout=15000)
+    field = page.locator("#assistant-input")
+    send = page.locator(".chat-composer button")
+    field.fill("یک")
+    send.click()
+    expect(page.locator(".from-user")).to_have_count(1)
+    assert attempts[0] == {"equipment_id": "xray", "messages": [{"role": "user", "content": "یک"}]}
+    page.get_by_role("button", name="حذف زمینه تجهیز").click()
+    field.fill("دو")
+    send.click()
+    expect(page.locator(".chat-error")).to_contain_text("ارتباط قطع شد")
+    expect(field).to_have_value("دو")
+    page.locator(".chat-error button").click()
+    expect(page.locator(".from-user")).to_have_count(2)
+    assert attempts[1] == attempts[2] == {"messages": [
+        {"role": "user", "content": "یک"},
+        {"role": "assistant", "content": "پاسخ آزمایشی"},
+        {"role": "user", "content": "دو"},
+    ]}
+    field.fill("سه")
+    with page.expect_request(ask):
+        send.click()
+    page.get_by_role("button", name="توقف", exact=True).click()
+    expect(page.locator(".chat-error")).to_contain_text("متوقف شد")
+    expect(field).to_have_value("سه")
+    expect(page.locator(".from-user")).to_have_count(2)
+    page.locator(".chat-error button").click()
+    expect(page.locator(".auth-required")).to_contain_text("نشست شما پایان یافته")
+    expect(page.locator(".chat-messages")).to_have_count(0)
+    assert len(attempts) == 5 and attempts[3] == attempts[4]
+    for pattern in (me, quota, ask):
+        page.unroute(pattern)
+
+
 def check_catalog(page: Page) -> None:
     page.goto(WEB + "/equipment", wait_until="domcontentloaded")
     expect(page.locator(".header-account a")).to_be_visible(timeout=15000)
@@ -237,6 +293,7 @@ def capture(output: Path) -> None:
                                         check_theme(page, "/equipment", theme)
                                 check_mobile_nav(page)
                                 check_catalog(page)
+                                check_assistant(page)
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")

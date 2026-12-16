@@ -39,6 +39,7 @@ from studentsbme.infrastructure.litellm_web_provider import LiteLLMWebProvider
 from studentsbme.infrastructure.sqlite_backup import create_equipment_backup
 from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
+from .ai_connection import ClientDisconnected, ask_until_disconnect
 from .middleware import RequestContextMiddleware, request_id_context
 from .settings import WebSettings
 from studentsbme.auth.telegram_mini_app import validate_init_data
@@ -474,9 +475,7 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
-    @router.post("/ai/ask")
-    async def ask_ai(payload: AIAskRequest, request: Request):
-        _require_same_origin(request)
+    async def ai_identity(request: Request) -> tuple[int, bool]:
         if not getattr(request.app.state, "ai_enabled", False):
             raise HTTPException(status_code=503, detail="AI assistant is not configured")
 
@@ -488,17 +487,34 @@ def create_app(
         if session is None:
             raise HTTPException(status_code=401, detail="session expired or revoked")
 
+        dynamic_admin_ids = await request.app.state.ai_usage_repository.get_dynamic_admin_ids()
+        is_admin = (
+            is_admin_user(session.user_id, config.admin_ids, dynamic_admin_ids)
+            or is_main_admin_user(session.user_id, config.main_admin_id)
+        )
+        return session.user_id, is_admin
+
+    @router.get("/ai/quota")
+    async def ai_quota(request: Request):
+        user_id, is_admin = await ai_identity(request)
+        limit = remaining = None
+        if not is_admin:
+            limit, remaining = await request.app.state.ai_usage_repository.daily_quota(user_id)
+        return JSONResponse(
+            {"daily_limit": limit, "remaining": remaining},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/ai/ask")
+    async def ask_ai(payload: AIAskRequest, request: Request):
+        _require_same_origin(request)
+        user_id, is_admin = await ai_identity(request)
         if payload.messages[-1].role != "user":
             raise HTTPException(status_code=422, detail="the final message must be from the user")
         total_chars = sum(len(turn.content) for turn in payload.messages)
         if total_chars > 12000:
             raise HTTPException(status_code=413, detail="conversation is too long")
 
-        dynamic_admin_ids = await request.app.state.ai_usage_repository.get_dynamic_admin_ids()
-        is_admin = (
-            is_admin_user(session.user_id, config.admin_ids, dynamic_admin_ids)
-            or is_main_admin_user(session.user_id, config.main_admin_id)
-        )
         conversation = "\n".join(
             f"{'کاربر' if turn.role == 'user' else 'دستیار'}: {turn.content}"
             for turn in payload.messages
@@ -538,12 +554,13 @@ def create_app(
         )
         try:
             ai_request = await request.app.state.ask_ai_use_case.reserve(
-                session.user_id,
+                user_id,
                 is_admin=is_admin,
                 usage_label="web_assistant",
             )
-            async with ai_request:
-                answer = await ai_request.ask(conversation, system_prompt)
+            answer = await ask_until_disconnect(request, ai_request, conversation, system_prompt)
+        except ClientDisconnected as exc:
+            raise HTTPException(status_code=499, detail="client disconnected") from exc
         except AIQuotaExceeded as exc:
             raise HTTPException(status_code=429, detail=exc.message) from exc
         except AIResponseEmpty as exc:

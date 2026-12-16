@@ -261,3 +261,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .catalog-filter select{font-size:13px}
  .equipment-page .search-field input{font-size:16px}
 }
+
+.chat-quota{margin:0;padding:8px 16px;background:var(--surface-soft);color:var(--muted);font-size:13px}
+.chat-error{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.chat-error .button{min-height:44px}
+.equipment-context bdi{overflow-wrap:anywhere;min-width:0}

@@ -63,6 +63,46 @@ class SQLiteAIUsageRepository:
                 rows = await cursor.fetchall()
         return {str(row[0]) for row in rows}
 
+    @staticmethod
+    async def _read_quota(connection, user_id: int, today: str) -> tuple[int, int, int, int, int]:
+        async with connection.execute(
+            "SELECT daily_limit, cooldown_seconds FROM feature_limits "
+            "WHERE feature_name = 'ai'"
+        ) as cursor:
+            limits = await cursor.fetchone()
+        if limits is None:
+            raise RuntimeError("AI quota settings are missing from users.db")
+        daily_limit, cooldown_seconds = int(limits[0]), int(limits[1])
+
+        async with connection.execute(
+            "SELECT request_count, last_request_date, last_request_timestamp "
+            "FROM ai_usage WHERE user_id = ?",
+            (user_id,),
+        ) as cursor:
+            usage = await cursor.fetchone()
+
+        used = 0
+        last_timestamp = 0
+        if usage is not None:
+            count, last_date, last_timestamp = usage
+            if last_date == today:
+                used = int(count or 0)
+        async with connection.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM usage_reservations "
+            "WHERE feature_name = 'ai' AND user_id = ? AND usage_date = ? "
+            "AND status = 'reserved'",
+            (user_id, today),
+        ) as cursor:
+            pending = int((await cursor.fetchone())[0] or 0)
+
+        return daily_limit, cooldown_seconds, used, pending, int(last_timestamp or 0)
+
+    async def daily_quota(self, user_id: int) -> tuple[int, int]:
+        async with self._connection_factory() as connection:
+            await connection.execute("BEGIN")
+            limit, _, used, pending, _ = await self._read_quota(connection, user_id, self._today())
+        return limit, max(0, limit - used - pending)
+
     async def reserve_ai_usage(self, user_id: int) -> tuple[bool, str, str | None]:
         if type(user_id) is not int or user_id <= 0:
             raise ValueError("user_id must be a positive integer")
@@ -109,41 +149,14 @@ class SQLiteAIUsageRepository:
                     (now - _RESERVATION_RETENTION_SECONDS,),
                 )
 
-                async with connection.execute(
-                    "SELECT daily_limit, cooldown_seconds FROM feature_limits "
-                    "WHERE feature_name = 'ai'"
-                ) as cursor:
-                    limits = await cursor.fetchone()
-                if limits is None:
-                    raise RuntimeError("AI quota settings are missing from users.db")
-                daily_limit, cooldown_seconds = int(limits[0]), int(limits[1])
-
-                async with connection.execute(
-                    "SELECT request_count, last_request_date, last_request_timestamp "
-                    "FROM ai_usage WHERE user_id = ?",
-                    (user_id,),
-                ) as cursor:
-                    usage = await cursor.fetchone()
-
-                used = 0
-                last_timestamp = 0
-                if usage is not None:
-                    count, last_date, last_timestamp = usage
-                    if last_date == today:
-                        used = int(count or 0)
+                daily_limit, cooldown_seconds, used, pending, last_timestamp = await self._read_quota(
+                    connection, user_id, today,
+                )
                 elapsed = now - int(last_timestamp or 0)
                 if elapsed < cooldown_seconds:
                     remaining = cooldown_seconds - elapsed
                     await connection.commit()
                     return False, f"لطفاً {remaining} ثانیه دیگر دوباره تلاش کنید.", None
-
-                async with connection.execute(
-                    "SELECT COALESCE(SUM(amount), 0) FROM usage_reservations "
-                    "WHERE feature_name = 'ai' AND user_id = ? AND usage_date = ? "
-                    "AND status = 'reserved'",
-                    (user_id, today),
-                ) as cursor:
-                    pending = int((await cursor.fetchone())[0] or 0)
 
                 if used + pending + 1 > daily_limit:
                     await connection.commit()
