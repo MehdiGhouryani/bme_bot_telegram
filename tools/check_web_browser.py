@@ -47,6 +47,7 @@ def stop(process: subprocess.Popen) -> None:
 
 
 def snapshot(page: Page, output: Path, engine: str, width: int, route: str, variant: str = "") -> dict:
+    expect(page.locator('.header-account a[href="/sign-in"]')).to_be_visible(timeout=15000)
     root = page.locator("html")
     expect(root).to_have_attribute("data-theme", variant or re.compile("^(light|dark)$"))
     theme = root.get_attribute("data-theme")
