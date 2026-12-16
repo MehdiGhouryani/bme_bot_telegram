@@ -16,7 +16,7 @@ export function EquipmentImage({ src, label }: { src: string | null; label: stri
   }
   return (
     <div className="detail-image">
-      <Image src={src} alt={`تصویر ${label}`} width={720} height={520} unoptimized onError={() => setFailed(true)} />
+      <Image src={src} alt={`تصویر ${label}`} loading="eager" width={720} height={520} unoptimized onError={() => setFailed(true)} />
     </div>
   );
 }

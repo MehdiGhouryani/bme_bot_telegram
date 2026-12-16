@@ -15,6 +15,8 @@ from urllib.request import urlopen
 
 from playwright.sync_api import Page, expect, sync_playwright
 
+from web_acceptance import acceptance
+
 ROOT = Path(__file__).resolve().parents[1]
 API = "http://127.0.0.1:8000"
 WEB = "http://127.0.0.1:3000"
@@ -336,6 +338,15 @@ def capture(output: Path) -> None:
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:
                         page.close()
+                if engine == "chromium":
+                    audit_page = browser.new_page(
+                        viewport={"width": 390, "height": 844}, locale="fa-IR", reduced_motion="reduce",
+                    )
+                    audit_errors = []
+                    audit_page.on("pageerror", lambda exc: audit_errors.append(type(exc).__name__))
+                    acceptance(audit_page, output)
+                    assert not audit_errors, audit_errors
+                    audit_page.close()
             finally:
                 browser.close()
     (output / "layout.json").write_text(json.dumps(records, indent=2), encoding="utf-8")

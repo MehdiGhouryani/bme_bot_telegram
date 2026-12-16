@@ -1,5 +1,6 @@
 "use client";
 
+import { equipmentRoute } from "@/lib/equipment-route";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, ApiError, type AuthSession, type ChatTurn } from "@/lib/api";
@@ -77,7 +78,7 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
         <h2>برای استفاده از دستیار وارد شوید</h2>
         {expired && <p role="alert">نشست شما پایان یافته است. دوباره وارد شوید.</p>}
         <p>دستیار هوشمند از سهمیه مشترک حساب تلگرام شما استفاده می‌کند.</p>
-        <Link className="button button-primary" href="/sign-in">ورود با تلگرام</Link>
+        <Link className="button button-primary" href={equipmentRoute("/sign-in", initialEquipmentId)}>ورود با تلگرام</Link>
       </div>
     );
   }
@@ -87,6 +88,22 @@ export function AssistantChat({ initialEquipmentId = "" }: { initialEquipmentId?
 }
 
 type Quota = { daily_limit: number | null; remaining: number | null };
+
+function CopyAnswer({ text }: { text: string }) {
+  const [status, setStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("کپی شد");
+    } catch {
+      setStatus("متن پاسخ را انتخاب و کپی کن.");
+    }
+  }
+  return <div className="answer-actions">
+    <button className="button button-outline" type="button" onClick={copy}>کپی پاسخ</button>
+    <span role="status">{status}</span>
+  </div>;
+}
 
 function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: string; onExpired: () => void }) {
   const [messages, setMessages] = useState<ChatTurn[]>([
@@ -127,6 +144,16 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void send();
+  }
+
+  function resetChat() {
+    if (active.current) return;
+    setMessages((current) => current.slice(0, 1));
+    setError("");
+    setRetry(false);
+    setEquipmentId("");
+    window.history.replaceState(null, "", "/assistant");
+    document.getElementById("assistant-input")?.focus();
   }
 
   function stop() {
@@ -186,7 +213,8 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
       <div className="chat-topbar">
         <div className="assistant-avatar">✳</div>
         <div><strong>دستیار StudentsBME</strong><small><span className="online-dot" /> آماده پاسخ‌گویی آموزشی</small></div>
-        {equipmentId && <span className="context-chip">زمینه تجهیز فعال</span>}
+        <button type="button" className="button button-outline" disabled={busy}
+          onClick={resetChat}>گفتگوی جدید</button>
       </div>
       <p className="chat-quota" role="status">{!quota ? "سهمیه در دسترس نیست" :
         quota.daily_limit === null ? "بدون محدودیت روزانه" :
@@ -195,14 +223,15 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
         <div className="equipment-context">
           <span>پرسش درباره شناسه تجهیز:</span>
           <bdi dir="ltr">{equipmentId}</bdi>
-          <button type="button" disabled={busy} onClick={() => { setEquipmentId(""); setError(""); setRetry(false); }} aria-label="حذف زمینه تجهیز">×</button>
+          <button type="button" disabled={busy} onClick={() => { setEquipmentId(""); window.history.replaceState(null, "", "/assistant"); setError(""); setRetry(false); }} aria-label="حذف زمینه تجهیز">×</button>
         </div>
       )}
-      <div className="chat-messages" ref={scrollRef} aria-live="polite">
+      <div className="chat-messages" role="region" aria-label="پیام‌های گفتگو" tabIndex={0} ref={scrollRef} aria-live="polite">
         {messages.map((message, index) => (
           <div className={`chat-message ${message.role === "user" ? "from-user" : "from-assistant"}`} key={index}>
             <span className="message-author">{message.role === "user" ? "شما" : "دستیار"}</span>
-            <p>{message.content}</p>
+            <p dir="auto">{message.content}</p>
+            {index > 0 && message.role === "assistant" && <CopyAnswer text={message.content} />}
           </div>
         ))}
         {busy && <div className="chat-message from-assistant"><span className="message-author">دستیار</span><p className="typing-indicator">در حال آماده‌سازی پاسخ...</p></div>}

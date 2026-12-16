@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { equipmentRoute } from "@/lib/equipment-route";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { apiRequest, type AuthSession } from "@/lib/api";
 import { getWebSession, suppressMiniAppLogin } from "@/lib/telegram-session";
@@ -14,6 +15,12 @@ function HeaderIcon({ kind }: { kind: "home" | "book" | "chat" | "user" }) {
     {kind === "chat" && <path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.5-.7L4 21l1.3-4.4A8.5 8.5 0 1 1 20.5 11.5Z" />}
     {kind === "user" && <><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>}
   </svg>;
+}
+
+function AssistantSignIn({ close }: { close: () => void }) {
+  const params = useSearchParams();
+  return <Link className="button button-outline button-small"
+    href={equipmentRoute("/sign-in", params.get("equipment_id"))} onClick={close}>ورود با تلگرام</Link>;
 }
 
 export function SiteHeader() {
@@ -119,7 +126,7 @@ export function SiteHeader() {
   return (
     <header className="site-header" ref={headerRef}>
       <div className="container header-inner">
-        <Link className="header-location" href="/" onClick={closeMenus} aria-label={pathname === "/" ? "صفحه اصلی" : "بازگشت به خانه"} title={section.label}>
+        <Link className="header-location" href="/" onClick={closeMenus} aria-label={pathname === "/" ? "خانه" : `${section.label}، بازگشت به خانه`} title={section.label}>
           <HeaderIcon kind={section.icon} />
           <span>{section.label}</span>
         </Link>
@@ -155,6 +162,10 @@ export function SiteHeader() {
                   {logoutError && <p role="alert">{logoutError}</p>}
                 </div>
               </>
+            ) : pathname === "/assistant" ? (
+              <Suspense fallback={<span className="account-loading" />}>
+                <AssistantSignIn close={closeMenus} />
+              </Suspense>
             ) : (
               <Link className="button button-outline button-small" href="/sign-in" onClick={closeMenus}>ورود با تلگرام</Link>
             )}
