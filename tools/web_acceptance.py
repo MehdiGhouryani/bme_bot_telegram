@@ -116,10 +116,15 @@ def acceptance(page: Page, output: Path, mode: str = "dev") -> None:
         expect(page.locator(".skip-link")).to_be_focused()
         page.keyboard.press("Enter")
         expect(page.locator("#main-content")).to_be_focused()
+        if path == "/equipment":
+            expect(page.locator(".equipment-card h3").first).to_be_visible()
         light = audit(page, libs["axe"])
         toggle = page.locator(".theme-toggle")
         toggle.click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        if path == "/equipment":
+            page.wait_for_function("""() => [...document.querySelectorAll('.equipment-card h3')]
+                .every(h => getComputedStyle(h).color === getComputedStyle(document.body).color)""")
         dark = audit(page, libs["axe"])
         toggle.click()
         results[path] = {"light": light, "dark": dark, "lab": page.evaluate("window.lab")}
