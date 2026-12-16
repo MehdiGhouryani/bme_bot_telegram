@@ -13,7 +13,7 @@ import time
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 API = "http://127.0.0.1:8000"
@@ -44,6 +44,24 @@ def stop(process: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
+
+
+def snapshot(page: Page, output: Path, engine: str, width: int, route: str, variant: str = "") -> dict:
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-theme", variant or re.compile("^(light|dark)$"))
+    theme = root.get_attribute("data-theme")
+    name = f"{engine}-{width}-{route.strip('/') or 'home'}"
+    filename = f"{name}-{variant}.png" if variant else f"{name}.png"
+    if route == "/equipment":
+        expect(page.locator(".skeleton-card")).to_have_count(0)
+        expect(page.locator(".equipment-card-id").first).to_have_text("X-ray", timeout=15000)
+    page.evaluate("document.fonts.ready")
+    page.screenshot(path=str(output / filename), full_page=True, animations="disabled", caret="initial")
+    if route == "/equipment":
+        assert page.locator(".equipment-card-id").first.is_visible(), filename
+    overflow = page.evaluate("Math.max(0, document.documentElement.scrollWidth - innerWidth)")
+    return {"engine": engine, "width": width, "route": route, "theme": theme,
+            "file": filename, "overflow_px": overflow}
 
 
 def capture(output: Path) -> None:
@@ -88,13 +106,7 @@ def capture(output: Path) -> None:
                                 expect(page.locator('[data-device-icon="fallback"]')).to_have_count(0)
                             if route == "/assistant":
                                 expect(page.get_by_role("heading", name="برای استفاده از دستیار وارد شوید")).to_be_visible(timeout=15000)
-                            page.evaluate("document.fonts.ready")
-                            name = f"{engine}-{width}-{route.strip('/') or 'home'}"
-                            page.screenshot(path=str(output / f"{name}.png"), full_page=True, animations="disabled", caret="initial")
-                            overflow = page.evaluate(
-                                "Math.max(0, document.documentElement.scrollWidth - innerWidth)"
-                            )
-                            records.append({"engine": engine, "width": width, "route": route, "overflow_px": overflow})
+                            records.append(snapshot(page, output, engine, width, route))
                         if engine == "chromium" and width == 390:
                             page.goto(WEB, wait_until="domcontentloaded")
                             page.locator('main a[href="/equipment"]').click()
@@ -111,9 +123,7 @@ def capture(output: Path) -> None:
                                 if page.locator("html").get_attribute("data-theme") != theme:
                                     page.get_by_role("button", name="تغییر حالت نمایش").click()
                                 expect(page.locator("html")).to_have_attribute("data-theme", theme)
-                                page.evaluate("document.fonts.ready")
-                                page.screenshot(path=str(output / f"{engine}-{width}-home-{theme}.png"), full_page=True, scale="device", animations="disabled")
-                                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                                records.append(snapshot(page, output, engine, width, "/", theme))
                                 if width == 390:
                                     location = page.locator(".header-location").bounding_box()
                                     account = page.locator(".header-account").bounding_box()
@@ -126,9 +136,7 @@ def capture(output: Path) -> None:
                                     if page.locator("html").get_attribute("data-theme") != theme:
                                         page.get_by_role("button", name="تغییر حالت نمایش").click()
                                     expect(page.locator("html")).to_have_attribute("data-theme", theme)
-                                    page.evaluate("document.fonts.ready")
-                                    page.screenshot(path=str(output / f"{engine}-{width}-equipment-{theme}.png"), full_page=True, animations="disabled", caret="initial")
-                                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                                    records.append(snapshot(page, output, engine, width, "/equipment", theme))
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
                             page.goto(WEB, wait_until="domcontentloaded")
@@ -170,7 +178,9 @@ def capture(output: Path) -> None:
             finally:
                 browser.close()
     (output / "layout.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
-    print(f"browser baseline: {len(records)} screenshots; overflow cases={sum(r['overflow_px'] > 0 for r in records)}")
+    failures = [r["file"] for r in records if r["overflow_px"] > 0]
+    print(f"browser baseline: {len(records)} screenshots; overflow cases={len(failures)}")
+    assert not failures, failures
 
 
 def main() -> None:
