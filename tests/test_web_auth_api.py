@@ -684,3 +684,90 @@ async def test_web_disconnect_settles_pending_quota_once(tmp_path, started):
         assert db.execute("SELECT status FROM usage_reservations").fetchall() == [
             ("committed" if started else "released",)
         ]
+
+
+def test_shop_versions_and_restore(tmp_path):
+    from bme_web.shop_migrate import migrate
+
+    settings = replace(make_auth_settings(tmp_path), main_admin_id="42")
+    applied, backup = asyncio.run(migrate(settings))
+    assert applied == (1,) and asyncio.run(migrate(settings))[0] == ()
+    url = "/api/v1/admin/shop"
+    with TestClient(create_app(settings)) as client:
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        assert client.get(url + "/access").json() == {"owner": True}
+        state = client.get(url).json()
+        data = state["catalog"]
+        assert len(state["preview"]) == 5
+        plans = [b for b in data["buttons"] if b["kind"] == "plan"]
+        assert [p["price"] for p in plans] == ["4.20", "5.20", "6.00", "8.70", "9.50"]
+        assert not any(p["enabled"] for p in plans)
+        data["summary"] = "🙂 {price_usdt}\n{plan_title}"
+        plans[0]["price"] = "7.00"
+        data["buttons"].append(dict(id="new", title="جدید", kind="category", parent=None))
+        data["buttons"].append(dict(id="prod", title="محصول", kind="product", parent="new"))
+        data["buttons"].append(dict(plans[0], id="extra", parent="prod"))
+        payload = dict(action="save", revision=1, catalog=data)
+        assert client.post(url, json=payload, headers={"Origin": "http://evil"}).status_code == 403
+        client.headers.update({"Origin": "http://testserver"})
+        saved = client.post(url, json=payload)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["preview"]["GP01"]["summary"].startswith("🙂 7.00\n")
+        assert client.post(url, json=payload).status_code == 409
+        data["summary"] = "{unknown}"
+        assert client.post(url, json=payload).status_code == 422
+        restored = client.post(url, json=dict(action="restore", revision=2, restore=1)).json()
+        assert restored["revision"] == 3 and restored["preview"] == state["preview"]
+        assert restored["history"][0]["actor"] == 42
+    with sqlite3.connect(backup) as old, sqlite3.connect(tmp_path / "rollback.db") as target:
+        old.backup(target)
+        assert target.execute("select user_id from users").fetchone() == (42,)
+        assert not target.execute(
+            "select name from sqlite_master where name='shop_versions'"
+        ).fetchone()
+
+
+def test_shop_dynamic_admin(tmp_path):
+    from bme_web.shop_migrate import migrate
+
+    settings = make_auth_settings(tmp_path)
+    asyncio.run(migrate(settings))
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        url = "/api/v1/admin/shop"
+        assert client.get(url).status_code == 403
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("INSERT INTO admins VALUES(42,1,'today')")
+        assert client.get(url).json()["owner"] is False
+        assert client.post(url, json={}, headers={"Origin": "http://testserver"}).status_code == 403
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("UPDATE users SET is_banned=1")
+        assert client.get(url).status_code in (401, 403)
+
+
+def test_shop_fresh(tmp_path):
+    from bme_web.shop_migrate import migrate
+
+    settings = replace(make_auth_settings(tmp_path), users_db_path=tmp_path / "fresh.db")
+    assert asyncio.run(migrate(settings)) == ((1,), None)
+
+
+def test_shop_callback_and_format():
+    from studentsbme.shop import Catalog, initial
+    data = initial()
+    assert data.resolve("shop:1:plus", 1).title == "GPT Plus"
+    for key in ("shop:0:plus", "shop:1:GP01", "shop:1:deleted"):
+        with pytest.raises(ValueError):
+            data.resolve(key, 1)
+    raw = data.model_dump()
+    raw["summary"] = "🙂 [b]{price_usdt}[/b]\n[code]😀[/code]"
+    output = Catalog(**raw).preview()["GP01"]["summary_rich"]
+    assert output["text"] == "🙂 4.20\n😀"
+    assert output["entities"] == [
+        dict(type="bold", offset=3, length=4),
+        dict(type="code", offset=8, length=2),
+    ]
+    for bad in ("[b]متن", "{plan_title.__class__}", "😀"*2049):
+        with pytest.raises(ValueError):
+            Catalog(**dict(raw,summary=bad))

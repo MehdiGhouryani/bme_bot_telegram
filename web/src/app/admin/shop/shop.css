@@ -1,0 +1,12 @@
+.shop{padding-block:26px;overflow-wrap:anywhere}
+.shop fieldset{border:none;min-width:0;padding:0}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.shop article,.shop details{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-block:12px;min-width:0}
+.shop label,.shop small{display:block;margin-block:10px}
+.shop button,.shop select,.shop textarea,.shop input:not([type=checkbox]){background:var(--page);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px;min-height:44px;margin-block:4px}
+.shop select,.shop textarea,.shop input:not([type=checkbox]){width:100%;display:block}
+.shop button[aria-pressed=true],.shop button:focus-visible{border-color:var(--cyan-deep);color:var(--cyan-deep)}
+.shop button:disabled{opacity:.6;cursor:default}
+.shop-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:4px}
+.shop p{white-space:pre-wrap}
+.shop summary{cursor:pointer}

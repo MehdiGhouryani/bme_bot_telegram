@@ -29,12 +29,21 @@ export function SiteHeader() {
   const [checkingSession, setCheckingSession] = useState(true);
   const navRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [canManage, setCanManage] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const headerRef = useRef<HTMLElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (session) void apiRequest("/admin/shop/access", {signal: controller.signal})
+      .then(() => { if (!controller.signal.aborted) setCanManage(true); })
+      .catch(() => { if (!controller.signal.aborted) setCanManage(false); });
+    return () => controller.abort();
+  }, [session]);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -158,6 +167,7 @@ export function SiteHeader() {
                 <div id="account-panel" className="account-panel" hidden={!accountOpen}>
                   <strong>{fullName}</strong>
                   {session.username && <small dir="ltr">@{session.username}</small>}
+                  {canManage && <Link href="/admin/shop" onClick={() => setAccountOpen(false)}>مدیریت فروشگاه</Link>}
                   <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? "در حال خروج…" : "خروج از حساب"}</button>
                   {logoutError && <p role="alert">{logoutError}</p>}
                 </div>

@@ -17,6 +17,8 @@ import time
 
 import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from studentsbme.infrastructure.shop import drafts
+from studentsbme.shop import Catalog, Model
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
 from typing import Literal
@@ -47,6 +49,13 @@ from studentsbme.auth.telegram_mini_app import validate_init_data
 
 logger = logging.getLogger(__name__)
 SESSION_COOKIE_NAME = "studentsbme_session"
+
+
+class ShopEdit(Model):
+    action: str
+    revision: int = Field(ge=1)
+    catalog: Catalog | None = None
+    restore: int | None = Field(default=None,ge=1)
 
 
 class LinkCompleteRequest(BaseModel):
@@ -417,6 +426,72 @@ def create_app(
         )
         response.headers["Cache-Control"] = "no-store"
         return {"ok": True}
+
+    async def shop_identity(request: Request):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        session = await _require_auth_enabled(request).get_session(token) if token else None
+        if not session:
+            raise HTTPException(401, "ورود لازم است")
+        owner = is_main_admin_user(session.user_id, config.main_admin_id)
+        if not owner and not is_admin_user(
+            session.user_id,
+            config.admin_ids,
+            await request.app.state.ai_usage_repository.get_dynamic_admin_ids(),
+        ):
+            raise HTTPException(403, "دسترسی ندارید")
+        return session.user_id, owner
+
+    @router.get("/admin/shop/access")
+    async def shop_access(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        _, owner = await shop_identity(request)
+        return {"owner": owner}
+
+    @router.get("/admin/shop")
+    async def shop_read(request: Request, response: Response):
+        actor, owner = await shop_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            state = await asyncio.to_thread(drafts, config.users_db_path.resolve(), actor)
+        except sqlite3.Error:
+            raise HTTPException(503, "پایگاه فروشگاه آماده نیست") from None
+        return dict(state, owner=owner)
+
+    @router.post("/admin/shop")
+    async def shop_edit(request: Request, response: Response):
+        _require_same_origin(request)
+        actor, owner = await shop_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        if not owner:
+            raise HTTPException(403, "ویرایش فقط برای مدیر اصلی مجاز است")
+        try:
+            change = ShopEdit.model_validate_json(await request.body())
+        except ValueError:
+            raise HTTPException(422, "قالب، قیمت دو رقمی، مسیر یا طول متن نامعتبر است") from None
+        if change.action == "preview" and change.catalog:
+            return change.catalog.preview()
+        if not (
+            (change.action == "save" and change.catalog and not change.restore)
+            or (change.action == "restore" and change.restore and not change.catalog)
+        ):
+            raise HTTPException(422, "عملیات نامعتبر")
+        try:
+            state = await asyncio.to_thread(
+                drafts,
+                config.users_db_path.resolve(),
+                actor,
+                change.revision,
+                change.catalog,
+                change.restore,
+                hashlib.sha256(request.cookies[SESSION_COOKIE_NAME].encode()).hexdigest(),
+            )
+        except PermissionError:
+            raise HTTPException(403, "برای ذخیره دوباره وارد شوید") from None
+        except ValueError:
+            raise HTTPException(409, "نسخه تغییر کرده است. صفحه را دوباره بارگذاری کنید") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "فروشگاه آماده نیست") from None
+        return dict(state, owner=owner)
 
     @router.post("/admin/backups/equipment")
     async def create_manual_equipment_backup(request: Request):
