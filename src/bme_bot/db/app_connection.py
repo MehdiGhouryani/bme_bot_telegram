@@ -17,7 +17,9 @@ import aiosqlite
 from ._connection_factory import make_connection_getter
 from .. import config
 
-get_connection = make_connection_getter(lambda: config.USERS_DB_PATH, wal=True)
+get_connection = make_connection_getter(
+    lambda: config.USERS_DB_PATH, wal=True, foreign_keys=True,
+)
 
 
 async def _apply_column_migration(conn, statement: str) -> None:
