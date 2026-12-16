@@ -36,10 +36,11 @@ export default function Shop(){
     const abort=new AbortController();
     function clear(){abort.abort();setState(undefined);setError("نشست تغییر کرد. صفحه را دوباره باز کنید.");}
     window.addEventListener("studentsbme:auth-changed",clear);
+    window.addEventListener("studentsbme:session-expired",clear);
     getWebSession().then(()=>apiRequest<State>(endpoint,{signal:abort.signal})).then(s=>{
       if(!abort.signal.aborted)setState(s);
     }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
-    return ()=>{abort.abort();window.removeEventListener("studentsbme:auth-changed",clear)};
+    return ()=>{abort.abort();window.removeEventListener("studentsbme:session-expired",clear);window.removeEventListener("studentsbme:auth-changed",clear)};
   },[]);
   return <section className="container shop">
     <h1>مدیریت فروشگاه</h1>
@@ -54,7 +55,10 @@ function Editor({state,saved}:{state:State;saved:(s:State|undefined)=>void}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [selected,select]=useState("");
+  const [menu,setMenu]=useState<string|null>(null);
   const items=draft.buttons;
+  const current=items.find(b=>b.id===menu);
+  const children=items.filter(b=>b.parent===(current?.id??null));
   const item=items.find(b=>b.id===selected);
   const changed=JSON.stringify(draft)!==JSON.stringify(state.catalog);
   function update(patch:Partial<Draft>){
@@ -71,8 +75,9 @@ function Editor({state,saved}:{state:State;saved:(s:State|undefined)=>void}){
   function add(kind:Item["kind"]){
     const id=crypto.randomUUID().slice(0,12);
     const parent=kind==="category"?null:kind==="product"?
-      items.find(b=>b.kind==="category")?.id:kind==="plan"?
-      items.find(b=>b.kind==="product")?.id:null;
+      (item?.kind==="category"?item:items.find(b=>b.kind==="category"))?.id:kind==="plan"?
+      (item?.kind==="product"?item:items.find(b=>b.kind==="product"))?.id:
+      item&&["category","product","plan"].includes(item.kind)?item.id:null;
     update({buttons:[...items,{id,kind,parent:parent??null,title:kinds[kind]+" جدید",
       enabled:false,message:"",price:"1.00",days:30,hours:24,capacity:0,first:false,codex:false,summary:"",full:""}]});
     select(id);
@@ -93,6 +98,17 @@ function Editor({state,saved}:{state:State;saved:(s:State|undefined)=>void}){
   const removed=state.catalog.buttons.filter(b=>!items.some(n=>n.id===b.id));
   return <>
     <p>نسخه {state.revision} · فروش خاموش · {state.owner?"پیش‌نویس داخلی":"فقط مشاهده"}</p>
+    <details className="shop-menu">
+      <summary>پیش‌نمایش منو و مسیر دکمه‌ها</summary>
+      <p>{current?current.title:draft.intro}</p>
+      {current?.message&&<p>{current.message}</p>}
+      {children.map(b=><button key={b.id} disabled={!b.enabled} onClick={()=>{
+        if(b.kind==="home")setMenu(null);
+        else if(b.kind==="back")setMenu(current?.parent??null);
+        else setMenu(b.id);
+      }}>{b.title}{!b.enabled&&" · غیرفعال"}</button>)}
+      {current&&<button onClick={()=>setMenu(current.parent)}>یک سطح بالاتر</button>}
+    </details>
     <fieldset disabled={busy||!state.owner}>
       <div className="shop-grid">
         <article>
@@ -113,7 +129,7 @@ function Editor({state,saved}:{state:State;saved:(s:State|undefined)=>void}){
             <label>عنوان<input value={item.title} onChange={e=>edit({title:e.target.value})}/></label>
             <label>محل نمایش<select value={item.parent??""} onChange={e=>edit({parent:e.target.value||null})}>
               <option value="">منوی اصلی</option>
-              {items.filter(b=>b.id!==item.id&&["category","product","plan"].includes(b.kind)).map(b=>
+              {items.filter(b=>b.id!==item.id&&(item.kind==="category"?false:item.kind==="product"?b.kind==="category":item.kind==="plan"?b.kind==="product":["category","product","plan"].includes(b.kind))).map(b=>
                 <option key={b.id} value={b.id}>{b.title}</option>)}
             </select></label>
             <label><input type="checkbox" checked={item.enabled} onChange={e=>edit({enabled:e.target.checked})}/> فعال در پیش‌نویس</label>

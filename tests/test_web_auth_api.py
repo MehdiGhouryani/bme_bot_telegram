@@ -713,6 +713,7 @@ def test_shop_versions_and_restore(tmp_path):
         client.headers.update({"Origin": "http://testserver"})
         saved = client.post(url, json=payload)
         assert saved.status_code == 200, saved.text
+        assert saved.json()["history"][0]["actor"] == 42
         assert saved.json()["preview"]["GP01"]["summary"].startswith("🙂 7.00\n")
         assert client.post(url, json=payload).status_code == 409
         data["summary"] = "{unknown}"

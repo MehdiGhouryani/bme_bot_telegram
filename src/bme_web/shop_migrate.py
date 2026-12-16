@@ -28,7 +28,7 @@ async def migrate(settings):
             if target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise RuntimeError("backup failed")
     runner = SQLiteMigrationRunner(
-        lambda: aiosqlite.connect(path), MIGRATIONS, history_table="shop_migrations"
+        lambda: aiosqlite.connect(path), MIGRATIONS, history_table="shop_schema_migrations"
     )
     return await runner.apply_pending(), backup
 

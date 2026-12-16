@@ -46,6 +46,7 @@ export function SiteHeader() {
   }, [session]);
 
   const refreshSession = useCallback(async () => {
+    setCanManage(false);
     try {
       setSession(await getWebSession());
     } catch {

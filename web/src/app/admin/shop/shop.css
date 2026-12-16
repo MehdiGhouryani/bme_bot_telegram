@@ -10,3 +10,4 @@
 .shop-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:4px}
 .shop p{white-space:pre-wrap}
 .shop summary{cursor:pointer}
+.shop .shop-menu{max-width:390px;margin-inline:auto}.shop-menu button{display:block;width:100%}
