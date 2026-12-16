@@ -68,7 +68,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "لینک اتصال نامعتبر یا منقضی شده است. از وب‌اپ لینک تازه دریافت کنید."
                 )
 
-    reply_markup = reply_keyboards.main_menu_keyboard(one_time=True)
+    reply_markup = reply_keyboards.main_menu_keyboard(one_time=True, actor=getattr(update.effective_user, "id", None))
     await update.effective_message.reply_text(
         f"{welcome_text}\n\nلطفاً یک گزینه را انتخاب کنید:",
         reply_markup=reply_markup,
@@ -76,5 +76,5 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_back_to_main(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    reply_markup = reply_keyboards.main_menu_keyboard(one_time=False)
+    reply_markup = reply_keyboards.main_menu_keyboard(one_time=False, actor=getattr(update.effective_user, "id", None))
     await update.message.reply_text("لطفا یکی از گزینه‌ها را انتخاب کنید:", reply_markup=reply_markup)

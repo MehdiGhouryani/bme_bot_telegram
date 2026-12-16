@@ -296,3 +296,6 @@ EQUIPMENT_BACKUP_WARN_BYTES = max(
 EQUIPMENT_DB_FREELIST_WARN_BYTES = max(
     0, int(os.getenv("EQUIPMENT_DB_FREELIST_WARN_BYTES", str(25 * 1024 * 1024)))
 )
+
+SHOP_TESTERS = frozenset(x.strip() for x in os.getenv("SHOP_TESTERS","").split(",") if x.strip().isdigit())
+SHOP_SUPPORT = os.getenv("SHOP_SUPPORT","")

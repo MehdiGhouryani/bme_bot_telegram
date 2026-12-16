@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {useEffect, useState} from "react";
 import {getWebSession} from "@/lib/telegram-session";
 import {apiRequest, ApiError} from "@/lib/api";
@@ -43,6 +44,7 @@ export default function Shop(){
     return ()=>{abort.abort();window.removeEventListener("studentsbme:session-expired",clear);window.removeEventListener("studentsbme:auth-changed",clear)};
   },[]);
   return <section className="container shop">
+    <Link href="/admin">بازگشت به پنل مدیریت</Link>
     <h1>مدیریت فروشگاه</h1>
     {state ? <Editor key={state.revision} state={state} saved={setState}/> :
       <p role="status">{error||"بررسی دسترسی…"}</p>}

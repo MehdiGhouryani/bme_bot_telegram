@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 from . import config, logging_setup
+from .handlers import shop
 from .db.app_connection import setup_users_database
 from .db.maintenance_repository import setup_tables as setup_maintenance_tables
 from .db.equipment_operation_ledger import flush_pending_admin_audits
@@ -128,10 +129,16 @@ _BUTTON_HANDLERS = {
 }
 
 
+if config.SHOP_TESTERS:
+    _BUTTON_HANDLERS[reply_keyboards.SHOP_TEXT] = shop.handle
+
+
 @with_update_correlation
 @membership.membership_required
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
+    if config.SHOP_TESTERS and text.startswith("TEST-") and len(text) == 21 and str(update.effective_user.id) in config.SHOP_TESTERS:
+        return await shop.handle(update, context)
     handler = _BUTTON_HANDLERS.get(text)
 
     if handler:
@@ -166,6 +173,8 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     data = query.data
+    if isinstance(data, str) and data.startswith("shop:"):
+        return await shop.handle(update, context)
 
     # مسیریابی تجهیزات پیش از answer عمومی انجام می‌شود تا هندلر خودش بتواند
     # هشدار خطا/محتوای مفقود را به‌صورت callback alert برگرداند.

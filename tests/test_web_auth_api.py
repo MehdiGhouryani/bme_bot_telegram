@@ -691,12 +691,13 @@ def test_shop_versions_and_restore(tmp_path):
 
     settings = replace(make_auth_settings(tmp_path), main_admin_id="42")
     applied, backup = asyncio.run(migrate(settings))
-    assert applied == (1,) and asyncio.run(migrate(settings))[0] == ()
+    assert applied == (1, 2) and asyncio.run(migrate(settings))[0] == ()
     url = "/api/v1/admin/shop"
     with TestClient(create_app(settings)) as client:
         assert client.get(url).status_code == 401
         login_web_client(client, settings)
         assert client.get(url + "/access").json() == {"owner": True}
+        assert client.get("/api/v1/admin/access").json() == {"owner": True}
         state = client.get(url).json()
         data = state["catalog"]
         assert len(state["preview"]) == 5
@@ -751,7 +752,7 @@ def test_shop_fresh(tmp_path):
     from bme_web.shop_migrate import migrate
 
     settings = replace(make_auth_settings(tmp_path), users_db_path=tmp_path / "fresh.db")
-    assert asyncio.run(migrate(settings)) == ((1,), None)
+    assert asyncio.run(migrate(settings)) == ((1, 2), None)
 
 
 def test_shop_callback_and_format():

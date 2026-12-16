@@ -427,7 +427,7 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return {"ok": True}
 
-    async def shop_identity(request: Request):
+    async def admin_identity(request: Request):
         token = request.cookies.get(SESSION_COOKIE_NAME)
         session = await _require_auth_enabled(request).get_session(token) if token else None
         if not session:
@@ -441,15 +441,16 @@ def create_app(
             raise HTTPException(403, "دسترسی ندارید")
         return session.user_id, owner
 
+    @router.get("/admin/access")
     @router.get("/admin/shop/access")
-    async def shop_access(request: Request, response: Response):
+    async def admin_access(request: Request, response: Response):
         response.headers["Cache-Control"] = "no-store"
-        _, owner = await shop_identity(request)
+        _, owner = await admin_identity(request)
         return {"owner": owner}
 
     @router.get("/admin/shop")
     async def shop_read(request: Request, response: Response):
-        actor, owner = await shop_identity(request)
+        actor, owner = await admin_identity(request)
         response.headers["Cache-Control"] = "no-store"
         try:
             state = await asyncio.to_thread(drafts, config.users_db_path.resolve(), actor)
@@ -460,7 +461,7 @@ def create_app(
     @router.post("/admin/shop")
     async def shop_edit(request: Request, response: Response):
         _require_same_origin(request)
-        actor, owner = await shop_identity(request)
+        actor, owner = await admin_identity(request)
         response.headers["Cache-Control"] = "no-store"
         if not owner:
             raise HTTPException(403, "ویرایش فقط برای مدیر اصلی مجاز است")

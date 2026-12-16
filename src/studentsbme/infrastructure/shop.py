@@ -18,6 +18,19 @@ MIGRATIONS = (
             + "')",
         ),
     ),
+    Migration(
+        version=2,
+        name="shop_sandbox_orders",
+        statements=(
+            """CREATE TABLE shop_trials(
+        code TEXT PRIMARY KEY, actor INTEGER NOT NULL, plan TEXT NOT NULL,
+        revision INTEGER NOT NULL REFERENCES shop_versions(revision),
+        snapshot TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
+        accepted INTEGER, cancelled INTEGER, CHECK(expires>created))""",
+            "CREATE INDEX shop_owner ON shop_trials(actor,accepted DESC,code)",
+            "CREATE INDEX shop_slots ON shop_trials(plan,expires) WHERE accepted IS NOT NULL AND cancelled IS NULL",
+        ),
+    ),
 )
 
 

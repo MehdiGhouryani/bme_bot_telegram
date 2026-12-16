@@ -16,6 +16,9 @@
 # تایپ مجدد رشته)، این خطر از بین می‌رود.
 
 from telegram import KeyboardButton, ReplyKeyboardMarkup
+from .. import config
+
+SHOP_TEXT = "🛍 فروشگاه"
 
 # --- منوی اصلی ---
 EDUCATION_TEXT = "📚 آموزش"
@@ -57,6 +60,9 @@ MAIN_MENU_BUTTONS = [
     [KeyboardButton(SUGGESTION_TEXT)],
 ]
 
+if config.SHOP_TESTERS:
+    MAIN_MENU_BUTTONS.append([KeyboardButton(SHOP_TEXT)])
+
 EDUCATION_MENU_BUTTONS = [
     [KeyboardButton(MEDICAL_EQUIPMENT_TEXT), KeyboardButton(SENSORS_COMPONENTS_TEXT)],
     [KeyboardButton(BACK_TO_MAIN_TEXT)],
@@ -87,6 +93,7 @@ TOOLS_MENU_BUTTONS = [
 # تپ رو دکمه‌های ناوبری وسط ویرایش، هرکدوم جدا باعث تلاش برای ذخیره‌ی
 # متن دکمه به‌جای محتوای واقعی می‌شد.
 ALL_MENU_BUTTON_TEXTS = frozenset({
+    *([SHOP_TEXT] if config.SHOP_TESTERS else []),
     EDUCATION_TEXT, FAQ_TEXT, SUGGESTION_TEXT, AI_ASK_TEXT, TOOLS_TEXT,
     MEDICAL_EQUIPMENT_TEXT, SENSORS_COMPONENTS_TEXT,
     SENSORS_TEXT, COMPONENTS_TEXT,
@@ -104,7 +111,9 @@ def _reply_keyboard(buttons, *, one_time: bool = False) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(buttons, resize_keyboard=True, one_time_keyboard=one_time)
 
 
-def main_menu_keyboard(one_time: bool = False) -> ReplyKeyboardMarkup:
+def main_menu_keyboard(one_time: bool = False, actor=None) -> ReplyKeyboardMarkup:
+    if config.SHOP_TESTERS and str(actor) not in config.SHOP_TESTERS:
+        return _reply_keyboard(MAIN_MENU_BUTTONS[:-1], one_time=one_time)
     return _reply_keyboard(MAIN_MENU_BUTTONS, one_time=one_time)
 
 

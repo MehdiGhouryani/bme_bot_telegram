@@ -39,7 +39,7 @@ export function SiteHeader() {
 
   useEffect(() => {
     const controller = new AbortController();
-    if (session) void apiRequest("/admin/shop/access", {signal: controller.signal})
+    if (session) void apiRequest("/admin/access", {signal: controller.signal})
       .then(() => { if (!controller.signal.aborted) setCanManage(true); })
       .catch(() => { if (!controller.signal.aborted) setCanManage(false); });
     return () => controller.abort();
@@ -168,7 +168,7 @@ export function SiteHeader() {
                 <div id="account-panel" className="account-panel" hidden={!accountOpen}>
                   <strong>{fullName}</strong>
                   {session.username && <small dir="ltr">@{session.username}</small>}
-                  {canManage && <Link href="/admin/shop" onClick={() => setAccountOpen(false)}>مدیریت فروشگاه</Link>}
+                  {canManage && <Link href="/admin" onClick={() => setAccountOpen(false)}>پنل مدیریت</Link>}
                   <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? "در حال خروج…" : "خروج از حساب"}</button>
                   {logoutError && <p role="alert">{logoutError}</p>}
                 </div>

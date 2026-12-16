@@ -50,7 +50,7 @@ class Catalog(Model):
     full: Text
     buttons: list[Button] = Field(max_length=150)
 
-    def preview(self):
+    def preview(self, pricing=None):
         items = {b.id: b for b in self.buttons}
         if len(items) != len(self.buttons):
             raise ValueError("شناسه تکراری")
@@ -102,6 +102,8 @@ class Catalog(Model):
                 rate_toman="—",
                 rate_time="—",
             )
+            if pricing:
+                values.update(pricing(b.price))
             for name in ("summary", "full"):
                 texts = [getattr(x, name) for x in [*chain, self] if getattr(x, name)]
                 result.setdefault(b.id, {})[name] = [render(t, values) for t in texts][0]
