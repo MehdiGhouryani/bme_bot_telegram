@@ -129,6 +129,16 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
     void send();
   }
 
+  function stop() {
+    const controller = active.current;
+    if (!controller) return;
+    active.current = null;
+    controller.abort();
+    setBusy(false);
+    setRetry(true);
+    setError("درخواست متوقف شد. اگر پردازش شروع شده باشد، سهمیه مصرف می‌شود.");
+  }
+
   async function send() {
     const question = input.trim();
     if (!question || active.current) return;
@@ -153,15 +163,13 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
       setInput("");
     } catch (reason) {
       if (active.current !== controller) return;
-      if (!controller.signal.aborted && reason instanceof ApiError && reason.status === 401) {
+      if (reason instanceof ApiError && reason.status === 401) {
         onExpired();
         return;
       }
       const status = reason instanceof ApiError ? reason.status : 0;
-      setRetry(controller.signal.aborted || !status || status >= 500);
-      setError(controller.signal.aborted
-        ? "درخواست متوقف شد. اگر پردازش شروع شده باشد، سهمیه مصرف می‌شود."
-        : status === 429 && reason instanceof ApiError ? reason.message
+      setRetry(!status || status >= 500);
+      setError(status === 429 && reason instanceof ApiError ? reason.message
         : status === 404 ? "تجهیز پیدا نشد. زمینه تجهیز را حذف کنید."
         : status === 0 ? "ارتباط قطع شد. پیش از ارسال مجدد سهمیه را بررسی کنید."
         : "پاسخ‌گویی ممکن نشد. کمی بعد دوباره تلاش کنید.");
@@ -205,8 +213,8 @@ function Conversation({ initialEquipmentId, onExpired }: { initialEquipmentId: s
       <form className="chat-composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="assistant-input">متن پرسش</label>
         <textarea id="assistant-input" rows={2} maxLength={4000} value={input} onChange={(event) => { setInput(event.target.value); setRetry(false); setError(""); }} placeholder="سؤالت را اینجا بنویس..." disabled={busy} />
-        {busy ? <button className="button button-outline" type="button" onClick={() => active.current?.abort()}>توقف</button> :
-          <button className="button button-primary" type="submit" disabled={!input.trim()}>ارسال <span aria-hidden="true">↑</span></button>}
+        {busy ? <button key="stop" className="button button-outline" type="button" onClick={stop}>توقف</button> :
+          <button key="send" className="button button-primary" type="submit" disabled={!input.trim()}>ارسال <span aria-hidden="true">↑</span></button>}
       </form>
       <p className="chat-disclaimer">پاسخ‌ها آموزشی‌اند و جایگزین دفترچه سازنده، دستورالعمل ایمنی یا نظر متخصص مسئول نیستند.</p>
     </div>

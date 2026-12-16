@@ -86,13 +86,14 @@ def check_assistant(page: Page) -> None:
     page.route(me, lambda route: route.fulfill(json=identity))
     page.route(quota, lambda route: route.fulfill(json={"daily_limit": 5, "remaining": 4}))
     attempts = []
+    delayed = []
 
     def respond(route):
         attempts.append(route.request.post_data_json)
         if len(attempts) == 2:
             route.abort()
         elif len(attempts) == 4:
-            return
+            delayed.append(route)
         elif len(attempts) == 5:
             route.fulfill(status=401, json={"detail": "expired"})
         else:
@@ -124,7 +125,10 @@ def check_assistant(page: Page) -> None:
         send.click()
     page.get_by_role("button", name="توقف", exact=True).click()
     expect(page.locator(".chat-error")).to_contain_text("متوقف شد")
+    delayed[0].fulfill(json={"answer": "پاسخ دیررس", "model": "fake"})
+    expect(field).to_be_enabled()
     expect(field).to_have_value("سه")
+    assert len(attempts) == 4
     expect(page.locator(".from-user")).to_have_count(2)
     page.locator(".chat-error button").click()
     expect(page.locator(".auth-required")).to_contain_text("نشست شما پایان یافته")
