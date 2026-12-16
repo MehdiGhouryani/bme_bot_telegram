@@ -37,3 +37,9 @@
 
 ## تحویل
 گزارش فشرده: تغییرات، تست و CI، ریسک/مانع، گام بعدی. کامنت‌ها کوتاه؛ logها تشخیصی و بدون داده حساس. ادعای آمادگی Production فقط با شواهد staging، backup/restore و smoke واقعی مجاز است.
+
+## Audit tooling
+- `.github/workflows/ai-readiness-audit.yml` runs Gitleaks against the full reachable Git history and runs Vulture/Knip as candidate-only dead-code checks. Review the sanitized secret summary and dead-code artifacts; never print secret values.
+- Static dead-code findings are candidates, not deletion instructions. Preserve dynamically registered handlers, routes, plugin entry points and framework conventions until references are proven absent.
+- `web/knip.json` ignores only `server-only`: Next.js handles this environment marker internally and documents installing it as optional. Do not generalize this exception to other dependencies.
+
