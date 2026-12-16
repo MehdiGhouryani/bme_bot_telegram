@@ -91,6 +91,23 @@ async def test_app_and_equipment_connections_point_to_different_configured_paths
 
 
 @pytest.mark.asyncio
+async def test_foreign_keys_are_enabled_for_users_db_connections_only(tmp_path, monkeypatch):
+    users_path = tmp_path / "users-fk.db"
+    equipment_path = tmp_path / "equipment-fk.db"
+    equipment_path.touch()
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(users_path))
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(equipment_path))
+
+    async with app_connection.get_connection() as conn:
+        async with conn.execute("PRAGMA foreign_keys") as cursor:
+            assert (await cursor.fetchone())[0] == 1
+
+    async with equipment_connection.get_connection() as conn:
+        async with conn.execute("PRAGMA foreign_keys") as cursor:
+            assert (await cursor.fetchone())[0] == 0
+
+
+@pytest.mark.asyncio
 async def test_setup_users_database_propagates_unexpected_migration_errors(monkeypatch):
     from contextlib import asynccontextmanager
 
