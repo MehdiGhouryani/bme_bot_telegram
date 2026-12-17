@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent))
 
 import sqlite3
@@ -20,9 +21,13 @@ def prepare(tmp_path):
         db.execute("ALTER TABLE users ADD COLUMN last_seen_at TEXT")
         db.execute("UPDATE users SET username='test_user' WHERE user_id=42")
         db.execute("INSERT INTO users(user_id,username,is_banned) VALUES (43,'second',1)")
-        db.execute("INSERT INTO feature_usage(user_id,feature,timestamp) VALUES (42,'ocr',datetime('now'))")
+        db.execute(
+            "INSERT INTO feature_usage(user_id,feature,timestamp) VALUES (42,'ocr',datetime('now'))"
+        )
         for name in FEATURES:
-            db.execute(f"CREATE TABLE IF NOT EXISTS {name}_usage(user_id INTEGER,request_count INTEGER,last_request_date TEXT)")
+            db.execute(
+                f"CREATE TABLE IF NOT EXISTS {name}_usage(user_id INTEGER,request_count INTEGER,last_request_date TEXT)"
+            )
         db.execute("INSERT INTO ocr_usage VALUES (42,3,'2026-01-01')")
     return settings
 
@@ -30,28 +35,102 @@ def prepare(tmp_path):
 def test_admin_views_authorization_search_and_usage(tmp_path):
     settings = prepare(tmp_path)
     with TestClient(create_app(settings)) as client:
-        assert client.get('/api/v1/admin/users').status_code == 401
+        assert client.get("/api/v1/admin/users").status_code == 401
         login_web_client(client, settings)
-        overview = client.get('/api/v1/admin/overview')
-        assert overview.status_code == 200 and overview.headers['cache-control'] == 'no-store'
-        assert overview.json()['users'] == 2 and overview.json()['banned'] == 1
-        assert overview.json()['usage'] == [{'feature': 'ocr', 'count': 1}]
-        assert client.get('/api/v1/admin/users?q=42').json()['items'][0]['username'] == 'test_user'
-        assert client.get('/api/v1/admin/users?q=test_').json()['items'][0]['id'] == 42
-        assert client.get('/api/v1/admin/users?q=%25').json()['items'] == []
-        assert client.get('/api/v1/admin/users/42/usage').json()['ocr']['count'] == 3
-        assert client.get('/api/v1/admin/users/999/usage').status_code == 404
-        assert client.get('/api/v1/admin/overview?days=91').status_code == 422
+        overview = client.get("/api/v1/admin/overview")
+        assert overview.status_code == 200 and overview.headers["cache-control"] == "no-store"
+        assert overview.json()["users"] == 2 and overview.json()["banned"] == 1
+        assert overview.json()["usage"] == [{"feature": "ocr", "count": 1}]
+        assert client.get("/api/v1/admin/users?q=42").json()["items"][0]["username"] == "test_user"
+        assert client.get("/api/v1/admin/users?q=test_").json()["items"][0]["id"] == 42
+        assert client.get("/api/v1/admin/users?q=%25").json()["items"] == []
+        assert client.get("/api/v1/admin/users/42/usage").json()["ocr"]["count"] == 3
+        assert client.get("/api/v1/admin/users/999/usage").status_code == 404
+        assert client.get("/api/v1/admin/overview?days=91").status_code == 422
 
 
 def test_non_admin_and_incomplete_schema_fail_closed(tmp_path):
-    settings = replace(prepare(tmp_path), main_admin_id='99', admin_ids=())
+    settings = replace(prepare(tmp_path), main_admin_id="99", admin_ids=())
     with TestClient(create_app(settings)) as client:
         login_web_client(client, settings)
-        assert client.get('/api/v1/admin/users').status_code == 403
-    settings = replace(settings, main_admin_id='42')
+        assert client.get("/api/v1/admin/users").status_code == 403
+    settings = replace(settings, main_admin_id="42")
     with sqlite3.connect(settings.users_db_path) as db:
-        db.execute('DROP TABLE feature_usage')
+        db.execute("DROP TABLE feature_usage")
     with TestClient(create_app(settings)) as client:
         login_web_client(client, settings)
-        assert client.get('/api/v1/admin/overview').status_code == 503
+        assert client.get("/api/v1/admin/overview").status_code == 503
+
+
+def test_management_authorization_conflicts_and_audit(tmp_path):
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS admins(user_id INTEGER PRIMARY KEY,added_by INTEGER,added_at TEXT)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS admin_actions(id INTEGER PRIMARY KEY,admin_id INTEGER,action TEXT,target TEXT,timestamp TEXT)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS feature_limits(feature_name TEXT PRIMARY KEY,daily_limit INTEGER,cooldown_seconds INTEGER,unit TEXT)"
+        )
+        db.execute("INSERT OR REPLACE INTO feature_limits VALUES('ocr',5,60,'count')")
+        db.execute("INSERT INTO admins VALUES(43,42,'2026-01-01')")
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        url = "/api/v1/admin/management"
+        payload = {"action": "ban", "user_id": 43, "expected": True, "banned": False}
+        assert client.post(url, json=payload).status_code == 403
+        client.headers.update({"Origin": "http://testserver"})
+        assert client.post(url, json=payload).status_code == 200
+        assert client.post(url, json=payload).status_code == 409
+        assert (
+            client.post(url, json={**payload, "expected": False, "banned": True}).status_code == 403
+        )
+        command = {
+            "action": "limit",
+            "feature": "ocr",
+            "daily": 8,
+            "cooldown": 10,
+            "expected_daily": 5,
+            "expected_cooldown": 60,
+        }
+        assert client.post(url, json=command).status_code == 200
+        assert client.post(url, json=command).status_code == 409
+        assert (
+            next(x for x in client.get("/api/v1/admin/limits").json() if x["feature"] == "ocr")[
+                "daily"
+            ]
+            == 8
+        )
+        with sqlite3.connect(settings.users_db_path) as db:
+            assert db.execute("SELECT action FROM admin_actions ORDER BY id").fetchall() == [
+                ("unban_user",),
+                ("update_feature_limit",),
+            ]
+            db.execute("UPDATE web_sessions SET created_at=unixepoch()-901")
+        assert (
+            client.post(
+                url, json={**command, "expected_daily": 8, "expected_cooldown": 10}
+            ).status_code
+            == 403
+        )
+
+
+def test_audit_failure_rolls_back_management(tmp_path):
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS admins(user_id INTEGER PRIMARY KEY,added_by INTEGER,added_at TEXT)"
+        )
+        db.execute("DROP TABLE IF EXISTS admin_actions")
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        result = client.post(
+            "/api/v1/admin/management",
+            json={"action": "ban", "user_id": 43, "expected": True, "banned": False},
+            headers={"Origin": "http://testserver"},
+        )
+        assert result.status_code == 503
+    with sqlite3.connect(settings.users_db_path) as db:
+        assert db.execute("SELECT is_banned FROM users WHERE user_id=43").fetchone() == (1,)

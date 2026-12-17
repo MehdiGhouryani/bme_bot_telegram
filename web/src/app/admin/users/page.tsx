@@ -13,7 +13,7 @@ const labels:Record<string,string>={ai:"دستیار",ocr:"تصویر",stt:"صو
 export default function Users(){
   const [query,setQuery]=useState("");const [search,setSearch]=useState("");const [page,setPage]=useState(0);
   const [data,setData]=useState<Page>();const [selected,setSelected]=useState<User>();
-  const [usage,setUsage]=useState<Counts>();const [error,setError]=useState("");
+  const [usage,setUsage]=useState<Counts>();const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
     function clear(){controller.abort();setData(undefined);setSelected(undefined);setUsage(undefined);setError("نشست تغییر کرد. دوباره وارد شوید.")}
@@ -30,6 +30,10 @@ export default function Users(){
       .then(result=>{if(!controller.signal.aborted)setUsage(result)}).catch(()=>{if(!controller.signal.aborted)setError("مصرف کاربر در دسترس نیست.")});
     return ()=>controller.abort();
   },[selected]);
+  async function toggle(){
+    if(!selected||!confirm(selected.banned?"کاربر از مسدودی خارج شود؟":"کاربر مسدود شود؟"))return;
+    setBusy(true);setError("");try{await apiRequest("/admin/management",{method:"POST",body:JSON.stringify({action:"ban",user_id:selected.id,expected:!!selected.banned,banned:!selected.banned})});const updated={...selected,banned:selected.banned?0:1};setSelected(updated);setData(current=>current?{...current,items:current.items.map(item=>item.id===updated.id?updated:item)}:current)}catch(e){setError(e instanceof Error?e.message:"عملیات ثبت نشد.")}finally{setBusy(false)}
+  }
   return <section className="container shop"><Link href="/admin">بازگشت به مدیریت</Link><h1>کاربران</h1>
     <form onSubmit={e=>{e.preventDefault();setSelected(undefined);setData(undefined);setPage(0);setSearch(query)}}>
       <label>جست‌وجو با شناسه یا نام کاربری<input value={query} maxLength={64} onChange={e=>setQuery(e.target.value)}/></label><button>جست‌وجو</button>
@@ -40,6 +44,6 @@ export default function Users(){
       <ul>{data.items.map(user=><li key={user.id}><button onClick={()=>{setUsage(undefined);setSelected(user)}}>{user.username||"بدون نام کاربری"} · {user.id}</button> · {user.banned?"مسدود":"فعال"}</li>)}</ul>
       <nav aria-label="صفحه‌بندی کاربران"><button disabled={page===0} onClick={()=>{setData(undefined);setPage(x=>x-1)}}>قبلی</button> <span>صفحه {page+1}</span> <button disabled={!data.has_more} onClick={()=>{setData(undefined);setPage(x=>x+1)}}>بعدی</button></nav></>}
     {selected&&<article><h2>کاربر {selected.id}</h2><p>عضویت {selected.joined||"نامشخص"} · آخرین فعالیت {selected.last_seen||"نامشخص"}</p>
-      <h3>آخرین مصرف ثبت‌شده</h3>{usage?<ul>{Object.entries(usage).map(([key,value])=><li key={key}>{labels[key]||key} · {value.count} · {value.date||"بدون تاریخ"}</li>)}</ul>:<p>در حال دریافت…</p>}</article>}
+      <button disabled={busy} onClick={()=>void toggle()}>{selected.banned?"رفع مسدودی":"مسدودسازی"}</button><h3>آخرین مصرف ثبت‌شده</h3>{usage?<ul>{Object.entries(usage).map(([key,value])=><li key={key}>{labels[key]||key} · {value.count} · {value.date||"بدون تاریخ"}</li>)}</ul>:<p>در حال دریافت…</p>}</article>}
   </section>;
 }
