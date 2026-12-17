@@ -52,7 +52,7 @@ from studentsbme.infrastructure.sqlite_backup import create_equipment_backup
 from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthService
 
 from .ai_connection import ClientDisconnected, ask_until_disconnect
-from . import registry_api
+from . import registry_api, admin_overview
 from studentsbme.registry import runtime
 from .middleware import RequestContextMiddleware, request_id_context
 from .settings import WebSettings
@@ -830,6 +830,7 @@ def create_app(
         return request.app.state.education_components
 
     registry_api.register(router, config.users_db_path.resolve(), admin_identity, _require_same_origin, SESSION_COOKIE_NAME)
+    admin_overview.register(router, config.users_db_path.resolve(), admin_identity)
     application.include_router(router)
     return application
 
