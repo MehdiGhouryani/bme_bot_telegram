@@ -35,6 +35,41 @@ stack.prepare(cfg, False)
 asyncio.run(stack.verify())
 with sqlite3.connect(cfg.users_db_path) as db:
     assert db.execute("SELECT user_id FROM users").fetchall() == [(123,)]
+from fastapi.testclient import TestClient
+from bme_web.app import app
+from bme_bot.handlers import start
+from bme_bot.db import users_repository, feature_limits_repository, admins_repository, ai_usage_repository
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
+
+async def sync_checks(repo):
+    await admins_repository.add_admin(123, 1)
+    assert "123" in await repo.get_dynamic_admin_ids()
+    await admins_repository.remove_admin(123)
+    assert "123" not in await repo.get_dynamic_admin_ids()
+    await feature_limits_repository.set_daily_limit("ai", 1)
+    assert await repo.daily_quota(123) == (1, 1)
+    ok, _, reservation = await repo.reserve_ai_usage(123)
+    assert ok
+    assert await repo.complete_ai_reservation(reservation)
+    assert not (await ai_usage_repository.check_ai_limit(123))[0]
+    assert await repo.daily_quota(123) == (1, 0)
+
+origin = "https://example.org"
+with TestClient(app, base_url=origin, headers={"Origin": origin}) as client:
+    link = client.post("/api/v1/auth/telegram/link/start").json()
+    payload = parse_qs(urlsplit(link["deep_link"]).query)["start"][0]
+    update = SimpleNamespace(effective_user=SimpleNamespace(id=123, username="tester"),
+                             effective_chat=SimpleNamespace(id=123, type="private"),
+                             effective_message=SimpleNamespace(reply_text=AsyncMock()))
+    asyncio.run(start.start(update, SimpleNamespace(args=[payload], user_data={})))
+    result = client.post("/api/v1/auth/telegram/link/complete", json={"request_id": link["request_id"]})
+    assert result.json()["user_id"] == 123
+    assert client.get("/api/v1/auth/me").status_code == 200
+    asyncio.run(sync_checks(app.state.ai_usage_repository))
+    asyncio.run(users_repository.set_banned(123, True))
+    assert client.get("/api/v1/auth/me").status_code == 401
 assert "Token" not in stack.web_env()
 for bad in (str(cfg.equipment_db_path), str(cfg.users_db_path) + ".other"):
     os.environ["WEB_USERS_DB_PATH"] = bad

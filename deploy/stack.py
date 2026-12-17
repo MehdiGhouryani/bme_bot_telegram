@@ -158,7 +158,7 @@ def web_env():
 def main(mode):
     os.umask(0o077)
     cfg = configure()
-    with (ROOT / ".stack.lock").open("a") as lock:
+    with os.fdopen(9, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for port in (3000, 8000):
             with socket.socket() as sock:
