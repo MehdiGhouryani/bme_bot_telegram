@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { equipmentVisuals } from "@/lib/equipment-visuals";
+import { DeviceCard, DeviceArt, LibraryBar, feedback, nameOf } from "./device-library";
+import { categoryArt } from "@/lib/category-art";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest, type EquipmentCategory, type EquipmentPage } from "@/lib/api";
 
@@ -30,6 +31,29 @@ export function EquipmentBrowser({
   const [result, setResult] = useState<EquipmentPage | null>(initialResult);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
+
+  const [suggest, setSuggest] = useState(false);
+  const [matches, setMatches] = useState<EquipmentPage["items"]>([]);
+  const [choice, setChoice] = useState(-1);
+  const term = query.trim();
+  useEffect(() => {
+    if (!suggest || !term) return;
+    const c = new AbortController();
+    const params = new URLSearchParams({q: term, page_size: "5"});
+    if (categoryId) params.set("category_id", categoryId);
+    const timer = setTimeout(() => {
+      apiRequest<EquipmentPage>("/equipment?" + params, {signal:c.signal})
+        .then(data => { if (!c.signal.aborted) setMatches(data.items); })
+        .catch(() => { if (!c.signal.aborted) setMatches([]); });
+    }, 230);
+    return () => { clearTimeout(timer); c.abort(); };
+  }, [term, categoryId, suggest]);
+
+  function dismiss() {
+    setChoice(-1);
+    setMatches([]);
+    setSuggest(false);
+  }
 
   const categoriesLoaded = useRef(initialCategories.length > 0);
   const current = { q: appliedQuery, categoryId, page };
@@ -94,11 +118,18 @@ export function EquipmentBrowser({
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (suggest && matches[choice]) {
+      document.getElementById("match-" + choice)?.click();
+      return;
+    }
+    dismiss();
     setPage(1);
     setAppliedQuery(query.trim());
   }
 
   function selectCategory(nextCategoryId: string) {
+    dismiss();
+    feedback();
     setCategoryId(nextCategoryId);
     setPage(1);
   }
@@ -109,6 +140,7 @@ export function EquipmentBrowser({
   }
 
   function clearSearch() {
+    dismiss();
     setQuery("");
     setAppliedQuery("");
     setPage(1);
@@ -132,12 +164,28 @@ export function EquipmentBrowser({
   return (
     <div className="catalog-layout">
       <div className="catalog-main" aria-busy={loading}>
-        <form className="search-panel" onSubmit={submitSearch}>
+        <form className="search-panel" onSubmit={submitSearch}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); }}
+          onKeyDown={e => {
+            if (e.key === "Escape") dismiss();
+            if (matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              setChoice(i => e.key === "ArrowDown" ? (i + 1) % matches.length : i <= 0 ? matches.length - 1 : i - 1);
+            }
+          }}>
           <label className="search-field">
             <span aria-hidden="true">⌕</span>
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              id="device-query" autoComplete="off"
+              aria-autocomplete="list" aria-controls={matches.length ? "device-options" : undefined}
+              aria-activedescendant={choice >= 0 ? "match-" + choice : undefined}
+              onChange={event => {
+                setQuery(event.target.value);
+                setChoice(-1);
+                setMatches([]);
+                setSuggest(true);
+              }}
               placeholder="نام فارسی یا انگلیسی دستگاه"
               type="search"
               dir="auto"
@@ -158,6 +206,17 @@ export function EquipmentBrowser({
           <button className="button button-primary" type="submit">
             جست‌وجو
           </button>
+          {suggest && matches.length > 0 && (
+            <div className="device-options" id="device-options" role="listbox" aria-label="پیشنهاد دستگاه">
+              {matches.map((item, index) => (
+                <Link id={"match-" + index} key={item.id} role="option" aria-selected={choice === index}
+                  prefetch={false} onMouseDown={e => e.preventDefault()}
+                  href={"/equipment/" + encodeURIComponent(item.id) + catalogSuffix({q: term, categoryId, page: 1})}>
+                  <DeviceArt id={item.id} size={26}/>{nameOf(item)}
+                </Link>
+              ))}
+            </div>
+          )}
         </form>
 
         <div className="catalog-filter">
@@ -172,6 +231,16 @@ export function EquipmentBrowser({
           </select>
           {(categoryId || appliedQuery) && <button type="button" className="filter-reset" onClick={resetFilters}>پاک کردن</button>}
         </div>
+        {categories.length > 0 && <div className="category-strip" role="group" aria-label="مرور تصویری دسته‌ها">
+          {categories.filter(c => c.device_count > 0).map(c => (
+            <button type="button" key={c.id} aria-pressed={categoryId === c.id}
+              onClick={() => selectCategory(categoryId === c.id ? "" : c.id)}>
+              <DeviceArt id={categoryArt[c.id]} size={28}/>
+              <span>{c.label}</span>
+            </button>
+          ))}
+        </div>}
+        <LibraryBar backHref={"/equipment" + suffix}/>
         <div className="results-heading" tabIndex={-1} aria-live="polite">
           <div>
             <h2>{heading}</h2>
@@ -227,29 +296,7 @@ export function EquipmentBrowser({
         {!loading && !error && result && result.items.length > 0 && (
           <>
             <div className="equipment-grid">
-              {result.items.map((item) => {
-                const visual = equipmentVisuals[item.id];
-                return (
-                <Link
-                  href={`/equipment/${encodeURIComponent(item.id)}${suffix}`}
-                  className="equipment-card"
-                  key={item.id}
-                >
-                  <span className="equipment-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" width="34" height="34" data-device-icon={visual ? item.id : "fallback"}>
-                      <path d={visual?.path ?? "M5 7h22v18H5zM9 16h14m-7-7v14"} />
-                    </svg>
-                  </span>
-                  <div className="equipment-card-copy">
-                    <h3>{item.id === "xray" ? "رادیوگرافی" : item.id === "ct_scan" ? "سی‌تی اسکن" : item.label.replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*/g, " ").trim()}</h3>
-                    <span className="equipment-card-id" lang="en" dir="ltr">{visual?.english ?? item.id.replaceAll("_", " ")}</span>
-                    <span className="equipment-card-category">{item.category_path.at(-1)}</span>
-                  </div>
-                  <span className="card-arrow" aria-hidden="true">
-                    ←
-                  </span>
-                </Link>
-              ); })}
+              {result.items.map(item => <DeviceCard item={item} key={item.id} suffix={suffix}/> )}
             </div>
 
             <nav className="pagination" aria-label="صفحه‌بندی تجهیزات">
