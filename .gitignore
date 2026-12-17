@@ -122,3 +122,8 @@ docker-compose.override.yml
 *.sqlite
 *.sqlite3
 quiz_archive.jsonl
+*.bak
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
