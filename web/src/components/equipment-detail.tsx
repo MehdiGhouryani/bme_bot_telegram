@@ -36,14 +36,25 @@ export function EquipmentDetailView({ equipment, backHref }: { equipment: Equipm
         {fields.length === 0 ? (
           <div className="state-panel"><p>هنوز توضیحی برای این دستگاه ثبت نشده است.</p></div>
         ) : (
-          <div className="detail-fields">
-            {fields.map(([key, value], index) => (
-              <article className="detail-field" key={key}>
-                <span className="field-index">{String(index + 1).padStart(2, "0")}</span>
-                <div><h3>{FIELD_LABELS[key] || key.replaceAll("_", " ")}</h3><p>{value}</p></div>
-              </article>
-            ))}
-          </div>
+          <>
+            {fields.length > 1 && (
+              <nav aria-label="دسترسی سریع به بخش‌های دستگاه" style={{display:"flex", flexWrap:"wrap", gap:8, marginBlock:16}}>
+                {fields.map(([key], index) => (
+                  <a key={key} className="button button-outline button-small" href={`#field-${index}`}>
+                    {FIELD_LABELS[key] || key.replaceAll("_", " ")}
+                  </a>
+                ))}
+              </nav>
+            )}
+            <div className="detail-fields">
+              {fields.map(([key, value], index) => (
+                <article id={`field-${index}`} tabIndex={-1} style={{scrollMarginTop:"7rem"}} className="detail-field" key={key}>
+                  <span className="field-index">{String(index + 1).padStart(2, "0")}</span>
+                  <div><h3>{FIELD_LABELS[key] || key.replaceAll("_", " ")}</h3><p>{value}</p></div>
+                </article>
+              ))}
+            </div>
+          </>
         )}
         <p className="medical-disclaimer">اطلاعات این صفحه صرفاً برای آموزش است. برای کاربری، سرویس و ایمنی دستگاه، دفترچه سازنده و دستورالعمل مرکز درمانی ملاک است.</p>
       </div>

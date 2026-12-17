@@ -182,6 +182,12 @@ def check_catalog(page: Page) -> None:
     expect(page.locator(".detail-image-empty")).to_contain_text("بارگذاری تصویر ممکن نشد")
     page.locator(".detail-image-empty button").click()
     page.wait_for_function("document.querySelector('.detail-image img')?.naturalWidth > 0")
+    sections = page.locator("article.detail-field")
+    if sections.count() > 1:
+        shortcuts = page.get_by_role("navigation", name="دسترسی سریع به بخش‌های دستگاه").get_by_role("link")
+        expect(shortcuts).to_have_count(sections.count())
+        shortcuts.last.click()
+        expect(sections.last).to_be_in_viewport()
     expect(page.locator('.detail-title a')).to_have_attribute("href", "/assistant?equipment_id=ct_scan")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator('.breadcrumbs a[href^="/equipment"]').click()

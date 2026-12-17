@@ -149,6 +149,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
     ticket_open = [True]
     needs_review = [True]
     registry = {"revision": 0, "providers": [], "models": []}
+    greeting = dict(text="سلام", default_text="سلام", enabled=True, editable=True, revision="v1")
     equipment_text = ["متن قدیمی"]
     events = [
         {
@@ -196,6 +197,18 @@ def admin_acceptance(page: Page, output: Path) -> None:
             return route.fulfill(
                 json={"user_id": 42, "first_name": "مدیر", "expires_at": 4102444800}
             )
+        if path == "admin/overview":
+            from urllib.parse import parse_qs
+
+            days = int(parse_qs(urlparse(route.request.url).query)["days"][0])
+            return route.fulfill(json=dict(users=42, banned=0, days=days, usage=[dict(feature="ai", count=days)]))
+        if path == "admin/settings/greeting":
+            return route.fulfill(json=greeting)
+        if path == "admin/management" and method == "POST":
+            body = route.request.post_data_json
+            assert body == dict(action="welcome_text", revision="v1", text="سلام {name}")
+            greeting.update(text=body["text"], revision="v2")
+            return route.fulfill(json={"ok": True})
         if path == "admin/access":
             return route.fulfill(json={"owner": True})
         if path == "equipment":
@@ -316,6 +329,22 @@ def admin_acceptance(page: Page, output: Path) -> None:
     assert not failures, failures
     print("shop admin browser: order search, mock payment review, audit and 360px layout passed")
 
+    page.goto(WEB+"/admin")
+    meter = page.locator('meter[aria-label="دستیار هوشمند"]')
+    expect(meter).to_have_attribute("value", "7", timeout=15000)
+    page.get_by_role("button", name="۳۰ روز", exact=True).click()
+    expect(meter).to_have_attribute("value", "30")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="تنظیمات خوشامدگویی").click()
+    editor = page.get_by_label("متن پیام")
+    expect(editor).to_have_value("سلام")
+    editor.fill("سلام {name}")
+    expect(page.get_by_text("سلام علی", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="غیرفعال کردن")).to_be_disabled()
+    page.get_by_role("button", name="ذخیره پیام").click()
+    expect(page.get_by_text("ثبت شد. آخرین تنظیمات ربات نمایش داده می‌شود.")).to_be_visible()
+    assert greeting["revision"] == "v2"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.goto(WEB+"/admin")
     page.get_by_role("link", name="مدیریت مدل‌های هوش مصنوعی").click()
     expect(page.get_by_role("heading",name="مدیریت مدل‌های هوش مصنوعی")).to_be_visible(timeout=15000)
