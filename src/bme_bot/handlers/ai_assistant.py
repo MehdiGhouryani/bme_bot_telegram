@@ -68,7 +68,7 @@ async def send_error_to_admins(
 async def _require_ai_key_configured(
     context: ContextTypes.DEFAULT_TYPE, chat_id, *, context_label: str, user_id: int | None = None,
 ) -> bool:
-    if not ai_service.is_configured():
+    if not await ai_service.ready("general"):
         try:
             await context.bot.send_message(chat_id=chat_id, text=messages.AI_UNAVAILABLE)
         except Exception as e:

@@ -43,3 +43,21 @@ MIGRATIONS = (
         ),
     ),
 )
+
+MIGRATIONS += (
+    Migration(
+        2,
+        "text_routing",
+        (
+            "ALTER TABLE ai_route_models ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1))",
+            "ALTER TABLE ai_credentials ADD COLUMN quarantined INTEGER NOT NULL DEFAULT 0 CHECK(quarantined IN (0,1))",
+            """CREATE TABLE ai_provider_test_runs(
+            id INTEGER PRIMARY KEY, credential TEXT NOT NULL, model TEXT NOT NULL,
+            epoch INTEGER NOT NULL, actor INTEGER NOT NULL, created INTEGER NOT NULL,
+            result TEXT NOT NULL, duration_ms INTEGER)""",
+            "CREATE INDEX ai_last_probe ON ai_provider_test_runs(credential,model,id DESC)",
+            """CREATE TABLE ai_cooldowns(credential TEXT NOT NULL, model TEXT NOT NULL,
+             until_ts INTEGER NOT NULL, PRIMARY KEY(credential,model))""",
+        ),
+    ),
+)

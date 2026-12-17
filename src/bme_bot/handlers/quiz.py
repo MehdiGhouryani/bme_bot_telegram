@@ -293,7 +293,7 @@ async def _generate_and_send_quiz(
     chat_id = update.effective_chat.id
     user_id = update.effective_user.id
 
-    if not ai_service.is_configured():
+    if not await ai_service.ready("quiz"):
         await update.message.reply_text(messages.AI_UNAVAILABLE)
         await error_reporting.report_service_issue(
             context, "هیچ AI provider پیکربندی‌شده‌ای برای کوییز کلید قابل‌استفاده ندارد.",

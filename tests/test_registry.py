@@ -30,7 +30,7 @@ def settings(tmp_path, monkeypatch):
             "AI_CREDENTIALS_MASTER_KEY_" + version, base64.b64encode(os.urandom(32)).decode()
         )
     monkeypatch.setenv("AI_CREDENTIALS_ACTIVE_KEY_VERSION", "v1")
-    assert maintain(cfg, "migrate")["applied"] == (1,)
+    assert maintain(cfg, "migrate")["applied"] == (1, 2)
     return cfg
 
 
@@ -40,7 +40,7 @@ def change(cfg, **data):
 
 def test_install_backup_upgrade_and_isolation(tmp_path):
     cfg = SimpleNamespace(users_db_path=tmp_path / "u", equipment_db_path=tmp_path / "e")
-    assert maintain(cfg, "migrate") == {"applied": (1,), "backup": False}
+    assert maintain(cfg, "migrate") == {"applied": (1, 2), "backup": False}
     with sqlite3.connect(cfg.users_db_path) as db:
         assert db.execute("SELECT sum(include_legacy_fallback) FROM ai_routes").fetchone() == (5,)
         db.execute("CREATE TABLE sample(x)")

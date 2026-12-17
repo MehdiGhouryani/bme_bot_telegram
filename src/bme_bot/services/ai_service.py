@@ -7,6 +7,7 @@ import asyncio
 import logging
 
 import litellm
+from studentsbme.registry import runtime
 
 from .. import config
 from ..db import ai_token_usage_repository
@@ -110,7 +111,26 @@ def _usage_count(usage, field: str) -> int | None:
         return None
 
 
-async def ask(
+async def ready(label: str) -> bool:
+    return await runtime.ready(config.USERS_DB_PATH, label, is_configured())
+
+
+async def ask(user_question: str, system_prompt: str, *, max_tokens: int | None = None,
+              usage_label: str = "general") -> tuple[str, str]:
+    try:
+        return await runtime.ask(
+            config.USERS_DB_PATH, usage_label, system_prompt, user_question,
+            _resolve_output_token_limit(max_tokens), config.AI_REQUEST_TIMEOUT_SECONDS,
+            config.AI_CHAIN_TIMEOUT_SECONDS, ai_token_usage_repository.record_daily_usage,
+            lambda: _legacy_ask(user_question, system_prompt, max_tokens=max_tokens, usage_label=usage_label),
+        )
+    except AIServiceUnavailable:
+        raise
+    except SharedAIServiceUnavailable:
+        raise AIServiceUnavailable() from None
+
+
+async def _legacy_ask(
     user_question: str,
     system_prompt: str,
     *,
@@ -152,7 +172,7 @@ async def ask(
                 response = await call_with_breaker(breaker, _call_model)
             except Exception as exc:
                 last_error = exc
-                logger.warning("AI model [%s] failed; trying next provider: %s", model, exc)
+                logger.warning("AI model [%s] failed; error_type=%s", model, type(exc).__name__)
                 continue
 
             choice = response.choices[0]

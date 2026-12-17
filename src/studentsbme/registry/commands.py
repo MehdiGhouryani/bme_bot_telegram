@@ -41,7 +41,7 @@ class Stage(Existing):
 
 
 class Discard(Existing):
-    action: Literal["discard", "remove_provider"]
+    action: Literal["discard", "remove_provider", "revoke"]
 
 
 class Remove(Existing):
@@ -50,6 +50,28 @@ class Remove(Existing):
     route: Literal["general", "quiz", "jozve", "vision", "audio"]
 
 
+class Control(Existing):
+    action: Literal["probe", "enable", "disable"]
+    model_id: str = Field(pattern="^[a-f0-9]{32}$")
+    route: Literal["general", "quiz", "jozve"]
+
+
+class Priority(Existing):
+    action: Literal["priority"]
+    model_id: str = Field(pattern="^[a-f0-9]{32}$")
+    route: Literal["general", "quiz", "jozve"]
+    priority: int = Field(ge=1, le=999)
+
+
+class Fallback(Command):
+    action: Literal["fallback"]
+    route: Literal["general", "quiz", "jozve"]
+    legacy: bool
+
+
 COMMAND = TypeAdapter(
-    Annotated[Provider | Model | Stage | Discard | Remove, Field(discriminator="action")]
+    Annotated[
+        Provider | Model | Stage | Discard | Remove | Control | Priority | Fallback,
+        Field(discriminator="action"),
+    ]
 )

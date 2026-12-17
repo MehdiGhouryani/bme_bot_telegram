@@ -7,6 +7,7 @@ import logging
 from typing import Any, Iterable
 
 import litellm
+from studentsbme.registry import runtime
 
 from studentsbme.application.ai_assistant import (
     AIResponseEmpty,
@@ -50,8 +51,10 @@ class LiteLLMWebProvider:
         request_timeout_seconds: int,
         chain_timeout_seconds: int,
         max_output_tokens: int,
+        registry_path=None,
         token_usage_logger: Any | None = None,
     ):
+        self._registry_path = registry_path
         self._models = list(dict.fromkeys(
             model.strip()
             for model in (primary_model, *fallback_models)
@@ -80,7 +83,16 @@ class LiteLLMWebProvider:
     def is_configured(self) -> bool:
         return bool(self._configured_models())
 
-    async def ask(
+    async def ask(self, user_question: str, system_prompt: str, *,
+                  usage_label: str = "general") -> tuple[str, str]:
+        return await runtime.ask(
+            self._registry_path, usage_label, system_prompt, user_question,
+            self._max_output_tokens, self._request_timeout_seconds, self._chain_timeout_seconds,
+            getattr(self._token_usage_logger, "record_daily_token_usage", None),
+            lambda: self._legacy_ask(user_question, system_prompt, usage_label=usage_label),
+        )
+
+    async def _legacy_ask(
         self,
         user_question: str,
         system_prompt: str,

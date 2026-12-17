@@ -1,15 +1,16 @@
-"""Transactional registry for disabled drafts. Runtime activation is separate."""
+"""Registry transactions, safe admin projections and connection checks."""
 
-from contextlib import closing, contextmanager
+import asyncio
 import sqlite3
+from contextlib import closing, contextmanager
+from time import monotonic
 from uuid import uuid4
 
-from . import vault
+from . import control, transport, vault
 from .schema import ROUTES
 
 
-class Conflict(Exception):
-    pass
+Conflict = control.Conflict
 
 
 @contextmanager
@@ -32,11 +33,19 @@ def _event(db, actor, action, target):
 
 def _snapshot(db):
     providers = [
-        dict(id=pid, name=name, kind=kind, candidate=bool(candidate), active=bool(active))
-        for pid, name, kind, candidate, active in db.execute("""
+        dict(
+            id=pid,
+            name=name,
+            kind=kind,
+            candidate=bool(candidate),
+            active=bool(active),
+            quarantined=bool(quarantined),
+        )
+        for pid, name, kind, candidate, active, quarantined in db.execute("""
         SELECT p.id,p.display_name,p.provider_kind,
             EXISTS(SELECT 1 FROM ai_credentials WHERE provider_id=p.id AND slot='candidate'),
-            EXISTS(SELECT 1 FROM ai_credentials WHERE provider_id=p.id AND slot='active')
+            EXISTS(SELECT 1 FROM ai_credentials WHERE provider_id=p.id AND slot='active'),
+            EXISTS(SELECT 1 FROM ai_credentials WHERE provider_id=p.id AND slot='active' AND quarantined=1)
         FROM ai_providers p ORDER BY p.display_name""")
     ]
     models = [
@@ -48,14 +57,32 @@ def _snapshot(db):
             priority=priority,
             timeout=timeout,
             cap=cap,
+            enabled=bool(enabled),
+            result=result,
+            latency=latency,
+            verified=bool(valid),
         )
-        for mid, pid, name, route, priority, timeout, cap in db.execute("""
+        for mid, pid, name, route, priority, timeout, cap, enabled, result, latency, valid in db.execute(
+            """
         SELECT m.id,m.provider_id,m.external_model_id,r.route_key,r.priority,
-               m.timeout_seconds,m.max_output_tokens
+               m.timeout_seconds,m.max_output_tokens,r.enabled,t.result,t.duration_ms,
+               t.result='ok' AND t.epoch=? AND t.created BETWEEN unixepoch()-600 AND unixepoch()
         FROM ai_models m JOIN ai_route_models r ON r.model_id=m.id
-        ORDER BY r.route_key,r.priority""")
+        LEFT JOIN ai_provider_test_runs t ON t.id=(
+          SELECT id FROM ai_provider_test_runs WHERE model=m.id AND credential=(
+             SELECT id FROM ai_credentials WHERE provider_id=m.provider_id
+             ORDER BY slot='candidate' DESC LIMIT 1
+          ) ORDER BY id DESC LIMIT 1)
+        ORDER BY r.route_key,r.priority""",
+            (control.epoch(db),),
+        )
     ]
-    return dict(revision=_revision(db), providers=providers, models=models)
+    return dict(
+        legacy=dict(db.execute("SELECT route_key, include_legacy_fallback FROM ai_routes")),
+        revision=_revision(db),
+        providers=providers,
+        models=models,
+    )
 
 
 def read(path):
@@ -108,7 +135,10 @@ def _draft(db, data):
         ).fetchone()
         if (timeout, cap) != (data.timeout, data.cap):
             raise Conflict
-        db.execute("INSERT INTO ai_route_models VALUES(?,?,?)", (data.route, mid, data.priority))
+        db.execute(
+            "INSERT INTO ai_route_models(route_key,model_id,priority) VALUES(?,?,?)",
+            (data.route, mid, data.priority),
+        )
         return mid
     if data.action == "discard":
         if not db.execute(
@@ -120,7 +150,7 @@ def _draft(db, data):
         cid = uuid4().hex
         encrypted = vault.seal(f"{pid}:{cid}:candidate", data.secret.get_secret_value())
         db.execute(
-            "INSERT INTO ai_credentials VALUES(?,?,'candidate',?,?,?,?)", (cid, pid, *encrypted)
+            "INSERT INTO ai_credentials VALUES(?,?,'candidate',?,?,?,?,0)", (cid, pid, *encrypted)
         )
         return pid
     raise ValueError
@@ -132,7 +162,14 @@ def change(path, actor, data, authorize):
             raise PermissionError
         if data.revision != _revision(db):
             raise Conflict
-        target = _draft(db, data)
+        if data.action == "probe":
+            job = control.begin(db, data, actor)
+            _event(db, actor, "probe", data.model_id)
+            return job
+        if data.action in ("priority", "enable", "disable", "fallback", "revoke"):
+            target = control.apply(db, data)
+        else:
+            target = _draft(db, data)
         _event(db, actor, data.action, target)
         return _snapshot(db)
 
@@ -160,3 +197,35 @@ def rotate(path, *, apply=False):
         if apply and count:
             _event(db, 0, "rotate_master", current)
         return count
+
+
+async def probe(path, actor, data, authorize):
+    run, target = await asyncio.to_thread(change, path, actor, data, authorize)
+    start = monotonic()
+    result = "interrupted"
+
+    def finish():
+        with transaction(path, True) as db:
+            db.execute(
+                "UPDATE ai_provider_test_runs SET result=?,duration_ms=? WHERE id=?",
+                (result, round((monotonic() - start) * 1000), run),
+            )
+            if result == "auth":
+                control.quarantine(db, target.credential)
+            if authorize(db, actor):
+                return _snapshot(db)
+
+    try:
+        reply = await transport.complete(
+            target,
+            "Only return the requested letters.",
+            "Return O followed by K without spaces.",
+            16,
+            10,
+        )
+        result = "invalid" if reply.status == "ok" and reply.text != "OK" else reply.status
+    finally:
+        snapshot = await asyncio.shield(asyncio.to_thread(finish))
+    if snapshot is None:
+        raise PermissionError
+    return snapshot

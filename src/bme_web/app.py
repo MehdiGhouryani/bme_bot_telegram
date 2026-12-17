@@ -53,6 +53,7 @@ from studentsbme.application.web_auth import WebAuthNotConfigured, WebAuthServic
 
 from .ai_connection import ClientDisconnected, ask_until_disconnect
 from . import registry_api
+from studentsbme.registry import runtime
 from .middleware import RequestContextMiddleware, request_id_context
 from .settings import WebSettings
 from studentsbme.auth.telegram_mini_app import validate_init_data
@@ -219,8 +220,9 @@ def create_app(
             chain_timeout_seconds=config.ai_chain_timeout_seconds,
             max_output_tokens=config.ai_default_max_output_tokens,
             token_usage_logger=ai_usage_repository,
+            registry_path=config.users_db_path,
         )
-        ai_enabled = auth_enabled and ai_schema_ready and provider.is_configured()
+        ai_enabled = auth_enabled and ai_schema_ready
         application.state.ai_usage_repository = ai_usage_repository
         application.state.ai_provider = provider
         application.state.ask_ai_use_case = (
@@ -715,7 +717,9 @@ def create_app(
         )
 
     async def ai_identity(request: Request) -> tuple[int, bool]:
-        if not getattr(request.app.state, "ai_enabled", False):
+        if not getattr(request.app.state, "ai_enabled", False) or not await runtime.ready(
+            config.users_db_path, "general", request.app.state.ai_provider.is_configured()
+        ):
             raise HTTPException(status_code=503, detail="AI assistant is not configured")
 
         auth_service = _require_auth_enabled(request)

@@ -1,4 +1,4 @@
-"""Owner-only draft management. No provider traffic or activation."""
+"""Owner-only registry controls."""
 
 import asyncio
 import hashlib
@@ -51,8 +51,11 @@ def register(router, path, identity, origin, cookie):
             reject(403, "فقط مدیر اصلی مجاز است.")
         response.headers.update(HEADERS)
         data = await command(request)
-        if data.action == "stage" and request.url.scheme != "https":
-            reject(403, "ثبت کلید فقط با HTTPS امکان‌پذیر است.")
+        if (
+            data.action in ("revoke", "stage", "enable", "probe", "fallback", "disable", "priority")
+            and request.url.scheme != "https"
+        ):
+            reject(403, "این عملیات به HTTPS نیاز دارد.")
         digest = hashlib.sha256(request.cookies[cookie].encode()).hexdigest()
 
         def authorize(db, user):
@@ -68,11 +71,16 @@ def register(router, path, identity, origin, cookie):
             )
 
         try:
+            if data.action == "probe":
+                return await store.probe(path, actor, data, authorize)
             return await asyncio.to_thread(store.change, path, actor, data, authorize)
         except PermissionError:
             reject(403, "دوباره با حساب مدیر اصلی وارد شوید.")
         except (store.Conflict, sqlite3.IntegrityError):
-            reject(409, "نسخه تغییر کرده یا نام، اولویت یا وابستگی تکراری است. فهرست را تازه کنید.")
+            reject(
+                409,
+                "وضعیت تغییر کرده یا عملیات مجاز نیست. نسخه، اولویت و آزمون‌های معتبر را بررسی کنید.",
+            )
         except (SecretStoreError, sqlite3.Error):
             reject(503, "پایگاه داده یا مخزن کلید آماده نیست.")
         except ValueError:
