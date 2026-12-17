@@ -152,6 +152,8 @@ def admin_acceptance(page: Page, output: Path) -> None:
     registry = {"revision": 0, "providers": [], "models": []}
     greeting = dict(text="سلام", default_text="سلام", enabled=True, editable=True, revision="v1")
     equipment_text = ["متن قدیمی"]
+    photo_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP8z4AdMOEQH6QSAM1BAQ/oQeJvAAAAAElFTkSuQmCC"
+    photo = {"revision": "none", "image": None}
     events = [
         {
             "event_id": 1,
@@ -212,6 +214,19 @@ def admin_acceptance(page: Page, output: Path) -> None:
             return route.fulfill(json={"ok": True})
         if path == "admin/access":
             return route.fulfill(json={"owner": True})
+        if path == "equipment/categories":
+            return route.fulfill(json={"items": [{"id":"imaging_devices","label":"تصویربرداری"}]})
+        if path == "admin/equipment/photo":
+            if method == "GET":
+                return route.fulfill(json=photo)
+            assert route.request.headers["content-type"] == "image/png"
+            assert "expected=none" in route.request.url
+            normalized = {"revision":"e"*64, "image":photo_url}
+            if "operation_id=" in route.request.url:
+                assert "preview_hash=" + "e"*64 in route.request.url
+                photo.update(normalized)
+                return route.fulfill(json={"applied":True})
+            return route.fulfill(json=normalized)
         if path == "equipment":
             return route.fulfill(json={"items":[{"id":"xray","label":"دستگاه نمونه"}],"total":1,"page":1})
         if path == "equipment/xray":
@@ -372,6 +387,18 @@ def admin_acceptance(page: Page, output: Path) -> None:
     page.get_by_role("button", name="ثبت تغییر").click()
     expect(page.get_by_text("تغییر ثبت شد. ثبت گزارش توسط ربات تکمیل می‌شود.")).to_be_visible()
     assert equipment_text[0] == "متن تازه"
+    import base64
+
+    upload = page.get_by_label("انتخاب تصویر جدید")
+    expect(upload).to_be_enabled()
+    upload.set_input_files(dict(name="photo.png", mimeType="image/png",
+                                buffer=base64.b64decode(photo_url.split(",")[1])))
+    expect(page.get_by_alt_text("تصویر آماده ثبت")).to_be_visible()
+    assert photo["revision"] == "none"
+    page.get_by_role("button", name="ثبت تصویر", exact=True).click()
+    expect(page.get_by_alt_text("تصویر فعلی")).to_be_visible()
+    assert photo["revision"] == "e"*64
+    page.screenshot(path=str(output / "admin-equipment-360.png"), full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     failures = audit(page, libs["axe"])
     assert not failures, failures

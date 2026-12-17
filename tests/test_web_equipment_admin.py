@@ -176,3 +176,74 @@ def test_equipment_edit_non_owner_and_rollback_on_ledger_failure(tmp_path):
         assert db.execute('SELECT structure FROM information WHERE name="xray"').fetchone() == (
             None,
         )
+
+
+def test_photo_preview_commit_replay_cache_and_bot_conflict(tmp_path, monkeypatch):
+    from base64 import b64decode
+    from io import BytesIO
+
+    import pytest
+    from PIL import Image
+
+    settings = replace(make_auth_settings(tmp_path), main_admin_id="42")
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(settings.equipment_db_path))
+    url = "/api/v1/admin/equipment/photo?device=xray"
+    image_url = "/api/v1/equipment/xray/image"
+
+    def png(color):
+        buffer = BytesIO()
+        Image.new("RGB", (25, 30), color).save(buffer, "PNG")
+        return buffer.getvalue()
+
+    with TestClient(create_app(settings)) as client:
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        current = client.get(url)
+        assert current.headers["cache-control"] == "no-store"
+        before = current.json()["revision"]
+        preview = url + "&expected=" + before
+        payload = png("blue")
+        assert client.post(preview, content=payload).status_code == 403
+        client.headers.update({"Origin": "http://testserver", "Content-Type": "image/png"})
+        assert client.post(preview, content=b"bad").status_code == 422
+        assert client.post(preview, content=payload, headers={"Content-Type": "image/jpeg"}).status_code == 415
+        assert client.post(preview, content=b"x" * (10 * 1024 * 1024 + 1)).status_code == 413
+        draft = client.post(preview, content=payload).json()
+        assert client.get(url).json()["revision"] == before
+        save = preview + "&operation_id=" + "a" * 32 + "&preview_hash=" + draft["revision"]
+        assert client.post(save, content=png("red")).status_code == 409
+        assert client.post(save, content=payload).json()["applied"]
+        assert not client.post(save, content=payload).json()["applied"]
+        stored = asyncio.run(equipment_repository.get_definition_with_photo("xray"))[1]
+        assert stored == b64decode(draft["image"].split(",")[1])
+        public = client.get(image_url)
+        assert public.content == stored
+        cache = {"If-None-Match": public.headers["etag"]}
+        assert client.get(image_url, headers=cache).status_code == 304
+        with pytest.raises(equipment_repository.ConcurrentEquipmentEditError):
+            asyncio.run(equipment_repository.update_definition_photo(
+                "xray", png("red"), expected_photo_sha256=None if before == "none" else before,
+                check_expected_photo=True,
+            ))
+        asyncio.run(equipment_repository.update_definition_photo(
+            "xray", png("green"), expected_photo_sha256=draft["revision"], check_expected_photo=True,
+        ))
+        assert client.get(image_url, headers=cache).content == png("green")
+        stale = save.replace(before, draft["revision"]).replace("a" * 32, "b" * 32)
+        assert client.post(stale, content=payload).status_code == 409
+        with sqlite3.connect(settings.equipment_db_path) as db:
+            assert db.execute("SELECT audit_action FROM equipment_admin_operation_ledger").fetchall() == [
+                ("edit_equipment_photo",)
+            ]
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("UPDATE web_sessions SET created_at=unixepoch()-901")
+        assert client.post(stale, content=payload).status_code == 403
+
+
+def test_photo_rejects_secondary_admin(tmp_path):
+    settings = replace(make_auth_settings(tmp_path), main_admin_id="99", admin_ids=("42",))
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        url = "/api/v1/admin/equipment/photo?device=xray&expected=none"
+        assert client.get(url).status_code == 403
+        assert client.post(url, headers={"Origin": "http://testserver"}).status_code == 403

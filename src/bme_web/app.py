@@ -1,6 +1,6 @@
 # src/bme_web/app.py
 #
-# StudentsBME HTTP adapter. Equipment and education remain read-only;
+# StudentsBME HTTP adapter. Public catalog reads are separate from owner edits;
 # authentication writes are isolated to the dedicated users.db repository.
 
 from __future__ import annotations
@@ -313,14 +313,15 @@ def create_app(
         image = await request.app.state.equipment_catalog.get_equipment_image(device_id)
         if image is None:
             raise HTTPException(status_code=404, detail="equipment image not found")
-        return Response(
-            content=image.content,
-            media_type=image.media_type,
-            headers={
-                "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
+        tag = '"' + hashlib.sha256(image.content).hexdigest() + '"'
+        headers = {
+            "Cache-Control": "public, no-cache",
+            "ETag": tag,
+            "X-Content-Type-Options": "nosniff",
+        }
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers=headers)
+        return Response(content=image.content, media_type=image.media_type, headers=headers)
 
     @router.post("/auth/telegram/link/start")
     async def start_telegram_link(request: Request):

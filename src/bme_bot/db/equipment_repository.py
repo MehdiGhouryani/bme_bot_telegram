@@ -22,12 +22,12 @@
 
 import logging
 
-from . import equipment_connection, equipment_operation_ledger
+from . import equipment_connection
 from .. import equipment_tree
 
-from studentsbme.infrastructure import equipment_text
+from studentsbme.infrastructure import equipment_photo, equipment_text
 from studentsbme.infrastructure.equipment_text import (
-    ConcurrentEquipmentEditError,
+    ConcurrentEquipmentEditError as ConcurrentEquipmentEditError,
     DuplicateEquipmentRowsError as DuplicateEquipmentRowsError,
     _fetch_unique_row,
     _normalize_text,
@@ -117,84 +117,8 @@ async def update_definition_photo(
     expected_photo_sha256: str | None = None,
     check_expected_photo: bool = False,
 ) -> bool:
-    """Replace only the device introduction image with validated JPEG/PNG bytes.
-
-    Persisting the actual image BLOB (rather than a bot-scoped Telegram file_id)
-    keeps the versioned equipment database portable when the bot token changes
-    or the database is restored in another environment. The definition text is
-    never touched, and the image change plus audit outbox row commit atomically.
-    """
-    import hashlib
-
-    if not isinstance(photo_data, (bytes, bytearray, memoryview)):
-        raise ValueError("photo_data must be bytes")
-    photo_data = bytes(photo_data)
-    if not photo_data:
-        raise ValueError("photo_data must not be empty")
-    if len(photo_data) > 10 * 1024 * 1024:
-        raise ValueError("photo_data exceeds the 10 MB Telegram photo limit")
-    if not (photo_data.startswith(b"\xff\xd8\xff") or photo_data.startswith(b"\x89PNG\r\n\x1a\n")):
-        raise ValueError("photo_data must be a JPEG or PNG image")
-
-    async with equipment_connection.get_connection() as conn:
-        await conn.execute("BEGIN IMMEDIATE")
-        try:
-            if operation_id is not None:
-                if admin_id is None:
-                    raise ValueError("admin_id is required when operation_id is provided")
-                is_new_operation = await equipment_operation_ledger.register_operation(
-                    conn,
-                    operation_id=operation_id,
-                    operation_type="update_equipment_photo",
-                    target=f"{device}:photo",
-                    payload={
-                        "device": device,
-                        "photo_sha256": hashlib.sha256(photo_data).hexdigest(),
-                    },
-                    admin_id=admin_id,
-                    audit_action="edit_equipment_photo",
-                    audit_target=f"{device}:photo",
-                )
-                if not is_new_operation:
-                    await conn.commit()
-                    return False
-
-            async with conn.execute(
-                "SELECT photo FROM information WHERE name = ? LIMIT 2", (device,)
-            ) as cursor:
-                row = await _fetch_unique_row(cursor, device=device)
-
-            raw_photo = row[0] if row is not None else None
-            if raw_photo is None or raw_photo == "" or raw_photo == b"":
-                current_photo = None
-            elif isinstance(raw_photo, str):
-                # Legacy databases may still contain a Telegram file_id string.
-                current_photo = raw_photo.encode("utf-8")
-            elif isinstance(raw_photo, (bytes, bytearray, memoryview)):
-                current_photo = bytes(raw_photo) or None
-            else:
-                # A malformed legacy scalar should not cause bytes(int) allocation.
-                current_photo = str(raw_photo).encode("utf-8")
-            current_photo_sha256 = (
-                hashlib.sha256(current_photo).hexdigest() if current_photo is not None else None
-            )
-            if check_expected_photo and current_photo_sha256 != expected_photo_sha256:
-                raise ConcurrentEquipmentEditError(
-                    f"{device}:photo changed after the edit was opened"
-                )
-
-            if row is not None:
-                await conn.execute(
-                    "UPDATE information SET photo = ? WHERE name = ?",
-                    (photo_data, device),
-                )
-            else:
-                await conn.execute(
-                    "INSERT INTO information (name, photo) VALUES (?, ?)",
-                    (device, photo_data),
-                )
-            await conn.commit()
-            return True
-        except Exception:
-            await conn.rollback()
-            raise
+    return await equipment_photo.update_definition_photo(
+        device, photo_data, connection_factory=equipment_connection.get_connection,
+        operation_id=operation_id, admin_id=admin_id,
+        expected_photo_sha256=expected_photo_sha256, check_expected_photo=check_expected_photo,
+    )
