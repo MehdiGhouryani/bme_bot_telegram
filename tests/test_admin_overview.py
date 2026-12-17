@@ -136,3 +136,70 @@ def test_audit_failure_rolls_back_management(tmp_path):
         assert result.status_code == 503
     with sqlite3.connect(settings.users_db_path) as db:
         assert db.execute("SELECT is_banned FROM users WHERE user_id=43").fetchone() == (1,)
+
+
+def test_reset_atomic_idempotent_and_inflight(tmp_path):
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute(
+            "CREATE TABLE admin_actions(id INTEGER PRIMARY KEY,admin_id INTEGER,action TEXT,target TEXT,timestamp TEXT,operation_id TEXT UNIQUE)"
+        )
+        db.execute(
+            "INSERT INTO usage_reservations VALUES('pending','ai','ai_usage',42,'2026-01-01',1,1,'reserved')"
+        )
+    command = {
+        "action": "reset",
+        "user_id": 42,
+        "expected": {"ai": None, "ocr": 3, "stt": None, "quiz": None, "jozve": None},
+        "operation_id": "a" * 32,
+    }
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        client.headers.update({"Origin": "http://testserver"})
+        assert client.post("/api/v1/admin/management", json=command).status_code == 409
+        with sqlite3.connect(settings.users_db_path) as db:
+            assert db.execute(
+                "SELECT request_count FROM ocr_usage WHERE user_id=42"
+            ).fetchone() == (3,)
+            db.execute("UPDATE usage_reservations SET status='committed'")
+        assert client.post("/api/v1/admin/management", json=command).status_code == 200
+        assert client.post("/api/v1/admin/management", json=command).status_code == 200
+        with sqlite3.connect(settings.users_db_path) as db:
+            assert db.execute(
+                "SELECT request_count FROM ocr_usage WHERE user_id=42"
+            ).fetchone() == (0,)
+            assert db.execute(
+                "SELECT count(*) FROM admin_actions WHERE action='reset_user_usage'"
+            ).fetchone() == (1,)
+            db.execute("UPDATE ocr_usage SET request_count=2 WHERE user_id=42")
+        assert (
+            client.post(
+                "/api/v1/admin/management", json={**command, "operation_id": "b" * 32}
+            ).status_code
+            == 409
+        )
+        with sqlite3.connect(settings.users_db_path) as db:
+            assert db.execute(
+                "SELECT request_count FROM ocr_usage WHERE user_id=42"
+            ).fetchone() == (2,)
+
+
+def test_welcome_toggle_default_conflict_and_audit(tmp_path):
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute("CREATE TABLE bot_settings(key TEXT PRIMARY KEY,value TEXT)")
+        db.execute(
+            "CREATE TABLE admin_actions(id INTEGER PRIMARY KEY,admin_id INTEGER,action TEXT,target TEXT,timestamp TEXT,operation_id TEXT UNIQUE)"
+        )
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        client.headers.update({"Origin": "http://testserver"})
+        assert client.get("/api/v1/admin/settings/welcome").json() == {"enabled": True}
+        payload = {"action": "welcome", "expected": True, "enabled": False}
+        assert client.post("/api/v1/admin/management", json=payload).status_code == 200
+        assert client.post("/api/v1/admin/management", json=payload).status_code == 409
+        assert client.get("/api/v1/admin/settings/welcome").json() == {"enabled": False}
+    with sqlite3.connect(settings.users_db_path) as db:
+        assert db.execute(
+            "SELECT target FROM admin_actions WHERE action='set_welcome_enabled'"
+        ).fetchone() == ("1>0",)

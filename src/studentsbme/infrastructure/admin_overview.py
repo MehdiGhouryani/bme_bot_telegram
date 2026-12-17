@@ -62,5 +62,9 @@ def user_usage(path, user_id):
                 f"SELECT request_count,last_request_date FROM {name}_usage WHERE user_id = ?",
                 (user_id,),
             ).fetchone()
-            result[name] = {"count": row[0], "date": row[1]} if row else {"count": 0, "date": None}
+            result[name] = (
+                {"count": row[0], "date": row[1], "present": True}
+                if row
+                else {"count": 0, "date": None, "present": False}
+            )
         return result

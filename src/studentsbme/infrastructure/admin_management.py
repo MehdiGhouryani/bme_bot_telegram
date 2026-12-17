@@ -26,6 +26,16 @@ def limits(path):
         ]
 
 
+def _welcome(db):
+    row = db.execute("SELECT value FROM bot_settings WHERE key='welcome_enabled'").fetchone()
+    return True if row is None else row[0].strip().lower() in ("1", "true")
+
+
+def welcome(path):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return _welcome(db)
+
+
 def change(path, actor, digest, command, static_admins):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -37,7 +47,54 @@ def change(path, actor, digest, command, static_admins):
         ).fetchone()
         if not session:
             raise Forbidden
-        if command.action == "ban":
+        if command.action == "reset":
+            target = str(command.user_id)
+            prior = db.execute(
+                "SELECT admin_id,action,target FROM admin_actions WHERE operation_id=?",
+                (command.operation_id,),
+            ).fetchone()
+            if prior:
+                if prior != (actor, "reset_user_usage", target):
+                    raise Conflict
+                return
+            if (
+                set(command.expected) != set(FEATURES)
+                or not db.execute(
+                    "SELECT 1 FROM users WHERE user_id=?", (command.user_id,)
+                ).fetchone()
+            ):
+                raise Conflict
+            if db.execute(
+                "SELECT 1 FROM usage_reservations WHERE user_id=? AND status='reserved' LIMIT 1",
+                (command.user_id,),
+            ).fetchone():
+                raise Conflict
+            for name in FEATURES:
+                row = db.execute(
+                    f"SELECT request_count FROM {name}_usage WHERE user_id=?", (command.user_id,)
+                ).fetchone()
+                if (row[0] if row else None) != command.expected[name]:
+                    raise Conflict
+            for name in FEATURES:
+                db.execute(
+                    f"UPDATE {name}_usage SET request_count=0 WHERE user_id=?", (command.user_id,)
+                )
+            db.execute(
+                "INSERT INTO admin_actions(admin_id,action,target,timestamp,operation_id) VALUES(?,?,?,datetime('now'),?)",
+                (actor, "reset_user_usage", target, command.operation_id),
+            )
+            return
+        if command.action == "welcome":
+            old = _welcome(db)
+            if old != command.expected:
+                raise Conflict
+            db.execute(
+                "INSERT INTO bot_settings(key,value) VALUES('welcome_enabled',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("1" if command.enabled else "0",),
+            )
+            action = "set_welcome_enabled"
+            detail = f"{int(old)}>{int(command.enabled)}"
+        elif command.action == "ban":
             target = command.user_id
             row = db.execute("SELECT is_banned FROM users WHERE user_id=?", (target,)).fetchone()
             if row is None or bool(row[0]) != command.expected:
@@ -77,7 +134,7 @@ def history(path, page):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         rows = db.execute(
             """SELECT admin_id,action,target,timestamp FROM admin_actions
-            WHERE action IN ('ban_user','unban_user','update_feature_limit')
+            WHERE action IN ('ban_user','unban_user','update_feature_limit','reset_user_usage','set_welcome_enabled')
             ORDER BY id DESC LIMIT 26 OFFSET ?""",
             (page * 25,),
         ).fetchall()
