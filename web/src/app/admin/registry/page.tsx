@@ -6,11 +6,10 @@ import {apiRequest} from "@/lib/api";
 import {getWebSession} from "@/lib/telegram-session";
 import "./registry.css";
 
-type Provider = {id:string; name:string; kind:string; candidate:boolean; active:boolean};
-type Model = {id:string; provider:string; route:string; model:string; priority:number; timeout:number; cap:number};
-type Registry = {revision:number; providers:Provider[]; models:Model[]};
+import {ModelControls, RoutePolicy, routes, type Model, type Provider} from "./controls";
+
+type Registry = {revision:number; providers:Provider[]; models:Model[]; legacy:Record<string,number>};
 const endpoint="/admin/registry";
-const routes:Record<string,string>={general:"گفتگو",quiz:"آزمون",jozve:"جزوه",vision:"تصویر",audio:"صوت"};
 
 export default function RegistryPage(){
   const [data,setData]=useState<Registry>();
@@ -45,7 +44,7 @@ export default function RegistryPage(){
     setNotice("در حال ثبت…");
     try{
       const result=await apiRequest<Registry>(endpoint,{method:"POST",signal,body:JSON.stringify({...fields,revision:data.revision})});
-      if(!signal?.aborted){setData(result);setNotice("تغییرات پیش‌نویس ثبت شد.")}
+      if(!signal?.aborted){setData(result);setNotice(fields.action==="probe"?"نتیجه آزمون کنار مدل ثبت شد.":"تغییرات ثبت شد.")}
     }catch(error){
       if(!signal?.aborted)setNotice(error instanceof Error?error.message:"ثبت انجام نشد.");
     }finally{setBusy(false)}
@@ -63,10 +62,11 @@ export default function RegistryPage(){
   return <section className="container registry">
     <Link href="/admin">بازگشت به مدیریت</Link>
     <h1>مدیریت مدل‌های هوش مصنوعی</h1>
-    <p>این نسخه برای آماده‌سازی تنظیمات است. ربات و وب همچنان از تنظیمات قبلی استفاده می‌کنند.</p>
+    <p>مدل متنی را پیش از فعال‌سازی آزمایش کنید. نتیجه تا ۱۰ دقیقه و تا تغییر تنظیمات معتبر است. تصویر و صوت فعلاً پیش‌نویس هستند.</p>
     <p role="status">{notice}</p>
     {data&&<fieldset disabled={busy} key={data.revision}>
       <legend>نسخه {data.revision} · {data.providers.length} سرویس‌دهنده · {data.models.length} مسیر ثبت‌شده</legend>
+      {secure&&data.legacy&&<RoutePolicy legacy={data.legacy} save={save}/>}
       <form onSubmit={e=>submit(e,"provider")}>
         <h2>سرویس‌دهنده جدید</h2>
         <div className="registry-grid">
@@ -79,17 +79,15 @@ export default function RegistryPage(){
         const models=data.models.filter(m=>m.provider===p.id);
         return <article key={p.id}>
           <h2><bdi>{p.name}</bdi> · {p.kind}</h2>
-          <p>پیش‌نویس غیرفعال · {p.candidate?"کلید در انتظار آزمون":"بدون کلید پیشنهادی"}</p>
+          <p>{p.quarantined?"کلید تعلیق شده":p.active?"کلید ثبت شده":"بدون کلید فعال"} · {p.candidate?"کلید در انتظار آزمون":"بدون کلید پیشنهادی"}</p>
+          {secure&&p.active&&<button onClick={()=>confirm("کلید فعال از این سامانه حذف و همه مسیرهای سرویس خاموش شوند؟ ابطال نزد سرویس‌دهنده جداگانه است.")&&void save({action:"revoke",provider:p.id})}>قطع دسترسی و حذف کلید فعال</button>}
+          {p.candidate&&p.active&&<p>پیش از جایگزینی، همه مدل‌های فعال این سرویس را با کلید پیشنهادی آزمایش کنید.</p>}
           {p.candidate?<button onClick={()=>confirm("کلید پیشنهادی حذف شود؟")&&void save({action:"discard",provider:p.id})}>حذف کلید پیشنهادی</button>
           :secure?<form autoComplete="off" className="registry-grid" onSubmit={e=>submit(e,"stage",p.id)}>
             <label>کلید پیشنهادی<input dir="ltr" name="secret" type="password" autoComplete="new-password" maxLength={4096} required/></label>
             <button>ثبت کلید برای آزمون بعدی</button>
           </form>:<p>ثبت کلید فقط از طریق HTTPS امکان‌پذیر است.</p>}
-          {models.map(m=><div className="registry-item" key={m.id+m.route}>
-            <strong><bdi>{m.model}</bdi> · {routes[m.route]}</strong>
-            <span>اولویت {m.priority} · {m.timeout} ثانیه · {m.cap} توکن</span>
-            <button onClick={()=>confirm("مدل از این مسیر حذف شود؟")&&void save({action:"remove_model",provider:p.id,model_id:m.id,route:m.route})}>حذف از مسیر</button>
-          </div>)}
+          {models.map(m=><ModelControls key={m.id+m.route} model={m} provider={p} secure={secure} save={save}/>)}
           <form onSubmit={e=>submit(e,"model",p.id)}>
             <h3>افزودن مدل به مسیر</h3>
             <div className="registry-grid">

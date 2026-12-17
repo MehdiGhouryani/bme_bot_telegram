@@ -9,3 +9,6 @@
 .registry-grid button{background:var(--ink);color:var(--page)}
 .registry-item{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-block-start:1px solid var(--line);padding-block:14px}
 .registry-item button{margin-inline-start:auto}
+.registry-priority{display:flex;align-items:end;gap:8px;flex-wrap:wrap;width:100%}
+.registry-priority input{width:7rem}
+.registry button[aria-pressed=true]{border-color:var(--cyan-deep)}
