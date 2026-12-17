@@ -3,6 +3,10 @@
 
 limit_req_zone $binary_remote_addr zone=studentsbme_auth_start:10m rate=5r/m;
 limit_req_zone $binary_remote_addr zone=studentsbme_ai:10m rate=10r/m;
-limit_req_zone $binary_remote_addr zone=studentsbme_admin_backup:10m rate=1r/10m;
+limit_req_zone $binary_remote_addr zone=studentsbme_admin_backup:10m rate=1r/m;
+
+limit_req_zone $binary_remote_addr zone=studentsbme_registry:1m rate=5r/s;
+limit_req_zone $binary_remote_addr zone=studentsbme_login:1m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=studentsbme_admin:1m rate=10r/s;
 
 limit_req_status 429;

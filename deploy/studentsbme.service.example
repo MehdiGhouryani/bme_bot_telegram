@@ -1,0 +1,20 @@
+[Unit]
+Description=StudentsBME bot, API and web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=studentsbme
+WorkingDirectory=/opt/studentsbme
+ExecStart=/bin/bash deploy/run.sh
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=55
+KillMode=mixed
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

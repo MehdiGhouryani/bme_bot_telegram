@@ -4,6 +4,7 @@
 import asyncio
 import datetime
 import logging
+import os
 
 import pytz
 from telegram import Update
@@ -361,6 +362,10 @@ async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def _post_init(application: Application):
+    if os.getenv("BME_STACK") == "1":
+        expected = os.environ["WEB_TELEGRAM_BOT_USERNAME"].lower()
+        if application.bot.username.lower() != expected:
+            raise RuntimeError("WEB_TELEGRAM_BOT_USERNAME does not match Token")
     await setup_users_database()
 
     # Equipment maintenance is an optional capability sharing the reference
@@ -492,6 +497,8 @@ def main():
     app.add_handler(CommandHandler("ask", ai_assistant.ask_command))
     app.add_handler(CommandHandler("ai", ai_assistant.ai_command))
     app.add_handler(CommandHandler("start", start.start, filters=filters.ChatType.PRIVATE))
+    if os.getenv("WEB_APP_URL"):
+        app.add_handler(CommandHandler("web", start.open_web, filters=filters.ChatType.PRIVATE))
     app.add_handler(CommandHandler("admin", admin.open_admin_panel, filters=filters.ChatType.PRIVATE))
 
     app.add_handler(admin.user_search_conversation)

@@ -12,8 +12,10 @@
 # callback_query.
 
 import logging
+import os
+from urllib.parse import urlsplit
 
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
 from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
@@ -78,3 +80,22 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_back_to_main(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reply_markup = reply_keyboards.main_menu_keyboard(one_time=False, actor=getattr(update.effective_user, "id", None))
     await update.message.reply_text("لطفا یکی از گزینه‌ها را انتخاب کنید:", reply_markup=reply_markup)
+
+
+async def open_web(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != ChatType.PRIVATE:
+        return
+    url = os.getenv("WEB_APP_URL", "").strip()
+    try:
+        parts = urlsplit(url)
+        if (parts.scheme != "https" or not parts.hostname or parts.username is not None
+                or parts.query or parts.fragment or parts.port not in (443, None)):
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("نشانی وب‌اپ تنظیم نشده است.")
+        return
+    button = InlineKeyboardButton("باز کردن وب‌اپ", web_app=WebAppInfo(url=url))
+    await update.effective_message.reply_text(
+        "کتابخانه تجهیزات و دستیار هوشمند",
+        reply_markup=InlineKeyboardMarkup([[button]]),
+    )

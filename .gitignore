@@ -127,3 +127,5 @@ quiz_archive.jsonl
 *.sqlite-shm
 *.sqlite3-wal
 *.sqlite3-shm
+
+/.stack.lock
