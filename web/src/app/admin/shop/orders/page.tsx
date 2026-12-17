@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useCallback,useEffect,useState} from "react";
 import {apiRequest} from "@/lib/api";
 import {getWebSession} from "@/lib/telegram-session";
+import "../shop.css";
 
 type Event={event_id:number;actor:number;action:string;created:number;payload:Record<string,string|number>;idempotency_key:string};
 type Order={code:string;buyer_id:number;plan:string;created:number;quote_expires:number;accepted:number;snapshot:{title:string;toman:number;rial:number;price:string;rate:number;observed:number;source:string};status:string;available_actions:string[];events:Event[]};
