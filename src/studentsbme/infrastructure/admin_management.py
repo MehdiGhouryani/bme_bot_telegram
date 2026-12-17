@@ -71,3 +71,17 @@ def change(path, actor, digest, command, static_admins):
             "INSERT INTO admin_actions(admin_id,action,target,timestamp) VALUES(?,?,?,datetime('now'))",
             (actor, action, detail),
         )
+
+
+def history(path, page):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute(
+            """SELECT admin_id,action,target,timestamp FROM admin_actions
+            WHERE action IN ('ban_user','unban_user','update_feature_limit')
+            ORDER BY id DESC LIMIT 26 OFFSET ?""",
+            (page * 25,),
+        ).fetchall()
+        return {
+            "items": [dict(zip(("actor", "action", "target", "time"), row)) for row in rows[:25]],
+            "has_more": len(rows) > 25,
+        }

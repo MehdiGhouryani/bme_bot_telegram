@@ -5,7 +5,7 @@ import hashlib
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import HTTPException, Request, Response
+from fastapi import HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from studentsbme.infrastructure import admin_management
 
@@ -40,6 +40,17 @@ def register(router, path, identity, origin, cookie, static_admins):
             return await asyncio.to_thread(admin_management.limits, path)
         except sqlite3.Error:
             raise HTTPException(503, "محدودیت‌ها آماده نیستند") from None
+
+    @router.get("/admin/management/history")
+    async def history(request: Request, response: Response, page: int = Query(0, ge=0, le=10000)):
+        _, owner = await identity(request)
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(admin_management.history, path, page)
+        except sqlite3.Error:
+            raise HTTPException(503, "تاریخچه آماده نیست") from None
 
     @router.post("/admin/management")
     async def update(command: Command, request: Request, response: Response):

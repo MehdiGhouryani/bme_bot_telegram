@@ -103,6 +103,8 @@ def test_management_authorization_conflicts_and_audit(tmp_path):
             ]
             == 8
         )
+        history = client.get("/api/v1/admin/management/history").json()
+        assert [x["action"] for x in history["items"]] == ["update_feature_limit", "unban_user"]
         with sqlite3.connect(settings.users_db_path) as db:
             assert db.execute("SELECT action FROM admin_actions ORDER BY id").fetchall() == [
                 ("unban_user",),
