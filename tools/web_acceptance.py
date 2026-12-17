@@ -314,6 +314,11 @@ def admin_acceptance(page: Page, output: Path) -> None:
     page.get_by_label("شناسه مدل").fill("demo-model")
     page.get_by_role("button", name="ثبت مدل", exact=True).click()
     expect(page.get_by_text("demo-model", exact=True)).to_be_visible()
+    for capability in ("vision", "audio"):
+        page.get_by_label("شناسه مدل").fill("demo-"+capability)
+        page.get_by_role("combobox", name="مسیر").select_option(capability)
+        page.get_by_role("button", name="ثبت مدل", exact=True).click()
+        expect(page.get_by_text("demo-"+capability, exact=True)).to_be_visible()
     assert page.locator("input[type=password]").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     failures = audit(page, libs["axe"])

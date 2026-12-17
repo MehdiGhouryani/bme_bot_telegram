@@ -62,7 +62,7 @@ export default function RegistryPage(){
   return <section className="container registry">
     <Link href="/admin">بازگشت به مدیریت</Link>
     <h1>مدیریت مدل‌های هوش مصنوعی</h1>
-    <p>مدل متنی را پیش از فعال‌سازی آزمایش کنید. نتیجه تا ۱۰ دقیقه و تا تغییر تنظیمات معتبر است. تصویر و صوت فعلاً پیش‌نویس هستند.</p>
+    <p>هر قابلیت را جداگانه آزمایش کنید. آزمون تصویر و صوت با نمونه مصنوعی انجام می‌شود. نتیجه تا ۱۰ دقیقه و تا تغییر تنظیمات معتبر است.</p>
     <p role="status">{notice}</p>
     {data&&<fieldset disabled={busy} key={data.revision}>
       <legend>نسخه {data.revision} · {data.providers.length} سرویس‌دهنده · {data.models.length} مسیر ثبت‌شده</legend>
@@ -90,9 +90,10 @@ export default function RegistryPage(){
           {models.map(m=><ModelControls key={m.id+m.route} model={m} provider={p} secure={secure} save={save}/>)}
           <form onSubmit={e=>submit(e,"model",p.id)}>
             <h3>افزودن مدل به مسیر</h3>
+            {p.kind==="openai"&&<p>در تبدیل صوت OpenAI سقف توکن خروجی اعمال نمی‌شود.</p>}
             <div className="registry-grid">
               <label>شناسه مدل<input name="model" dir="ltr" required maxLength={120}/></label>
-              <label>مسیر<select name="route">{Object.entries(routes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+              <label>مسیر<select name="route">{Object.entries(routes).filter(([k])=>p.kind!=="anthropic"||k!=="audio").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
               <label>اولویت<input name="priority" type="number" min={1} max={999} defaultValue={1} required/></label>
               <label>مهلت پاسخ (ثانیه)<input name="timeout" type="number" min={1} max={300} defaultValue={60} required/></label>
               <label>سقف توکن خروجی<input name="cap" type="number" min={1} max={65536} defaultValue={2048} required/></label>

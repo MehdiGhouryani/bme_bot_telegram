@@ -6,10 +6,11 @@ export type Model = {
   enabled:boolean; result?:string; latency?:number; verified?:boolean;
 };
 type Save=(fields:Record<string,unknown>)=>Promise<void>;
-export const routes:Record<string,string>={general:"گفتگو",quiz:"آزمون",jozve:"جزوه",vision:"تصویر",audio:"صوت"};
+export const routes:Record<string,string>={general:"گفتگو",quiz:"آزمون",jozve:"جزوه",vision:"استخراج متن تصویر",audio:"تبدیل صوت به متن"};
 const results:Record<string,string>={
   ok:"اتصال موفق", auth:"کلید یا دسترسی نامعتبر", limited:"محدودیت درخواست", timeout:"پایان مهلت",
   invalid:"پاسخ نامعتبر", blocked:"پاسخ مسدود شد", truncated:"پاسخ ناقص", pending:"در انتظار نتیجه",
+  unsupported:"قالب یا مدل پشتیبانی نمی‌شود", empty:"پاسخ خالی",
   interrupted:"آزمون قطع شد", connect:"اتصال برقرار نشد", rejected:"درخواست رد شد",
 };
 
@@ -17,7 +18,7 @@ export function RoutePolicy({legacy,save}:{legacy:Record<string,number>;save:Sav
   return <article>
     <h2>بازگشت به تنظیمات قبلی</h2>
     <p>با خاموش کردن بازگشت، اگر مدل فعالی در دسترس نباشد پاسخ‌گویی آن مسیر متوقف می‌شود.</p>
-    {["general","quiz","jozve"].map(route=><div key={route} className="registry-item">
+    {Object.keys(routes).map(route=><div key={route} className="registry-item">
       <strong>{routes[route]}</strong>
       <button aria-pressed={!!legacy[route]} onClick={()=>{
         if(confirm("سیاست بازگشت مسیر "+routes[route]+" تغییر کند؟"))void save({action:"fallback",route,legacy:!legacy[route]});
@@ -28,7 +29,8 @@ export function RoutePolicy({legacy,save}:{legacy:Record<string,number>;save:Sav
 
 export function ModelControls({model:m,provider:p,secure,save}:{model:Model;provider:Provider;secure:boolean;save:Save}){
   const target={provider:p.id,model_id:m.id,route:m.route};
-  const text=["general","quiz","jozve"].includes(m.route);
+  const supported=m.route!=="audio"||p.kind!=="anthropic";
+  const sample=m.route==="vision"?"تصویر آزمایشی":m.route==="audio"?"صدای مصنوعی":"متن آزمایشی";
   function confirmAction(action:string,prompt:string){
     if(confirm(prompt))void save({...target,action});
   }
@@ -39,15 +41,16 @@ export function ModelControls({model:m,provider:p,secure,save}:{model:Model;prov
   }
   return <div className="registry-item">
     <strong><bdi>{m.model}</bdi> · {routes[m.route]}</strong>
-    <span>{m.enabled?(p.quarantined?"تعلیق دسترسی":"فعال"):"غیرفعال"} · اولویت {m.priority} · {m.timeout} ثانیه · {m.cap} توکن</span>
-    {text&&secure&&<>
+    <span>{m.enabled?(p.quarantined?"تعلیق دسترسی":"فعال"):"غیرفعال"} · اولویت {m.priority} · {m.timeout} ثانیه {m.route==="audio"&&p.kind==="openai"?"":"· "+m.cap+" توکن"}</span>
+    {!supported&&<span>این سرویس از تبدیل صوت پشتیبانی نمی‌کند.</span>}
+    {supported&&secure&&<>
       {m.result&&<span role="status">{results[m.result]||"خطای سرویس"} {m.latency!=null&&"· "+m.latency+" میلی‌ثانیه"}
         {m.result==="ok"&&!m.verified&&" · برای فعال‌سازی مجدد آزمون لازم است"}</span>}
       <form className="registry-priority" onSubmit={priority}>
         <label>اولویت جدید<input name="priority" type="number" min={1} max={999} required defaultValue={m.priority}/></label>
         <button>تغییر اولویت</button>
       </form>
-      <button disabled={!p.active&&!p.candidate} onClick={()=>confirmAction("probe","یک درخواست کوتاه آزمایشی به سرویس ارسال می‌شود و ممکن است هزینه داشته باشد. ادامه می‌دهید؟")}>
+      <button disabled={!p.active&&!p.candidate} onClick={()=>confirmAction("probe","یک "+sample+" به سرویس ارسال می‌شود و ممکن است هزینه داشته باشد. ادامه می‌دهید؟")}>
         آزمون {p.candidate?"کلید پیشنهادی":"اتصال"}
       </button>
       {(!m.enabled||p.candidate||p.quarantined)&&<button disabled={!m.verified} onClick={()=>confirmAction("enable",
