@@ -156,7 +156,7 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
         assert client.get(f"/api/v1/admin/shop/orders/{code}").json()["buyer_id"] == 42
         payload = {
             "action": "record_test_payment",
-            "idempotency_key": "abcdefgh1234",
+            "idempotency_key": "admin-payment-fixture-key",
             "method": "test_card",
             "reference": "TEST-12345",
             "note": "ساختگی",

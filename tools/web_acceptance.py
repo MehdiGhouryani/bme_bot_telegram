@@ -253,8 +253,20 @@ def admin_acceptance(page: Page, output: Path) -> None:
     page.get_by_role("button", name="ثبت پرداخت ساختگی").click()
     expect(page.get_by_text("پرداخت ساختگی ثبت‌شده", exact=True).first).to_be_visible()
     expect(page.get_by_text("کارت شبیه‌سازی‌شده · TEST-RECEIPT-1234")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    overflow = page.evaluate("""() => {
+      const width = document.documentElement.clientWidth;
+      const offenders = [...document.querySelectorAll('body *')].map(element => {
+        const rect = element.getBoundingClientRect();
+        return {tag: element.tagName, className: String(element.className).slice(0, 60),
+          text: element.innerText?.trim().slice(0, 60) || '', left: Math.round(rect.left),
+          right: Math.round(rect.right), overflowX: getComputedStyle(element).overflowX};
+      }).filter(item => item.left < 0 || item.right > width)
+        .sort((a, b) => b.right - a.right).slice(0, 12);
+      return {width, scrollWidth: document.documentElement.scrollWidth, offenders};
+    }""")
+    page.screenshot(path=str(output / "admin-orders-360.png"), full_page=True)
+    print(f"shop admin mobile layout: {json.dumps(overflow, ensure_ascii=False)}")
+    assert overflow["scrollWidth"] <= overflow["width"], overflow
     failures = audit(page, libs["axe"])
     assert not failures, failures
-    page.screenshot(path=str(output / "admin-orders-360.png"), full_page=True)
     print("shop admin browser: order search, mock payment review, audit and 360px layout passed")
