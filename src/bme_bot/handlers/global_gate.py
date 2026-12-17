@@ -6,6 +6,7 @@ from telegram import Update
 from telegram.ext import ApplicationHandlerStop, ContextTypes
 
 from ..db import users_repository
+from ..utils.admin import refresh_update_admins
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ async def enforce_ban_and_track_activity(update: Update, context: ContextTypes.D
 
     try:
         is_banned = await users_repository.is_banned(user.id)
+        if not is_banned:
+            await refresh_update_admins()
     except Exception as exc:
         # Authorization state must be known before any command or callback is
         # allowed through. Application error handlers alone are not a safe

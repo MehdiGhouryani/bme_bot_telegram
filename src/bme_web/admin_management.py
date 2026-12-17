@@ -43,7 +43,15 @@ class Welcome(BaseModel):
     expected: bool
 
 
-Command = Annotated[Ban | Limit | Reset | Welcome, Field(discriminator="action")]
+class AdminRole(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["admin_role"]
+    user_id: int = Field(gt=0, lt=2**63)
+    expected: bool
+    enabled: bool
+
+
+Command = Annotated[Ban | Limit | Reset | Welcome | AdminRole, Field(discriminator="action")]
 
 
 def register(router, path, identity, origin, cookie, static_admins):
@@ -55,6 +63,17 @@ def register(router, path, identity, origin, cookie, static_admins):
             return await asyncio.to_thread(admin_management.limits, path)
         except sqlite3.Error:
             raise HTTPException(503, "محدودیت‌ها آماده نیستند") from None
+
+    @router.get("/admin/administrators")
+    async def get_administrators(request: Request, response: Response):
+        _, owner = await identity(request)
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(admin_management.administrators, path, static_admins)
+        except sqlite3.Error:
+            raise HTTPException(503, "فهرست ادمین‌ها آماده نیست") from None
 
     @router.get("/admin/settings/welcome")
     async def get_welcome(request: Request, response: Response):

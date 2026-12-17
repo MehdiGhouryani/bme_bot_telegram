@@ -51,6 +51,7 @@ export default function Administration(){
         <Link className="button button-outline" href="/admin/users">کاربران و مصرف</Link>
         <Link className="button button-primary" href="/admin/shop">مدیریت فروشگاه</Link>
         <Link className="button button-outline" href="/admin/shop/orders">میز سفارش‌ها</Link>
+        {access.owner&&<Link className="button button-outline" href="/admin/administrators">مدیریت ادمین‌ها</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/settings">تنظیمات</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/diagnostics">گزارش مصرف و خطا</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/history">تاریخچه اقدامات کاربران و محدودیت‌ها</Link>}

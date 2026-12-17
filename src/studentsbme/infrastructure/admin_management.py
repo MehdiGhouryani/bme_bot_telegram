@@ -26,6 +26,15 @@ def limits(path):
         ]
 
 
+def administrators(path, static_admins):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        dynamic = [
+            dict(id=row[0], added_by=row[1], added_at=row[2], fixed=str(row[0]) in static_admins)
+            for row in db.execute("SELECT user_id,added_by,added_at FROM admins ORDER BY user_id")
+        ]
+        return {"dynamic": dynamic, "fixed": sorted(x for x in static_admins if x.isdecimal())}
+
+
 def _welcome(db):
     row = db.execute("SELECT value FROM bot_settings WHERE key='welcome_enabled'").fetchone()
     return True if row is None else row[0].strip().lower() in ("1", "true")
@@ -47,7 +56,30 @@ def change(path, actor, digest, command, static_admins):
         ).fetchone()
         if not session:
             raise Forbidden
-        if command.action == "reset":
+        if command.action == "admin_role":
+            target = command.user_id
+            if str(target) in static_admins:
+                raise Forbidden
+            exists = (
+                db.execute("SELECT 1 FROM admins WHERE user_id=?", (target,)).fetchone() is not None
+            )
+            if exists != command.expected or exists == command.enabled:
+                raise Conflict
+            if command.enabled:
+                banned = db.execute(
+                    "SELECT is_banned FROM users WHERE user_id=?", (target,)
+                ).fetchone()
+                if banned and banned[0]:
+                    raise Forbidden
+                db.execute(
+                    "INSERT INTO admins(user_id,added_by,added_at) VALUES(?,?,datetime('now'))",
+                    (target, actor),
+                )
+            else:
+                db.execute("DELETE FROM admins WHERE user_id=?", (target,))
+            action = "admin_added" if command.enabled else "admin_removed"
+            detail = str(target)
+        elif command.action == "reset":
             target = str(command.user_id)
             prior = db.execute(
                 "SELECT admin_id,action,target FROM admin_actions WHERE operation_id=?",
@@ -84,7 +116,7 @@ def change(path, actor, digest, command, static_admins):
                 (actor, "reset_user_usage", target, command.operation_id),
             )
             return
-        if command.action == "welcome":
+        elif command.action == "welcome":
             old = _welcome(db)
             if old != command.expected:
                 raise Conflict
@@ -134,7 +166,7 @@ def history(path, page):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         rows = db.execute(
             """SELECT admin_id,action,target,timestamp FROM admin_actions
-            WHERE action IN ('ban_user','unban_user','update_feature_limit','reset_user_usage','set_welcome_enabled')
+            WHERE action IN ('ban_user','unban_user','update_feature_limit','reset_user_usage','set_welcome_enabled','admin_added','admin_removed')
             ORDER BY id DESC LIMIT 26 OFFSET ?""",
             (page * 25,),
         ).fetchall()

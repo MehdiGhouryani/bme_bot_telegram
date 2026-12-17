@@ -20,6 +20,11 @@ from bme_bot.handlers import global_gate  # noqa: E402
 from telegram.ext import ApplicationHandlerStop  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def stub_admin_snapshot(monkeypatch):
+    monkeypatch.setattr(global_gate, "refresh_update_admins", AsyncMock())
+
+
 @pytest.mark.asyncio
 async def test_banned_user_raises_application_handler_stop(monkeypatch):
     monkeypatch.setattr(users_repository, "is_banned", AsyncMock(return_value=True))
@@ -109,7 +114,6 @@ async def test_update_without_effective_user_is_ignored(monkeypatch):
     is_banned_mock.assert_not_called()
 
 
-
 @pytest.mark.asyncio
 async def test_last_seen_write_failure_does_not_block_a_non_banned_user(monkeypatch):
     """Activity telemetry must not turn a successful ban check into an outage."""
@@ -125,11 +129,11 @@ async def test_last_seen_write_failure_does_not_block_a_non_banned_user(monkeypa
     touch_mock.assert_awaited_once_with(99)
 
 
-
 @pytest.mark.asyncio
 async def test_ban_lookup_failure_fails_closed_and_notifies_private_user(monkeypatch):
     monkeypatch.setattr(
-        users_repository, "is_banned",
+        users_repository,
+        "is_banned",
         AsyncMock(side_effect=RuntimeError("temporary sqlite read failure")),
     )
     touch_mock = AsyncMock()
@@ -153,7 +157,8 @@ async def test_ban_lookup_failure_fails_closed_and_notifies_private_user(monkeyp
 @pytest.mark.asyncio
 async def test_ban_lookup_failure_fails_closed_for_callback_query(monkeypatch):
     monkeypatch.setattr(
-        users_repository, "is_banned",
+        users_repository,
+        "is_banned",
         AsyncMock(side_effect=RuntimeError("temporary sqlite read failure")),
     )
     query = SimpleNamespace(answer=AsyncMock())
@@ -163,7 +168,7 @@ async def test_ban_lookup_failure_fails_closed_for_callback_query(monkeypatch):
         effective_chat=SimpleNamespace(id=42),
     )
     context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
-    
+
     with pytest.raises(ApplicationHandlerStop):
         await global_gate.enforce_ban_and_track_activity(update, context)
 
@@ -174,19 +179,24 @@ async def test_ban_lookup_failure_fails_closed_for_callback_query(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("field,chat_type", [
-    ("edited_message", "private"),
-    ("edited_channel_post", "channel"),
-])
+@pytest.mark.parametrize(
+    "field,chat_type",
+    [
+        ("edited_message", "private"),
+        ("edited_channel_post", "channel"),
+    ],
+)
 async def test_edited_messages_never_reenter_feature_handlers(monkeypatch, field, chat_type):
     check = AsyncMock()
     touch = AsyncMock()
     monkeypatch.setattr(users_repository, "is_banned", check)
     monkeypatch.setattr(users_repository, "touch_last_seen", touch)
     message = Message(
-        message_id=1, date=datetime.datetime.now(datetime.timezone.utc),
+        message_id=1,
+        date=datetime.datetime.now(datetime.timezone.utc),
         chat=Chat(id=42, type=chat_type),
-        from_user=User(id=42, first_name="Test", is_bot=False), text="/ask",
+        from_user=User(id=42, first_name="Test", is_bot=False),
+        text="/ask",
     )
     update = Update(update_id=1, **{field: message})
     context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
@@ -195,3 +205,22 @@ async def test_edited_messages_never_reenter_feature_handlers(monkeypatch, field
     check.assert_not_called()
     touch.assert_not_called()
     context.bot.send_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_admin_snapshot_failure_stops_update(monkeypatch):
+    monkeypatch.setattr(users_repository, "is_banned", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        global_gate, "refresh_update_admins", AsyncMock(side_effect=RuntimeError("db unavailable"))
+    )
+    touched = AsyncMock()
+    monkeypatch.setattr(users_repository, "touch_last_seen", touched)
+    update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=42),
+        callback_query=None,
+        effective_chat=SimpleNamespace(id=42),
+    )
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+    with pytest.raises(ApplicationHandlerStop):
+        await global_gate.enforce_ban_and_track_activity(update, context)
+    touched.assert_not_awaited()

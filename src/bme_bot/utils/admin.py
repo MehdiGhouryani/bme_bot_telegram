@@ -3,21 +3,16 @@
 # نسخه‌ی یکپارچه‌ی is_admin — تنها جایی که چک عضویت در ADMIN_CHAT_ID انجام
 # می‌شود، تا این منطق در فایل‌های مختلف تکرار/ناهماهنگ نشود.
 #
-# ادمین‌های دینامیک (اضافه‌شده از داخل بات توسط ادمین اصلی، نه از .env):
-# is_admin() در ~۲۰ جای مختلف کدبیس به‌صورت sync صدا زده می‌شود
-# (equipment_callbacks، quiz، ocr، stt، ai_assistant، admin.py خودش،
-# equipment_admin_edit، maintenance_admin_edit، ...). async کردنش یعنی
-# لمس همه‌ی اون ~۲۰ call site، با ریسک واقعی جا افتادن یکی‌شون. به‌جاش یک
-# کش حافظه‌ای ساده (`_dynamic_admin_ids`) نگه می‌داریم که فقط موقع استارت
-# بات (load_dynamic_admins، از app._post_init) و موقع افزودن/حذف ادمین
-# (handlers/admin.py) به‌روز می‌شود — is_admin() همچنان sync و ارزان
-# می‌ماند، درست مثل چک استاتیک config.ADMIN_CHAT_ID.
+# نقش‌های پویا برای هر آپدیت در global_gate از دیتابیس خوانده می‌شوند.
+# ContextVar تصویر مجزای هر درخواست را نگه می‌دارد. کش آغازین برای jobهاست.
+# خطای خواندن نقش، پردازش آپدیت را متوقف می‌کند.
 #
 # notify_admins: بدون محافظت per-admin (زیر را ببینید)، یک ادمین بلاک‌کرده
 # می‌تواند کل تابع فراخواننده را با یک Exception متوقف کند — نمونه‌اش
 # handlers/suggestion.py.
 
 import logging
+from contextvars import ContextVar
 
 from telegram.ext import ContextTypes
 
@@ -32,6 +27,12 @@ from studentsbme.application.admin_policy import (
 logger = logging.getLogger(__name__)
 
 _dynamic_admin_ids: set[str] = set()
+_update_admin_ids: ContextVar[frozenset[str] | None] = ContextVar("update_admin_ids", default=None)
+
+
+async def refresh_update_admins() -> None:
+    rows = await admins_repository.list_admins()
+    _update_admin_ids.set(frozenset(str(row["user_id"]) for row in rows))
 
 
 async def load_dynamic_admins() -> None:
@@ -47,7 +48,10 @@ async def load_dynamic_admins() -> None:
 
 
 def is_admin(user_id) -> bool:
-    return is_admin_user(user_id, config.ADMIN_CHAT_ID, _dynamic_admin_ids)
+    snapshot = _update_admin_ids.get()
+    return is_admin_user(
+        user_id, config.ADMIN_CHAT_ID, snapshot if snapshot is not None else _dynamic_admin_ids
+    )
 
 
 def is_main_admin(user_id) -> bool:
@@ -58,18 +62,25 @@ def is_main_admin(user_id) -> bool:
 async def add_dynamic_admin(user_id: int, added_by: int) -> None:
     await admins_repository.add_admin(user_id, added_by)
     _dynamic_admin_ids.add(str(user_id))
+    snapshot = _update_admin_ids.get()
+    if snapshot is not None:
+        _update_admin_ids.set(snapshot | {str(user_id)})
 
 
 async def remove_dynamic_admin(user_id: int) -> bool:
     removed = await admins_repository.remove_admin(user_id)
     _dynamic_admin_ids.discard(str(user_id))
+    snapshot = _update_admin_ids.get()
+    if snapshot is not None:
+        _update_admin_ids.set(snapshot - {str(user_id)})
     return removed
 
 
 def get_all_admin_ids() -> list:
     """همه‌ی ادمین‌ها (استاتیک .env + دینامیک)، بدون تکرار و با حفظ ترتیب."""
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    return combine_admin_ids(static_ids, _dynamic_admin_ids)
+    snapshot = _update_admin_ids.get()
+    return combine_admin_ids(static_ids, snapshot if snapshot is not None else _dynamic_admin_ids)
 
 
 async def notify_admins(context: ContextTypes.DEFAULT_TYPE, text: str, parse_mode=None) -> None:
@@ -82,7 +93,10 @@ async def notify_admins(context: ContextTypes.DEFAULT_TYPE, text: str, parse_mod
     به‌خاطر این شکست متوقف نمی‌شود.
     """
     static_ids = config.ADMIN_CHAT_ID if isinstance(config.ADMIN_CHAT_ID, (list, tuple)) else []
-    all_ids = dict.fromkeys([*static_ids, *_dynamic_admin_ids])  # ترتیب حفظ می‌شود، تکراری حذف
+    snapshot = _update_admin_ids.get()
+    all_ids = dict.fromkeys(
+        [*static_ids, *(snapshot if snapshot is not None else _dynamic_admin_ids)]
+    )  # ترتیب حفظ می‌شود، تکراری حذف
 
     if not all_ids:
         logger.warning("هیچ ادمینی (نه در ADMIN_CHAT_ID، نه دینامیک) پیدا نشد — پیام ارسال نشد.")

@@ -234,3 +234,91 @@ def test_diagnostics_aggregates_and_redacts(tmp_path):
     with TestClient(create_app(settings)) as client:
         login_web_client(client, settings)
         assert client.get("/api/v1/admin/diagnostics").status_code == 403
+
+
+def test_administrator_changes_visible_to_bot_and_web(tmp_path, monkeypatch):
+    import asyncio
+    from bme_bot import config
+    from bme_bot.utils import admin as bot_admin
+
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute(
+            "CREATE TABLE admin_actions(id INTEGER PRIMARY KEY,admin_id INTEGER,action TEXT,target TEXT,timestamp TEXT,operation_id TEXT UNIQUE)"
+        )
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(settings.users_db_path))
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        client.headers.update({"Origin": "http://testserver"})
+        url = "/api/v1/admin/management"
+        add = {"action": "admin_role", "user_id": 77, "expected": False, "enabled": True}
+
+        async def scenario():
+            await bot_admin.refresh_update_admins()
+            assert not bot_admin.is_admin(77)
+            assert client.post(url, json=add).status_code == 200
+            await bot_admin.refresh_update_admins()
+            assert bot_admin.is_admin(77) and "77" in bot_admin.get_all_admin_ids()
+            assert client.post(url, json=add).status_code == 409
+            listing = client.get("/api/v1/admin/administrators").json()
+            assert listing["dynamic"][0]["id"] == 77 and "42" in listing["fixed"]
+            assert (
+                client.post(url, json={**add, "expected": True, "enabled": False}).status_code
+                == 200
+            )
+            await bot_admin.refresh_update_admins()
+            assert not bot_admin.is_admin(77) and "77" not in bot_admin.get_all_admin_ids()
+            assert client.post(url, json={**add, "user_id": 42}).status_code == 403
+            assert client.post(url, json={**add, "user_id": 43}).status_code == 403
+
+        asyncio.run(scenario())
+    with sqlite3.connect(settings.users_db_path) as db:
+        assert db.execute("SELECT action FROM admin_actions ORDER BY id").fetchall() == [
+            ("admin_added",),
+            ("admin_removed",),
+        ]
+
+
+def test_administrator_add_audit_failure_rolls_back(tmp_path):
+    settings = prepare(tmp_path)
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        payload = {"action": "admin_role", "user_id": 77, "expected": False, "enabled": True}
+        assert (
+            client.post(
+                "/api/v1/admin/management", json=payload, headers={"Origin": "http://testserver"}
+            ).status_code
+            == 503
+        )
+    with sqlite3.connect(settings.users_db_path) as db:
+        assert db.execute("SELECT 1 FROM admins WHERE user_id=77").fetchone() is None
+
+
+def test_bot_gate_refreshes_changed_admins_per_update(tmp_path, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from bme_bot import config
+    from bme_bot.handlers import global_gate
+    from bme_bot.utils import admin as bot_admin
+
+    settings = prepare(tmp_path)
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(settings.users_db_path))
+    monkeypatch.setattr(config, "ADMIN_CHAT_ID", ["42"])
+    monkeypatch.setattr(global_gate.users_repository, "touch_last_seen", AsyncMock())
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute("INSERT INTO users(user_id,is_banned) VALUES(77,0)")
+        db.execute("INSERT INTO admins VALUES(77,42,'2026-01-01')")
+    update = SimpleNamespace(effective_user=SimpleNamespace(id=77), callback_query=None)
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
+
+    async def scenario():
+        await global_gate.enforce_ban_and_track_activity(update, context)
+        assert bot_admin.is_admin(77)
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("DELETE FROM admins WHERE user_id=77")
+        await global_gate.enforce_ban_and_track_activity(update, context)
+        assert not bot_admin.is_admin(77)
+
+    asyncio.run(scenario())
