@@ -9,11 +9,11 @@ from studentsbme.application.ai_assistant import (
     AIResponseIncomplete,
     AIServiceUnavailable,
 )
-from . import store, transport, vault, control
+from . import store, transport, vault, control, schema
 
 
 def snapshot(path, label, *, preflight=False):
-    route = label if label in ("quiz", "jozve") else "general"
+    route = label if label in schema.ROUTES else "general"
     if not path or not Path(path).exists():
         return (), True
     with store.transaction(Path(path)) as db:
@@ -38,11 +38,11 @@ def snapshot(path, label, *, preflight=False):
         rows = db.execute(
             f"""SELECT {fields} FROM ai_route_models r JOIN ai_models m ON m.id=r.model_id
             JOIN ai_providers p ON p.id=m.provider_id JOIN ai_credentials c ON c.provider_id=p.id
-            WHERE r.route_key=? AND m.capability='chat' AND r.enabled=1 AND m.enabled=1
+            WHERE r.route_key=? AND m.capability=? AND r.enabled=1 AND m.enabled=1
             AND p.enabled=1 AND c.slot='active' AND c.quarantined=0
             AND NOT EXISTS(SELECT 1 FROM ai_cooldowns WHERE credential=c.id AND model=m.id AND until_ts>unixepoch())
             ORDER BY r.priority""",
-            (route,),
+            (route, schema.capability(route)),
         )
         if preflight:
             return bool(rows.fetchone()), bool(policy[0])
@@ -74,37 +74,52 @@ def failure(path, target, status):
             )
 
 
+async def dispatch(path, label, send):
+    targets, allow_legacy = await asyncio.to_thread(snapshot, path, label)
+    blocked = set()
+    for target in targets:
+        if target.credential in blocked:
+            continue
+        reply = await send(target)
+        if reply.status in ("auth", "limited", "connect"):
+            if reply.status == "auth":
+                blocked.add(target.credential)
+            await asyncio.to_thread(failure, path, target, reply.status)
+            continue
+        if reply.status == "unsupported":
+            continue
+        return reply, f"{target.kind}/{target.model}"
+    if allow_legacy:
+        return None
+    raise AIServiceUnavailable()
+
+
 async def ask(path, label, system, question, cap, timeout, chain, record, legacy):
+    if label in ("audio", "vision"):
+        raise AIServiceUnavailable()
     try:
         async with asyncio.timeout(chain):
-            targets, allow_legacy = await asyncio.to_thread(snapshot, path, label)
-            blocked = set()
-            for target in targets:
-                if target.credential in blocked:
-                    continue
-                reply = await transport.complete(target, system, question, cap, timeout)
-                if reply.status in ("auth", "limited", "connect"):
-                    if reply.status == "auth":
-                        blocked.add(target.credential)
-                    await asyncio.to_thread(failure, path, target, reply.status)
-                    continue
-                name = f"{target.kind}/{target.model}"
-                if record and reply.usage:
-                    await record(
-                        feature=label,
-                        model=name,
-                        usage=reply.usage,
-                        finish_reason="stop" if reply.status == "ok" else reply.status,
-                    )
-                if reply.status == "ok":
-                    return reply.text, name
-                if reply.status == "truncated":
-                    raise AIResponseIncomplete("length")
-                if reply.status in ("invalid", "blocked"):
-                    raise AIResponseEmpty(blocked=reply.status == "blocked")
-                raise AIServiceUnavailable()
-            if allow_legacy:
+            result = await dispatch(
+                path,
+                label,
+                lambda target: transport.complete(target, system, question, cap, timeout),
+            )
+            if result is None:
                 return await legacy()
+            reply, name = result
+            if record and reply.usage:
+                await record(
+                    feature=label,
+                    model=name,
+                    usage=reply.usage,
+                    finish_reason="stop" if reply.status == "ok" else reply.status,
+                )
+            if reply.status == "ok":
+                return reply.text, name
+            if reply.status == "truncated":
+                raise AIResponseIncomplete("length")
+            if reply.status in ("invalid", "blocked"):
+                raise AIResponseEmpty(blocked=reply.status == "blocked")
             raise AIServiceUnavailable()
     except (sqlite3.Error, vault.SecretStoreError, TimeoutError, OSError):
         raise AIServiceUnavailable() from None

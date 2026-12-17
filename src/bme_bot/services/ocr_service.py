@@ -13,6 +13,7 @@ import httpx
 import litellm
 
 from .. import config
+from . import media_registry
 from ..db import ai_token_usage_repository
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
 from ..utils.retry import async_retry, is_retryable as is_safe_retryable
@@ -50,6 +51,10 @@ class OcrServiceUnavailable(Exception):
 
 class OcrProviderError(Exception):
     """حداقل یک لایه پیکربندی‌شده خطای واقعی داد و متنی پیدا نشد."""
+
+
+async def ready() -> bool:
+    return await media_registry.ready("vision", is_configured())
 
 
 def is_configured() -> bool:
@@ -265,7 +270,7 @@ async def _extract_text_from_providers(image_bytes: bytes) -> OcrResult:
             logger.debug("OCR [%s] not configured — skip", name)
             continue
         except Exception as e:
-            logger.warning("OCR [%s] failed: %s", name, e)
+            logger.warning("OCR [%s] failed: %s", name, media_registry.error_label(e))
             last_error = e
             attempted_any = True
             continue
@@ -294,6 +299,10 @@ async def extract_text(image_bytes: bytes) -> OcrResult:
     """Run the OCR fallback chain under one deadline, including retries and backoff."""
     try:
         async with asyncio.timeout(config.OCR_CHAIN_TIMEOUT_SECONDS):
+            dynamic = await media_registry.run("vision", image_bytes, OcrProviderError, OcrServiceUnavailable)
+            if dynamic is not None:
+                text, provider = dynamic
+                return OcrResult(_strip_reasoning(text), provider)
             return await _extract_text_from_providers(image_bytes)
     except TimeoutError as exc:
         logger.warning(
@@ -333,5 +342,5 @@ async def test_all_providers() -> list[tuple[str, bool | None, str]]:
         except OcrProviderNotConfigured:
             results.append((name, None, "پیکربندی نشده"))
         except Exception as e:
-            results.append((name, False, str(e)[:150]))
+            results.append((name, False, media_registry.error_label(e)))
     return results

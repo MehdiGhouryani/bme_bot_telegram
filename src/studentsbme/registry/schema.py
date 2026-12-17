@@ -61,3 +61,7 @@ MIGRATIONS += (
         ),
     ),
 )
+
+
+def capability(route):
+    return route if route in ("vision", "audio") else "chat"

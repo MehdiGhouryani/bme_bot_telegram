@@ -3,6 +3,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, field_validator
 
 
+Route = Literal["general", "quiz", "jozve", "vision", "audio"]
+
+
 class Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True, frozen=True)
     revision: int = Field(ge=0)
@@ -21,7 +24,7 @@ class Existing(Command):
 class Model(Existing):
     action: Literal["model"]
     model: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$")
-    route: Literal["general", "quiz", "jozve", "vision", "audio"]
+    route: Route
     priority: int = Field(ge=1, le=999)
     timeout: int = Field(ge=1, le=300)
     cap: int = Field(ge=1, le=65536)
@@ -47,25 +50,25 @@ class Discard(Existing):
 class Remove(Existing):
     action: Literal["remove_model"]
     model_id: str = Field(pattern="^[a-f0-9]{32}$")
-    route: Literal["general", "quiz", "jozve", "vision", "audio"]
+    route: Route
 
 
 class Control(Existing):
     action: Literal["probe", "enable", "disable"]
     model_id: str = Field(pattern="^[a-f0-9]{32}$")
-    route: Literal["general", "quiz", "jozve"]
+    route: Route
 
 
 class Priority(Existing):
     action: Literal["priority"]
     model_id: str = Field(pattern="^[a-f0-9]{32}$")
-    route: Literal["general", "quiz", "jozve"]
+    route: Route
     priority: int = Field(ge=1, le=999)
 
 
 class Fallback(Command):
     action: Literal["fallback"]
-    route: Literal["general", "quiz", "jozve"]
+    route: Route
     legacy: bool
 
 

@@ -6,8 +6,8 @@ from contextlib import closing, contextmanager
 from time import monotonic
 from uuid import uuid4
 
-from . import control, transport, vault
-from .schema import ROUTES
+from . import control, transport, vault, media
+from .schema import ROUTES, capability as route_capability
 
 
 Conflict = control.Conflict
@@ -121,7 +121,7 @@ def _draft(db, data):
     if data.action == "model":
         if data.route not in ROUTES:
             raise ValueError
-        capability = data.route if data.route in ("vision", "audio") else "chat"
+        capability = route_capability(data.route)
         mid = uuid4().hex
         db.execute(
             """INSERT INTO ai_models(id,provider_id,external_model_id,capability,timeout_seconds,max_output_tokens)
@@ -216,14 +216,17 @@ async def probe(path, actor, data, authorize):
                 return _snapshot(db)
 
     try:
-        reply = await transport.complete(
-            target,
-            "Only return the requested letters.",
-            "Return O followed by K without spaces.",
-            16,
-            10,
-        )
-        result = "invalid" if reply.status == "ok" and reply.text != "OK" else reply.status
+        if data.route in ("vision", "audio"):
+            result = await media.probe(target, data.route)
+        else:
+            reply = await transport.complete(
+                target,
+                "Only return the requested letters.",
+                "Return O followed by K without spaces.",
+                16,
+                10,
+            )
+            result = "invalid" if reply.status == "ok" and reply.text != "OK" else reply.status
     finally:
         snapshot = await asyncio.shield(asyncio.to_thread(finish))
     if snapshot is None:

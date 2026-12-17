@@ -36,6 +36,7 @@ import weakref
 import httpx
 
 from .. import config
+from . import media_registry
 from ..utils.retry import async_retry
 from ..utils.circuit_breaker import call_with_breaker, get_breaker
 
@@ -96,6 +97,10 @@ class SttServiceUnavailable(Exception):
 
 class SttProviderError(Exception):
     """حداقل یک لایه‌ی پیکربندی‌شده خطای واقعی داد و متنی پیدا نشد."""
+
+
+async def ready() -> bool:
+    return await media_registry.ready("audio", is_configured())
 
 
 def is_configured() -> bool:
@@ -584,7 +589,7 @@ async def _transcribe_from_providers(audio_bytes: bytes, filename: str = "voice.
             logger.debug("STT [%s] not configured — skip", name)
             continue
         except Exception as e:
-            logger.warning("STT [%s] failed: %s", name, e)
+            logger.warning("STT [%s] failed: %s", name, media_registry.error_label(e))
             last_error = e
             attempted_any = True
             continue
@@ -617,7 +622,11 @@ async def transcribe(audio_bytes: bytes, filename: str = "voice.ogg") -> SttResu
 
     try:
         async with asyncio.timeout(config.STT_CHAIN_TIMEOUT_SECONDS):
-            return await _transcribe_from_providers(bytes(audio_bytes), filename)
+            data = bytes(audio_bytes)
+            dynamic = await media_registry.run("audio", data, SttProviderError, SttServiceUnavailable, filename)
+            if dynamic is not None:
+                return SttResult(*dynamic)
+            return await _transcribe_from_providers(data, filename)
     except TimeoutError as exc:
         logger.warning(
             "STT provider chain exceeded total timeout of %ss",
@@ -665,5 +674,5 @@ async def test_all_providers() -> list[tuple[str, bool | None, str]]:
         except SttProviderNotConfigured:
             results.append((name, None, "پیکربندی نشده"))
         except Exception as e:
-            results.append((name, False, str(e)[:150]))
+            results.append((name, False, media_registry.error_label(e)))
     return results

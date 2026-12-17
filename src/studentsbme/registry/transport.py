@@ -1,4 +1,4 @@
-"""Fixed text endpoints. No redirects, environmental proxies or SDK retries."""
+"""Fixed service endpoints. No redirects, environmental proxies or SDK retries."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -73,20 +73,31 @@ async def complete(target, system, question, cap, timeout):
         headers = {"Authorization": "Bearer " + target.secret}
         messages.insert(0, {"role": "system", "content": system})
         payload["max_completion_tokens" if kind == "openai" else "max_tokens"] = limit
+    return await request(
+        target,
+        timeout,
+        ENDPOINTS[kind],
+        lambda body: parse(kind, body),
+        headers=headers,
+        json=payload,
+    )
+
+
+async def request(target, timeout, url, decode, **kwargs):
     seconds = min(timeout, target.timeout)
     try:
         async with (
             asyncio.timeout(seconds),
             httpx.AsyncClient(timeout=seconds, follow_redirects=False, trust_env=False) as client,
         ):
-            response = await client.post(ENDPOINTS[kind], headers=headers, json=payload)
+            response = await client.post(url, **kwargs)
         if response.status_code in (401, 403):
             return Reply("auth")
         if response.status_code == 429:
             return Reply("limited")
         if response.status_code != 200:
             return Reply("rejected")
-        return parse(kind, response.json())
+        return decode(response.json())
     except (TimeoutError, httpx.TimeoutException):
         return Reply("timeout")
     except httpx.ConnectError:

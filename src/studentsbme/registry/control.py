@@ -1,6 +1,6 @@
-"""Text route commands and credential-bound connection proofs."""
+"""Registry route commands and credential-bound connection proofs."""
 
-from . import transport, vault
+from . import transport, vault, schema
 
 
 class Conflict(Exception):
@@ -33,8 +33,8 @@ def model(db, data):
     row = db.execute(
         """SELECT p.provider_kind,m.external_model_id,m.timeout_seconds,m.max_output_tokens
         FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id JOIN ai_route_models r ON r.model_id=m.id
-        WHERE m.id=? AND p.id=? AND r.route_key=? AND m.capability='chat'""",
-        (data.model_id, data.provider, data.route),
+        WHERE m.id=? AND p.id=? AND r.route_key=? AND m.capability=?""",
+        (data.model_id, data.provider, data.route, schema.capability(data.route)),
     ).fetchone()
     if not row:
         raise Conflict
