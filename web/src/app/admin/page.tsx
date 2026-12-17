@@ -44,6 +44,7 @@ export default function Administration(){
       <nav aria-label="ابزارهای مدیریت" style={{display:"grid",gap:16,marginBlock:24}}>
         <Link className="button button-primary" href="/admin/shop">مدیریت فروشگاه</Link>
         <Link className="button button-outline" href="/admin/shop/orders">میز سفارش‌ها</Link>
+        {access.owner&&<a className="button button-outline" href="/admin/registry">مدیریت مدل‌های هوش مصنوعی</a>}
         <button className="button button-outline" disabled={busy} onClick={backup}>پشتیبان‌گیری از تجهیزات</button>
       </nav>
     </>}

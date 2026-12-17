@@ -1,0 +1,11 @@
+.registry{max-width:920px;padding-block:32px;overflow-wrap:anywhere}
+.registry fieldset{border:0;min-width:0;margin:0;padding:0}
+.registry article,.registry fieldset>form{padding:20px;margin-block:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.registry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;align-items:end;margin-block:16px}
+.registry label{display:grid;gap:6px;min-width:0}
+.registry input,.registry select,.registry button{font:inherit;min-width:0;min-height:44px;background:var(--page);border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--ink)}
+.registry button{cursor:pointer}
+.registry button:disabled{opacity:.55}
+.registry-grid button{background:var(--ink);color:var(--page)}
+.registry-item{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-block-start:1px solid var(--line);padding-block:14px}
+.registry-item button{margin-inline-start:auto}

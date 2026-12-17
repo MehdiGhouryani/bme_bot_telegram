@@ -148,6 +148,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
     code = "TEST-0123456789abcdef"
     ticket_open = [True]
     needs_review = [True]
+    registry = {"revision": 0, "providers": [], "models": []}
     events = [
         {
             "event_id": 1,
@@ -196,6 +197,18 @@ def admin_acceptance(page: Page, output: Path) -> None:
             )
         if path == "admin/access":
             return route.fulfill(json={"owner": True})
+        if path == "admin/registry":
+            if method == "POST":
+                data = route.request.post_data_json
+                assert data["revision"] == registry["revision"]
+                if data["action"] == "provider":
+                    registry["providers"].append({"id": "a"*32, "name": data["name"], "kind": data["kind"],
+                                                  "active": False, "candidate": False})
+                else:
+                    assert data["action"] == "model" and data["priority"] == 1
+                    registry["models"].append({**data, "id": "b"*32})
+                registry["revision"] += 1
+            return route.fulfill(json=registry)
         if path == "admin/shop/reviews":
             items = [{"outbox_id": 1, "attempts": 1, "code": code, "recorded": 1786900000}] if needs_review[0] else []
             return route.fulfill(json={"items": items})
@@ -292,3 +305,17 @@ def admin_acceptance(page: Page, output: Path) -> None:
     failures = audit(page, libs["axe"])
     assert not failures, failures
     print("shop admin browser: order search, mock payment review, audit and 360px layout passed")
+
+    page.goto(WEB+"/admin")
+    page.get_by_role("link", name="مدیریت مدل‌های هوش مصنوعی").click()
+    expect(page.get_by_role("heading",name="مدیریت مدل‌های هوش مصنوعی")).to_be_visible(timeout=15000)
+    page.get_by_label("نام نمایشی").fill("سرویس آزمایشی")
+    page.get_by_role("button", name="افزودن سرویس‌دهنده").click()
+    page.get_by_label("شناسه مدل").fill("demo-model")
+    page.get_by_role("button", name="ثبت مدل", exact=True).click()
+    expect(page.get_by_text("demo-model", exact=True)).to_be_visible()
+    assert page.locator("input[type=password]").count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    failures = audit(page, libs["axe"])
+    assert not failures, failures
+    print("registry: draft provider and model, HTTP restriction, axe and mobile passed")
