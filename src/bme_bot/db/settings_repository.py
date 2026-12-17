@@ -44,3 +44,25 @@ async def get_bool_setting(key: str, default: bool) -> bool:
 
 async def set_bool_setting(key: str, value: bool) -> None:
     await set_setting(key, "1" if value else "0")
+
+
+async def replace_greeting(expected: str, text: str, actor: int) -> bool:
+    from studentsbme.application.welcome import DEFAULT_WELCOME_TEXT
+
+    async with app_connection.get_connection() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        async with conn.execute("SELECT value FROM bot_settings WHERE key='welcome_text'") as cur:
+            row = await cur.fetchone()
+        if (row[0] if row else DEFAULT_WELCOME_TEXT) != expected:
+            await conn.rollback()
+            return False
+        await conn.execute(
+            "INSERT INTO bot_settings(key,value) VALUES('welcome_text',?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (text,)
+        )
+        await conn.execute(
+            "INSERT INTO admin_actions(admin_id,action,target,timestamp) "
+            "VALUES(?,'set_welcome_text',?,datetime('now'))", (actor, f"{len(expected)}>{len(text)}")
+        )
+        await conn.commit()
+        return True

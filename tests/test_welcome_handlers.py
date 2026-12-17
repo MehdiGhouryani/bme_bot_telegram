@@ -214,15 +214,17 @@ async def test_confirm_welcome_text_edit_saves_and_ends_conversation(monkeypatch
     from telegram.ext import ConversationHandler
 
     query = SimpleNamespace(answer=AsyncMock(), edit_message_text=AsyncMock())
-    update = SimpleNamespace(callback_query=query)
-    context = SimpleNamespace(user_data={"pending_welcome_text": "متن نهایی"})
-    set_mock = AsyncMock()
-    monkeypatch.setattr(settings_repository, "set_setting", set_mock)
+    update = SimpleNamespace(callback_query=query, effective_user=SimpleNamespace(id=42))
+    context = SimpleNamespace(user_data={"pending_welcome_text": "متن نهایی", "welcome_original": "قبل"})
+    set_mock = AsyncMock(return_value=True)
+    monkeypatch.setattr(welcome, "is_admin", lambda actor: actor == 42)
+    monkeypatch.setattr(settings_repository, "replace_greeting", set_mock)
 
     result = await welcome.confirm_welcome_text_edit(update, context)
 
     assert result == ConversationHandler.END
-    set_mock.assert_awaited_once_with(welcome.WELCOME_TEXT_KEY, "متن نهایی")
+    set_mock.assert_awaited_once_with("قبل", "متن نهایی", 42)
+    assert "welcome_original" not in context.user_data
     assert "pending_welcome_text" not in context.user_data
 
 

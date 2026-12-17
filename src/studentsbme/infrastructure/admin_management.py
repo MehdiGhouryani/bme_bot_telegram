@@ -1,6 +1,8 @@
 """Atomic administration commands against the existing bot database."""
 
 import sqlite3
+import hashlib
+from studentsbme.application import welcome as greeting
 from contextlib import closing
 
 from .admin_overview import FEATURES
@@ -43,6 +45,18 @@ def _welcome(db):
 def welcome(path):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         return _welcome(db)
+
+
+def _template(db):
+    row = db.execute("SELECT value FROM bot_settings WHERE key='welcome_text'").fetchone()
+    text = row[0] if row else greeting.DEFAULT_WELCOME_TEXT
+    return {"text": text, "revision": hashlib.sha256(text.encode()).hexdigest(),
+            "editable": greeting.plain(text), "default_text": greeting.DEFAULT_WELCOME_TEXT}
+
+
+def template(path):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return {**_template(db), "enabled": _welcome(db)}
 
 
 def change(path, actor, digest, command, static_admins):
@@ -116,6 +130,19 @@ def change(path, actor, digest, command, static_admins):
                 (actor, "reset_user_usage", target, command.operation_id),
             )
             return
+        elif command.action == "welcome_text":
+            current = _template(db)
+            if (not current["editable"] or command.revision != current["revision"]
+                    or command.text == current["text"]):
+                raise Conflict
+            if not greeting.valid(command.text):
+                raise Forbidden
+            db.execute(
+                "INSERT INTO bot_settings(key,value) VALUES('welcome_text',?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (command.text,)
+            )
+            action = "set_welcome_text"
+            detail = f"{len(current['text'])}>{len(command.text)}"
         elif command.action == "welcome":
             old = _welcome(db)
             if old != command.expected:
@@ -166,7 +193,7 @@ def history(path, page):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         rows = db.execute(
             """SELECT admin_id,action,target,timestamp FROM admin_actions
-            WHERE action IN ('ban_user','unban_user','update_feature_limit','reset_user_usage','set_welcome_enabled','admin_added','admin_removed')
+            WHERE action IN ('ban_user','unban_user','update_feature_limit','reset_user_usage','set_welcome_enabled','set_welcome_text','admin_added','admin_removed')
             ORDER BY id DESC LIMIT 26 OFFSET ?""",
             (page * 25,),
         ).fetchall()

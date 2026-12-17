@@ -322,3 +322,38 @@ def test_bot_gate_refreshes_changed_admins_per_update(tmp_path, monkeypatch):
         assert not bot_admin.is_admin(77)
 
     asyncio.run(scenario())
+
+
+def test_greeting_shared_with_bot(tmp_path, monkeypatch):
+    import asyncio
+    from bme_bot import config
+    from bme_bot.handlers import welcome
+    from bme_bot.db import settings_repository
+
+    settings = prepare(tmp_path)
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(settings.users_db_path))
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute("CREATE TABLE bot_settings(key TEXT PRIMARY KEY,value TEXT)")
+        db.execute("CREATE TABLE admin_actions(id INTEGER PRIMARY KEY,admin_id INTEGER,action TEXT,target TEXT,timestamp TEXT)")
+    with TestClient(create_app(settings)) as client:
+        url = "/api/v1/admin/settings/greeting"
+        post = "/api/v1/admin/management"
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        client.headers.update({"Origin": "http://testserver"})
+        state = client.get(url).json()
+        assert state["text"] == welcome.DEFAULT_WELCOME_TEXT
+        data = dict(action="welcome_text", text="سلام {name}", revision=state["revision"])
+        for invalid in ("   ", "**bold**", "🙂" * 2050, "{name}" * 40):
+            assert client.post(post, json={**data, "text": invalid}).status_code == 422
+        assert client.post(post, json=data, headers={"Origin": "https://other.invalid"}).status_code == 403
+        assert client.post(post, json=data).status_code == 200
+        assert asyncio.run(welcome.get_welcome_text()) == data["text"]
+        data["revision"] = client.get(url).json()["revision"]
+        assert not asyncio.run(settings_repository.replace_greeting(state["text"], "قدیمی", 42))
+        assert asyncio.run(settings_repository.replace_greeting(data["text"], "**تلگرام**", 42))
+        assert client.post(post, json={**data, "text": "ویرایش"}).status_code == 409
+        assert not client.get(url).json()["editable"]
+        with sqlite3.connect(settings.users_db_path) as db:
+            rows = db.execute("SELECT target FROM admin_actions WHERE action='set_welcome_text'").fetchall()
+            assert len(rows) == 2 and all("سلام" not in r[0] for r in rows)

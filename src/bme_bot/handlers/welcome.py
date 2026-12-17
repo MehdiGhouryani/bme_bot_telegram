@@ -41,6 +41,7 @@ from telegram.ext import (
     filters,
 )
 
+from studentsbme.application.welcome import DEFAULT_WELCOME_TEXT, render as _render
 from ..db import settings_repository
 from ..utils.admin import is_admin
 from ..utils.entities_to_markdown import FLAVOR_RICH, entities_to_markdown
@@ -55,11 +56,7 @@ WELCOME_TEXT_KEY = "welcome_text"
 # پیش‌فرض *fallback* است، نه منبع حقیقت — دقیقاً همون تمایزی که
 # feature_limits_repository._FALLBACK_DEFAULTS مستند می‌کنه: بعد از اولین
 # ذخیره از پنل، این مقدار دیگه هیچ‌وقت خونده نمی‌شه.
-DEFAULT_WELCOME_TEXT = (
-    "🎉 به گروه دانشجویان مهندسی پزشکی خوش اومدی {name}!\n"
-    "برای استفاده از امکانات بات (پرسش‌وپاسخ هوشمند، تبدیل عکس/ویس به متن، "
-    "کوییز و ...) کافیه وارد چت خصوصی با بات بشی و /start رو بزنی."
-)
+
 _SAMPLE_NAME_FOR_PREVIEW = "علی"
 
 AWAITING_TEXT = "welcome_edit_awaiting_text"
@@ -77,8 +74,6 @@ async def get_welcome_text() -> str:
     return await settings_repository.get_setting(WELCOME_TEXT_KEY, default=DEFAULT_WELCOME_TEXT)
 
 
-def _render(template: str, name: str) -> str:
-    return template.replace("{name}", name)
 
 
 # کاراکترهای معنادار در Rich Markdown که اگه escape نشن، اسم کاربر می‌تونه
@@ -181,6 +176,9 @@ async def start_welcome_text_edit(update: Update, context: ContextTypes.DEFAULT_
         return ConversationHandler.END
     await query.answer()
     current = await get_welcome_text()
+    context.user_data["welcome_original"] = current
+    if len(current.encode("utf-16-le")) > 3600:
+        current = current[:1700] + "…"
     await query.edit_message_text(
         "متن جدید خوشامدگویی رو بفرست.\n"
         "می‌تونی از {name} توی متن استفاده کنی — موقع ارسال، خودکار با اسم عضو جدید جایگزین می‌شه.\n\n"
@@ -239,7 +237,15 @@ async def confirm_welcome_text_edit(update: Update, context: ContextTypes.DEFAUL
         # ولی یک محافظ دفاعی ارزان است — بهتر از KeyError/رفتار نامشخص.
         await query.edit_message_text("خطای داخلی — لطفاً دوباره از روی ✏️ شروع کنید.")
         return ConversationHandler.END
-    await settings_repository.set_setting(WELCOME_TEXT_KEY, new_text)
+    expected = context.user_data.pop("welcome_original", None)
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        await query.edit_message_text("دسترسی مدیریت لازم است.")
+        return ConversationHandler.END
+    if expected is None or not await settings_repository.replace_greeting(
+        expected, new_text, update.effective_user.id
+    ):
+        await query.edit_message_text("متن تغییر کرده است. ویرایش را دوباره شروع کنید.")
+        return ConversationHandler.END
     await query.edit_message_text("✅ متن خوشامدگویی ذخیره شد.")
     return ConversationHandler.END
 
@@ -247,6 +253,7 @@ async def confirm_welcome_text_edit(update: Update, context: ContextTypes.DEFAUL
 async def cancel_welcome_text_edit_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
+    context.user_data.pop("welcome_original", None)
     context.user_data.pop("pending_welcome_text", None)
     await query.edit_message_text("ویرایش لغو شد.")
     return ConversationHandler.END
@@ -254,12 +261,14 @@ async def cancel_welcome_text_edit_confirmation(update: Update, context: Context
 
 async def cancel_welcome_text_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await cancel_managed_user_operation(update, context)
+    context.user_data.pop("welcome_original", None)
     context.user_data.pop("pending_welcome_text", None)
     await update.message.reply_text("ویرایش متن خوشامدگویی لغو شد.")
     return ConversationHandler.END
 
 
 async def handle_welcome_edit_timeout(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.pop("welcome_original", None)
     context.user_data.pop("pending_welcome_text", None)
     if update.effective_chat:
         await context.bot.send_message(

@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from fastapi import HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from studentsbme.infrastructure import admin_management
+from studentsbme.application.welcome import valid
 
 
 class Ban(BaseModel):
@@ -43,6 +44,13 @@ class Welcome(BaseModel):
     expected: bool
 
 
+class WelcomeText(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["welcome_text"]
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    text: str = Field(min_length=1, max_length=4096)
+
+
 class AdminRole(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     action: Literal["admin_role"]
@@ -51,7 +59,7 @@ class AdminRole(BaseModel):
     enabled: bool
 
 
-Command = Annotated[Ban | Limit | Reset | Welcome | AdminRole, Field(discriminator="action")]
+Command = Annotated[Ban | Limit | Reset | Welcome | WelcomeText | AdminRole, Field(discriminator="action")]
 
 
 def register(router, path, identity, origin, cookie, static_admins):
@@ -74,6 +82,17 @@ def register(router, path, identity, origin, cookie, static_admins):
             return await asyncio.to_thread(admin_management.administrators, path, static_admins)
         except sqlite3.Error:
             raise HTTPException(503, "فهرست ادمین‌ها آماده نیست") from None
+
+    @router.get("/admin/settings/greeting")
+    async def get_greeting(request: Request, response: Response):
+        _, owner = await identity(request)
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(admin_management.template, path)
+        except sqlite3.Error:
+            raise HTTPException(503, "تنظیمات آماده نیست") from None
 
     @router.get("/admin/settings/welcome")
     async def get_welcome(request: Request, response: Response):
@@ -103,6 +122,8 @@ def register(router, path, identity, origin, cookie, static_admins):
         actor, owner = await identity(request)
         if not owner:
             raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        if isinstance(command, WelcomeText) and not valid(command.text):
+            raise HTTPException(422, "متن ساده و غیرخالی وارد کنید و طول نام را در نظر بگیرید")
         digest = hashlib.sha256(request.cookies[cookie].encode()).hexdigest()
         try:
             await asyncio.to_thread(

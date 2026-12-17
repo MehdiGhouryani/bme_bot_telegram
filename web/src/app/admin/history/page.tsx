@@ -5,7 +5,7 @@ import {apiRequest} from "@/lib/api";
 import "../shop/shop.css";
 
 type History={items:{actor:number;action:string;target:string;time:string}[];has_more:boolean};
-const labels:Record<string,string>={ban_user:"مسدودسازی",unban_user:"رفع مسدودی",update_feature_limit:"تغییر محدودیت",reset_user_usage:"ریست مصرف",set_welcome_enabled:"تنظیم خوشامدگویی",admin_added:"افزودن ادمین",admin_removed:"حذف ادمین"};
+const labels:Record<string,string>={ban_user:"مسدودسازی",unban_user:"رفع مسدودی",update_feature_limit:"تغییر محدودیت",reset_user_usage:"ریست مصرف",set_welcome_text:"تغییر متن خوشامدگویی (طول قبلی و جدید)",set_welcome_enabled:"تنظیم خوشامدگویی",admin_added:"افزودن ادمین",admin_removed:"حذف ادمین"};
 export default function HistoryPage(){
  const [page,setPage]=useState(0);const [data,setData]=useState<History>();const [error,setError]=useState("");
  useEffect(()=>{const c=new AbortController();function clear(){c.abort();setData(undefined);setError("نشست تغییر کرد.")}

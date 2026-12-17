@@ -5,10 +5,15 @@ import {useEffect, useState} from "react";
 import {apiRequest} from "@/lib/api";
 import {getWebSession} from "@/lib/telegram-session";
 
+import styles from "./dashboard.module.css";
+
+const names:Record<string,string>={ai:"دستیار هوشمند",ocr:"استخراج متن",stt:"تبدیل گفتار",quiz:"آزمون",jozve:"جزوه"};
+const number=(n:number)=>n.toLocaleString("fa-IR");
 type Overview={users:number;banned:number;days:number;usage:{feature:string;count:number}[]};
 
 export default function Administration(){
   const [access,setAccess]=useState<{owner:boolean}>();
+  const [days,setDays]=useState(7);
   const [overview,setOverview]=useState<Overview>();
   const [message,setMessage]=useState("بررسی دسترسی…");
   const [busy,setBusy]=useState(false);
@@ -24,13 +29,21 @@ export default function Administration(){
     events.forEach(event=>window.addEventListener(event,clear));
     getWebSession().then(()=>apiRequest<{owner:boolean}>("/admin/access",{signal:controller.signal}))
       .then(result=>{
-        if(!controller.signal.aborted){setAccess(result);setMessage("");void apiRequest<Overview>("/admin/overview?days=7",{signal:controller.signal}).then(data=>{if(!controller.signal.aborted)setOverview(data)}).catch(()=>{if(!controller.signal.aborted)setMessage("آمار در دسترس نیست.")});}
+        if(!controller.signal.aborted){setAccess(result);setMessage("");}
       }).catch(()=>{if(!controller.signal.aborted)setMessage("ورود با حساب مدیر لازم است.");});
     return ()=>{
       controller.abort();
       events.forEach(event=>window.removeEventListener(event,clear));
     };
   },[]);
+  useEffect(()=>{
+    if(!access)return;
+    const c=new AbortController();
+    apiRequest<Overview>("/admin/overview?days="+days,{signal:c.signal})
+      .then(data=>{if(!c.signal.aborted)setOverview(data)})
+      .catch(()=>{if(!c.signal.aborted)setMessage("دریافت آمار ممکن نشد.")});
+    return ()=>c.abort();
+  },[days,access]);
   async function backup(){
     if(!confirm("نسخه پشتیبان تجهیزات روی سرور ساخته شود؟"))return;
     setBusy(true);
@@ -41,21 +54,35 @@ export default function Administration(){
     }catch{setMessage("نتیجه تأیید نشد. پیش از تلاش مجدد وضعیت سرور را بررسی کنید.");}
     finally{setBusy(false);}
   }
-  return <section className="container" style={{paddingBlock:32,maxWidth:760}}>
+  return <section className="container" style={{paddingBlock:32,maxWidth:980}}>
     <h1>پنل مدیریت</h1>
     {access&&<>
       <p>{access.owner?"مدیر اصلی":"مدیر"} · حساب تأییدشده تلگرام</p>
-      {overview&&<section aria-label="خلاصه مدیریت"><h2>هفت روز گذشته</h2><p>کل کاربران {overview.users} · مسدود {overview.banned}</p><ul>{overview.usage.map(item=><li key={item.feature}>{item.feature} · {item.count}</li>)}</ul></section>}
-      <nav aria-label="ابزارهای مدیریت" style={{display:"grid",gap:16,marginBlock:24}}>
+      <section className={styles.summary} aria-label="خلاصه مدیریت">
+        <div className={styles.row}><h2>فعالیت کاربران</h2>
+          <div className={styles.period}>{[1,7,30,90].map(n=>
+            <button key={n} aria-pressed={days===n} onClick={()=>{
+              if(days!==n){setOverview(undefined);setMessage("");setDays(n)}
+            }}>{number(n)} روز</button>)}</div>
+        </div>
+        {overview?<><p>کل کاربران {number(overview.users)} · مسدود {number(overview.banned)}</p>
+          {overview.usage.length===0?<p>در این بازه فعالیتی ثبت نشده است.</p>:overview.usage.map(item=>
+            <div className={styles.stat} key={item.feature}>
+              <span>{names[item.feature]??item.feature}</span>
+              <meter aria-label={names[item.feature]??item.feature} min={0} max={Math.max(1,...overview.usage.map(v=>v.count))} value={item.count}/>
+              <strong>{number(item.count)}</strong>
+            </div>)}</>:!message&&<p role="status">دریافت آمار…</p>}
+      </section>
+      <nav aria-label="ابزارهای مدیریت" className={styles.tools}>
         <Link className="button button-outline" href="/admin/equipment">مدیریت تجهیزات</Link>
         <Link className="button button-outline" href="/admin/limits">محدودیت‌ها</Link>
         <Link className="button button-outline" href="/admin/users">کاربران و مصرف</Link>
-        <Link className="button button-primary" href="/admin/shop">مدیریت فروشگاه</Link>
-        <Link className="button button-outline" href="/admin/shop/orders">میز سفارش‌ها</Link>
+        <Link className="button button-primary" href="/admin/shop">مدیریت فروشگاه آزمایشی</Link>
+        <Link className="button button-outline" href="/admin/shop/orders">میز سفارش‌های آزمایشی</Link>
         {access.owner&&<Link className="button button-outline" href="/admin/administrators">مدیریت ادمین‌ها</Link>}
-        {access.owner&&<Link className="button button-outline" href="/admin/settings">تنظیمات</Link>}
+        {access.owner&&<Link className="button button-outline" href="/admin/settings">تنظیمات خوشامدگویی</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/diagnostics">گزارش مصرف و خطا</Link>}
-        {access.owner&&<Link className="button button-outline" href="/admin/history">تاریخچه اقدامات کاربران و محدودیت‌ها</Link>}
+        {access.owner&&<Link className="button button-outline" href="/admin/history">تاریخچه اقدامات مدیریت</Link>}
         {access.owner&&<a className="button button-outline" href="/admin/registry">مدیریت مدل‌های هوش مصنوعی</a>}
         <button className="button button-outline" disabled={busy} onClick={backup}>پشتیبان‌گیری از تجهیزات</button>
       </nav>
