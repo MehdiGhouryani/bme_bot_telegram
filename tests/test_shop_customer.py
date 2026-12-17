@@ -26,7 +26,7 @@ def store(tmp_path):
         lambda: aiosqlite.connect(path), MIGRATIONS[:1], history_table="shop_schema_migrations"
     )
     assert asyncio.run(runner.apply_pending()) == (1,)
-    assert asyncio.run(migrate(settings))[0] == (2, 3)
+    assert asyncio.run(migrate(settings))[0] == (2, 3, 4)
     assert asyncio.run(migrate(settings))[0] == ()
     data = initial()
     with sqlite3.connect(path) as db:
@@ -71,6 +71,11 @@ def test_customer_path(store):
     assert "هنوز" in page("list:0", 43)["text"]
     support = page(press(view, "پشتیبانی"))
     assert code in support["reply_markup"].inline_keyboard[0][0].url
+    ticket = press(support, "ثبت درخواست")
+    assert "ثبت شد" in page(ticket)["text"]
+    assert page(ticket)["text"] == page(ticket)["text"]
+    with pytest.raises(TrialError):
+        page(ticket, 43)
     for action in ("view", "accept", "cancel", "support"):
         with pytest.raises(TrialError):
             page(action + ":" + code, 43)

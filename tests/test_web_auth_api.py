@@ -691,7 +691,7 @@ def test_shop_versions_and_restore(tmp_path):
 
     settings = replace(make_auth_settings(tmp_path), main_admin_id="42")
     applied, backup = asyncio.run(migrate(settings))
-    assert applied == (1, 2, 3) and asyncio.run(migrate(settings))[0] == ()
+    assert applied == (1, 2, 3, 4) and asyncio.run(migrate(settings))[0] == ()
     url = "/api/v1/admin/shop"
     with TestClient(create_app(settings)) as client:
         assert client.get(url).status_code == 401
@@ -752,7 +752,7 @@ def test_shop_fresh(tmp_path):
     from bme_web.shop_migrate import migrate
 
     settings = replace(make_auth_settings(tmp_path), users_db_path=tmp_path / "fresh.db")
-    assert asyncio.run(migrate(settings)) == ((1, 2, 3), None)
+    assert asyncio.run(migrate(settings)) == ((1, 2, 3, 4), None)
 
 
 def test_shop_callback_and_format():

@@ -19,6 +19,7 @@ from studentsbme.infrastructure.shop_trials import (
     history,
     TrialError,
 )
+from studentsbme.infrastructure.shop_support import open_ticket
 from studentsbme.shop.pricing import TrialRate
 from studentsbme.shop.formatting import rich
 
@@ -130,6 +131,10 @@ def menu(db, actor, action, arg, rate, now):
 
 def show(path, actor, data, rate, now, support=""):
     action, _, arg = data.partition(":")
+    if action == "ticket":
+        ticket = open_ticket(path, actor, arg, now)
+        return screen(f"درخواست پشتیبانی آزمایشی شماره {ticket} ثبت شد.",
+                      [key("بازگشت به سفارش", "view:" + arg)])
     if action in ("quote", "quote_full"):
         code, snap, expiry = quote(path, actor, "shop:" + arg, rate, now)
         terms = snap["terms"]
@@ -162,9 +167,8 @@ def show(path, actor, data, rate, now, support=""):
                         url=f"https://t.me/{support}?text={encode(draft, safe='')}",
                     )
                 )
-            return screen(draft, [*buttons, key("بازگشت به سفارش", "view:" + arg)])
+            return screen(draft, [*buttons, key("ثبت درخواست پشتیبانی آزمایشی", "ticket:" + arg), key("بازگشت به سفارش", "view:" + arg)])
         if snap["status"] == "ثبت آزمایشی":
-            text += f"\nمهلت باقی‌مانده {snap['expires'] - now} ثانیه"
             buttons.append(key("لغو سفارش", "cancel:" + arg))
         if snap["accepted"]:
             buttons.append(key("شرایط ثبت‌شده", "terms:" + arg))

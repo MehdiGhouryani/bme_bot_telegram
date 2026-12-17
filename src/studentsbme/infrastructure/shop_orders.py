@@ -207,9 +207,13 @@ def apply_action(
             "approve_test_refund": "test_refund_approved",
             "cancel": "order_cancelled",
         }
-        db.execute(
+        event = db.execute(
             "INSERT INTO shop_trial_events(code,idempotency_key,actor,action,created,payload) VALUES(?,?,?,?,?,?)",
             (code, key, actor, names[action], now, json.dumps(payload, ensure_ascii=False)),
+        )
+        db.execute(
+            "INSERT INTO shop_trial_outbox(event_id,code,recipient,available) VALUES(?,?,?,?)",
+            (event.lastrowid, code, row["actor"], now),
         )
         if action == "cancel":
             db.execute("UPDATE shop_trials SET cancelled=? WHERE code=?", (now, code))

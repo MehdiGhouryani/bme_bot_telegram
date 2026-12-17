@@ -26,6 +26,7 @@ from studentsbme.infrastructure.shop_orders import (
     report as shop_report,
 )
 from studentsbme.infrastructure.shop_trials import TrialError
+from studentsbme.infrastructure.shop_support import close_ticket, open_tickets, outbox_for_order, tickets_for_order
 from studentsbme.shop import Catalog, Model
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
@@ -524,6 +525,16 @@ def create_app(
             raise HTTPException(503, "فروشگاه آماده نیست") from None
         return dict(state, owner=owner)
 
+    @router.get("/admin/shop/tickets")
+    async def shop_open_tickets(request: Request, response: Response,
+                                page: int = Query(default=0, ge=0, le=100000)):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(open_tickets, config.users_db_path.resolve(), page)
+        except sqlite3.Error:
+            raise HTTPException(503, "پشتیبانی آماده نیست") from None
+
     @router.get("/admin/shop/orders/report")
     async def shop_order_report(request: Request, response: Response):
         await admin_identity(request)
@@ -583,6 +594,38 @@ def create_app(
             raise HTTPException(422, "اطلاعات عملیات آزمایشی نامعتبر است") from None
         except sqlite3.Error:
             raise HTTPException(503, "عملیات ثبت نشد. وضعیت سفارش را دوباره بخوانید") from None
+
+    @router.get("/admin/shop/orders/{code}/support")
+    async def shop_order_support(code: str, request: Request, response: Response):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        if not re.fullmatch(r"TEST-[A-Za-z0-9_-]{8,24}", code):
+            raise HTTPException(404, "سفارش پیدا نشد")
+        try:
+            await asyncio.to_thread(get_shop_order, config.users_db_path.resolve(), code)
+            tickets = await asyncio.to_thread(tickets_for_order, config.users_db_path.resolve(), code)
+            outbox = await asyncio.to_thread(outbox_for_order, config.users_db_path.resolve(), code)
+            return {"tickets": tickets, "outbox": outbox}
+        except TrialError:
+            raise HTTPException(404, "سفارش پیدا نشد") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "پشتیبانی آماده نیست") from None
+
+    @router.post("/admin/shop/tickets/{ticket_id}/close")
+    async def shop_ticket_close(ticket_id: int, request: Request, response: Response):
+        _require_same_origin(request)
+        actor, owner = await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not owner or not await asyncio.to_thread(_fresh_admin_session, config.users_db_path.resolve(), token, actor):
+            raise HTTPException(403, "فقط مدیر اصلی با نشست تازه مجاز است")
+        try:
+            await asyncio.to_thread(close_ticket, config.users_db_path.resolve(), ticket_id, actor, int(time.time()))
+            return {"closed": True}
+        except TrialError:
+            raise HTTPException(404, "درخواست پیدا نشد") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "عملیات ثبت نشد") from None
 
     @router.post("/admin/backups/equipment")
     async def create_manual_equipment_backup(request: Request):

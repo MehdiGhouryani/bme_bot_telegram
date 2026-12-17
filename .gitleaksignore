@@ -1,0 +1,2 @@
+# Historical idempotency-key fixture, never a credential.
+a6d0d6a8d78ac8b875021368bd258de239ca4f3a:tests/test_shop_admin.py:generic-api-key:159

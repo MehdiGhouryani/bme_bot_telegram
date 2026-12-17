@@ -146,6 +146,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
         )
     )
     code = "TEST-0123456789abcdef"
+    ticket_open = [True]
     events = [
         {
             "event_id": 1,
@@ -194,6 +195,12 @@ def admin_acceptance(page: Page, output: Path) -> None:
             )
         if path == "admin/access":
             return route.fulfill(json={"owner": True})
+        if path == "admin/shop/tickets":
+            items = [{"ticket_id": 1, "code": code, "buyer": 42, "created": 1786900000}] if ticket_open[0] else []
+            return route.fulfill(json={"items": items, "has_more": False})
+        if path == "admin/shop/tickets/1/close" and method == "POST":
+            ticket_open[0] = False
+            return route.fulfill(json={"closed": True})
         if path == "admin/shop/orders/report":
             return route.fulfill(
                 json={
@@ -213,6 +220,10 @@ def admin_acceptance(page: Page, output: Path) -> None:
             )
         if path == f"admin/shop/orders/{code}" and method == "GET":
             return route.fulfill(json=item())
+        if path == f"admin/shop/orders/{code}/support" and method == "GET":
+            ticket = {"ticket_id": 1, "state": "open" if ticket_open[0] else "closed", "buyer": 42,
+                      "created": 1786900000, "updated": 1786900000, "updated_by": 42}
+            return route.fulfill(json={"tickets": [ticket], "outbox": []})
         if path == f"admin/shop/orders/{code}/actions" and method == "POST":
             body = route.request.post_data_json
             events.append(
@@ -246,8 +257,10 @@ def admin_acceptance(page: Page, output: Path) -> None:
     expect(page.get_by_role("heading", name="پنل مدیریت")).to_be_visible()
     page.get_by_role("link", name="میز سفارش‌ها").click()
     expect(page.get_by_role("heading", name="میز سفارش‌ها")).to_be_visible()
-    page.get_by_role("button", name=code).click()
+    page.get_by_role("region", name="صف پشتیبانی").get_by_role("button", name=code).click()
     expect(page.get_by_text("ثبت آزمایشی", exact=True).first).to_be_visible()
+    page.get_by_role("button", name="بستن درخواست").click()
+    expect(page.get_by_text("درخواست بازی وجود ندارد.")).to_be_visible()
     page.get_by_label("روش پرداخت ساختگی").select_option("test_card")
     page.get_by_label("یادداشت عملیات آزمایشی").fill("رسید ساختگی برای مرورگر")
     page.get_by_role("button", name="ثبت پرداخت ساختگی").click()

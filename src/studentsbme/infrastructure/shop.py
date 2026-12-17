@@ -59,6 +59,36 @@ MIGRATIONS = (
                BEGIN SELECT RAISE(ABORT,'shop audit events are immutable'); END""",
         ),
     ),
+    Migration(
+        version=4,
+        name="shop_trial_support_and_outbox",
+        statements=(
+            """CREATE TABLE shop_trial_tickets(
+                ticket_id INTEGER PRIMARY KEY, code TEXT NOT NULL REFERENCES shop_trials(code),
+                buyer INTEGER NOT NULL, created INTEGER NOT NULL, state TEXT NOT NULL,
+                updated INTEGER NOT NULL, updated_by INTEGER NOT NULL,
+                CHECK(state IN ('open','closed'))
+            )""",
+            "CREATE UNIQUE INDEX shop_one_open_ticket ON shop_trial_tickets(code) WHERE state='open'",
+            "CREATE INDEX shop_tickets_state ON shop_trial_tickets(state,updated DESC)",
+            """CREATE TABLE shop_ticket_events(
+                event_id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES shop_trial_tickets(ticket_id),
+                actor INTEGER NOT NULL, action TEXT NOT NULL, created INTEGER NOT NULL
+            )""",
+            """CREATE TRIGGER shop_ticket_events_no_update BEFORE UPDATE ON shop_ticket_events
+               BEGIN SELECT RAISE(ABORT,'shop ticket events are immutable'); END""",
+            """CREATE TRIGGER shop_ticket_events_no_delete BEFORE DELETE ON shop_ticket_events
+               BEGIN SELECT RAISE(ABORT,'shop ticket events are immutable'); END""",
+            """CREATE TABLE shop_trial_outbox(
+                outbox_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL UNIQUE REFERENCES shop_trial_events(event_id),
+                code TEXT NOT NULL REFERENCES shop_trials(code), recipient INTEGER NOT NULL,
+                state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+                available INTEGER NOT NULL, lease_until INTEGER, lease_token TEXT,
+                CHECK(state IN ('pending','leased','done','review'))
+            )""",
+            "CREATE INDEX shop_outbox_pending ON shop_trial_outbox(state,available,outbox_id)",
+        ),
+    ),
 )
 
 

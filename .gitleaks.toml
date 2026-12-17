@@ -1,8 +1,0 @@
-[extend]
-useDefault = true
-
-[allowlist]
-description = "Ignore one historical generic-api-key false positive in the test fixture."
-paths = ['''^tests/test_shop_admin\.py$''']
-regexes = ['''^abcdefgh1234$''']
-regexTarget = "match"
