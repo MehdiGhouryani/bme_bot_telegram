@@ -22,6 +22,13 @@ def register(router, path, identity):
     async def overview(request: Request, response: Response, days: int = Query(7, ge=1, le=90)):
         return await execute(request, response, admin_overview.overview, days)
 
+    @router.get("/admin/diagnostics")
+    async def diagnostics(request: Request, response: Response, days: int = Query(7, ge=1, le=90)):
+        _, owner = await identity(request)
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        return await execute(request, response, admin_overview.diagnostics, days)
+
     @router.get("/admin/users")
     async def users(
         request: Request,

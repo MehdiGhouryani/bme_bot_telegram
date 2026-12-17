@@ -203,3 +203,34 @@ def test_welcome_toggle_default_conflict_and_audit(tmp_path):
         assert db.execute(
             "SELECT target FROM admin_actions WHERE action='set_welcome_enabled'"
         ).fetchone() == ("1>0",)
+
+
+def test_diagnostics_aggregates_and_redacts(tmp_path):
+    settings = prepare(tmp_path)
+    with sqlite3.connect(settings.users_db_path) as db:
+        db.execute(
+            "CREATE TABLE error_log(fingerprint TEXT PRIMARY KEY,exception_type TEXT,location TEXT,count INTEGER,first_seen TEXT,last_seen TEXT,sample_traceback TEXT)"
+        )
+        db.execute(
+            "INSERT INTO error_log VALUES('hash1','PrivateError','private-location',4,'2026-01-01','2026-01-02','private-stack')"
+        )
+        db.execute(
+            "INSERT INTO ai_token_usage_daily VALUES(date('now'),'ask','private-model',2,100,30,130,1,1,'2026-01-01')"
+        )
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/v1/admin/diagnostics").status_code == 401
+        login_web_client(client, settings)
+        response = client.get("/api/v1/admin/diagnostics?days=7")
+        assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+        data = response.json()
+        assert data["usage"][0]["input_tokens"] == 100 and data["usage"][0]["usage_missing"] == 1
+        assert data["errors"]["groups"] == 1 and data["errors"]["occurrences"] == 4
+        assert all(
+            secret not in response.text
+            for secret in ("private-model", "private-location", "private-stack", "PrivateError")
+        )
+        assert client.get("/api/v1/admin/diagnostics?days=91").status_code == 422
+    settings = replace(settings, main_admin_id="99", admin_ids=("42",))
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        assert client.get("/api/v1/admin/diagnostics").status_code == 403
