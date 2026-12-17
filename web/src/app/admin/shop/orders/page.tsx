@@ -6,6 +6,7 @@ import {apiRequest} from "@/lib/api";
 import {getWebSession} from "@/lib/telegram-session";
 import "../shop.css";
 import Support from "./support";
+import Reviews from "./reviews";
 
 type Event={event_id:number;actor:number;action:string;created:number;payload:Record<string,string|number>;idempotency_key:string};
 type Order={code:string;buyer_id:number;plan:string;created:number;quote_expires:number;accepted:number;snapshot:{title:string;toman:number;rial:number;price:string;rate:number;observed:number;source:string};status:string;available_actions:string[];events:Event[]};
@@ -61,6 +62,7 @@ export default function Orders(){
     <Link href="/admin/shop">بازگشت به مدیریت فروشگاه</Link><h1>میز سفارش‌ها</h1>
     <p role="note">این دفتر فقط سفارش‌های آزمایشی را نشان می‌دهد. پرداخت، تحویل و استرداد واقعی انجام نمی‌شود.</p>
     {report&&<section aria-label="گزارش آزمایشی"><h2>خلاصه · {report.currency}</h2><p>{report.warning}</p><div className="order-summary"><span>کل سفارش‌ها {report.orders}</span><span>باز {report.open}</span><span>تحویل آزمایشی {report.delivered}</span><span>استرداد آزمایشی {report.refunds}</span><span>دریافتی شبیه‌سازی‌شده {report.test_paid_toman.toLocaleString("fa-IR")}</span><span>برگشتی شبیه‌سازی‌شده {report.test_refunded_toman.toLocaleString("fa-IR")}</span></div></section>}
+    <Reviews open={open} changed={()=>setTicketRevision(x=>x+1)}/>
     <section aria-label="صف پشتیبانی"><h2>درخواست‌های باز پشتیبانی</h2>{!tickets?<p>در حال بارگذاری…</p>:tickets.items.length===0?<p>درخواست بازی وجود ندارد.</p>:<ul>{tickets.items.map(t=><li key={t.ticket_id}><button onClick={()=>void open(t.code)}>{t.code}</button> · درخواست {t.ticket_id} · کاربر {t.buyer}</li>)}</ul>}
       <nav aria-label="صفحه‌بندی پشتیبانی"><button disabled={!ticketPage} onClick={()=>setTicketPage(x=>x-1)}>قبلی</button><span> صفحه {ticketPage+1} </span><button disabled={!tickets?.has_more} onClick={()=>setTicketPage(x=>x+1)}>بعدی</button></nav>
     </section>
@@ -76,7 +78,7 @@ export default function Orders(){
         <select value={method} onChange={e=>setMethod(e.target.value as "test_card"|"test_crypto")}><option value="test_card">کارت ساختگی</option><option value="test_crypto">رمزارز ساختگی</option></select></label>}
       <div className="order-actions">{detail.available_actions.map(a=><button key={a} disabled={busy||(["record_test_payment","reject_test_payment","resolve_warranty"].includes(a)&&!note.trim())} onClick={()=>void act(a)}>{actions[a]||a}</button>)}</div>
       <h3>سابقه ممیزی</h3><ol>{detail.events.map(e=><li key={e.event_id}>{labels[e.action]||e.action} · شناسه مدیر/کاربر {e.actor} · {new Date(e.created*1000).toLocaleString("fa-IR")} {e.payload.note&&`· ${e.payload.note}`} {e.payload.reference&&`· ${e.payload.reference}`}</li>)}</ol>
-      <Support key={detail.code} code={detail.code} version={detail.events.length} onChanged={()=>setTicketRevision(x=>x+1)}/>
+      <Support key={detail.code} code={detail.code} version={detail.events.length+ticketRevision} onChanged={()=>setTicketRevision(x=>x+1)}/>
     </section>}
   </main>;
 }

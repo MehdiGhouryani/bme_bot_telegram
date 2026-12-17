@@ -89,6 +89,26 @@ MIGRATIONS = (
             "CREATE INDEX shop_outbox_pending ON shop_trial_outbox(state,available,outbox_id)",
         ),
     ),
+    Migration(
+        version=5,
+        name="shop_trial_notice_receipts",
+        statements=(
+            """CREATE TABLE shop_trial_receipts(
+                outbox_id INTEGER PRIMARY KEY REFERENCES shop_trial_outbox(outbox_id),
+                recorded INTEGER NOT NULL
+            )""",
+            """CREATE TABLE shop_trial_reviews(
+                outbox_id INTEGER NOT NULL REFERENCES shop_trial_outbox(outbox_id),
+                attempt INTEGER NOT NULL, actor INTEGER NOT NULL, created INTEGER NOT NULL,
+                decision TEXT NOT NULL CHECK(decision IN ('confirm','retry')),
+                PRIMARY KEY(outbox_id,attempt)
+            )""",
+            """CREATE TRIGGER shop_reviews_no_update BEFORE UPDATE ON shop_trial_reviews
+               BEGIN SELECT RAISE(ABORT,'immutable review'); END""",
+            """CREATE TRIGGER shop_reviews_no_delete BEFORE DELETE ON shop_trial_reviews
+               BEGIN SELECT RAISE(ABORT,'immutable review'); END""",
+        ),
+    ),
 )
 
 

@@ -1,4 +1,5 @@
 import pytest
+from studentsbme.infrastructure.shop_notices import process, record, resolve, reviews
 from fastapi.testclient import TestClient
 
 from bme_web.app import create_app
@@ -143,6 +144,11 @@ def test_admin_ledger_lifecycle_and_report(tmp_path):
     assert refunded["events"][-1]["payload"]["amount_toman"] == 1260000
     assert report(p)["test_paid_toman"] == 1260000
     assert report(p)["test_refunded_toman"] == 1260000
+    notices = outbox_for_order(p, code)
+    assert len(notices) == len(refunded["events"]) - 1
+    assert process(p, clock=lambda: 1010)["done"] == len(notices)
+    assert process(p, clock=lambda: 1011)["done"] == 0
+    assert all(n["recorded"] == 1010 for n in outbox_for_order(p, code))
     assert list_orders(p, query=code)["items"][0]["code"] == code
     assert order_detail(p, code)["status"] == "استرداد ساختگی"
     with sqlite3.connect(p) as db:
@@ -223,6 +229,8 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
         assert client.get("/api/v1/admin/shop/orders").status_code == 401
         assert client.get("/api/v1/admin/shop/tickets").status_code == 401
         assert client.get(f"/api/v1/admin/shop/orders/{code}/support").status_code == 401
+        url = "/api/v1/admin/shop/reviews"
+        assert client.get(url).status_code == 401
         login_web_client(client, settings)
         assert client.get("/api/v1/admin/shop/orders/report").status_code == 200
         assert client.get("/api/v1/admin/shop/tickets").json()["items"][0]["code"] == code
@@ -240,6 +248,7 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
             client.post(f"/api/v1/admin/shop/orders/{code}/actions", json=payload).status_code
             == 403
         )
+        assert client.post(url + "/1/1/retry").status_code == 403
         client.headers.update({"Origin": "http://testserver"})
         assert (
             client.get(f"/api/v1/admin/shop/orders/{code}/support").json()["tickets"][0][
@@ -254,6 +263,7 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
             == 403
         )
         assert client.post(f"/api/v1/admin/shop/tickets/{ticket_id}/close").status_code == 403
+        assert client.post(url + "/1/1/retry").status_code == 403
         with sqlite3.connect(settings.users_db_path) as db:
             db.execute("UPDATE web_sessions SET created_at=unixepoch()")
         assert (
@@ -268,6 +278,15 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
         assert len([e for e in detail["events"] if e["action"] == "test_payment_recorded"]) == 1
         support = client.get(f"/api/v1/admin/shop/orders/{code}/support").json()
         assert len(support["outbox"]) == 1
+        path = settings.users_db_path
+        assert process(path, deliver=lambda *_: "unknown")["review"] == 1
+        notice = client.get(url).json()["items"][0]
+        endpoint = f"{url}/{notice['outbox_id']}/1/"
+        assert client.post(endpoint + "confirm").status_code == 409
+        assert client.post(endpoint + "retry").status_code == 200
+        assert client.post(endpoint + "retry").status_code == 409
+        assert process(path)["done"] == 1
+        assert client.get(url).json()["items"] == []
         assert client.post(f"/api/v1/admin/shop/tickets/{ticket_id}/close").status_code == 200
         assert client.get("/api/v1/admin/shop/tickets").json()["items"] == []
 
@@ -298,7 +317,7 @@ def test_upgrade_backfills_existing_trial_orders(tmp_path):
     settings = WebSettings.from_env(
         environ={"USERS_DB_PATH": str(path), "EQUIPMENT_DB_PATH": str(tmp_path / "devices.db")}
     )
-    assert asyncio.run(migrate(settings))[0] == (3, 4)
+    assert asyncio.run(migrate(settings))[0] == (3, 4, 5)
     first = order_detail(path, "TEST-1111222233334444")
     closed = order_detail(path, "TEST-5555666677778888")
     assert first["status"] == "ثبت آزمایشی" and "record_test_payment" in first["available_actions"]
@@ -326,7 +345,7 @@ def test_v3_upgrade_and_backup_are_repeatable(tmp_path):
         )
     settings = SimpleNamespace(users_db_path=path, equipment_db_path=tmp_path / "devices.db")
     applied, backup = asyncio.run(migrate(settings))
-    assert applied == (4,) and asyncio.run(migrate(settings))[0] == ()
+    assert applied == (4, 5) and asyncio.run(migrate(settings))[0] == ()
     assert order_detail(path, "TEST-1111222233334444")["status"] == "ثبت آزمایشی"
     with sqlite3.connect(backup) as db:
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
@@ -337,3 +356,56 @@ def test_v3_upgrade_and_backup_are_repeatable(tmp_path):
             ).fetchone()[0]
             == 0
         )
+
+
+def test_trial_crash_concurrency_and_retry_ceiling(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    p = create_store(tmp_path / "users.db")
+    code = quote(p, 42, "shop:2:GP01", RATE, 1001)[0]
+    order(p, 42, code, 1002, "accept", RATE)
+    apply_action(p, code, 7, "record_test_payment", "trial-crash-check-01",
+                 method="test_card", reference="TEST-12345", note="آزمایش", now=1010)
+    for now in (1010, 1070, 1190):
+        process(p, clock=lambda: now, deliver=lambda *_: "temporary")
+    item, = reviews(p)
+    assert item["attempts"] == 3
+    key = item["outbox_id"]
+    resolve(p, key, 3, "retry", 7, 1200)
+    job = claim(p, 1200)
+    assert record(p, job, lambda: 1201) == "done"
+    assert process(p, clock=lambda: 1261)["done"] == 0
+    assert reviews(p)[0]["recorded"] == 1201
+    with pytest.raises(TrialError):
+        resolve(p, key, 4, "retry", 7, 1262)
+    resolve(p, key, 4, "confirm", 7, 1262)
+    apply_action(p, code, 7, "verify_test_payment", "trial-crash-check-02", amount=1260000, now=1263)
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(lambda _: process(p, clock=lambda: 1264)["done"], range(2))) == 1
+    with sqlite3.connect(p) as db:
+        assert db.execute("SELECT COUNT(*) FROM shop_trial_receipts").fetchone() == (2,)
+        assert db.execute("SELECT COUNT(*) FROM shop_trial_reviews").fetchone() == (2,)
+
+
+def test_v4_upgrade_preserves_pending_notification(tmp_path):
+    import aiosqlite
+    from studentsbme.infrastructure.shop import MIGRATIONS
+    from studentsbme.infrastructure.sqlite_migrations import SQLiteMigrationRunner
+
+    p = tmp_path / "v4.db"
+    runner = SQLiteMigrationRunner(lambda: aiosqlite.connect(p), MIGRATIONS[:4],
+                                   history_table="shop_schema_migrations")
+    assert asyncio.run(runner.apply_pending()) == (1, 2, 3, 4)
+    code = "TEST-1111222233334444"
+    with sqlite3.connect(p) as db:
+        db.execute("INSERT INTO shop_trials VALUES(?,?,?,?,?,?,?,?,?)",
+                   (code, 42, "GP01", 1, "{}", 100, 200, 101, None))
+        db.execute("INSERT INTO shop_trial_events(code,idempotency_key,actor,action,created,payload) VALUES(?,?,?,?,?,?)",
+                   (code, "customer-accept", 42, "order_created", 101, "{}"))
+        db.execute("INSERT INTO shop_trial_outbox(event_id,code,recipient,available) VALUES(1,?,42,101)", (code,))
+    settings = SimpleNamespace(users_db_path=p, equipment_db_path=tmp_path / "devices.db")
+    applied, backup = asyncio.run(migrate(settings))
+    assert applied == (5,) and asyncio.run(migrate(settings))[0] == ()
+    assert process(p)["done"] == 1
+    with sqlite3.connect(backup) as db:
+        assert db.execute("SELECT state FROM shop_trial_outbox").fetchone() == ("pending",)

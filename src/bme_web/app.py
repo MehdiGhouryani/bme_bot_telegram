@@ -26,6 +26,7 @@ from studentsbme.infrastructure.shop_orders import (
     report as shop_report,
 )
 from studentsbme.infrastructure.shop_trials import TrialError
+from studentsbme.infrastructure.shop_notices import resolve, reviews
 from studentsbme.infrastructure.shop_support import close_ticket, open_tickets, outbox_for_order, tickets_for_order
 from studentsbme.shop import Catalog, Model
 from pydantic import BaseModel, Field
@@ -624,6 +625,34 @@ def create_app(
             return {"closed": True}
         except TrialError:
             raise HTTPException(404, "درخواست پیدا نشد") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "عملیات ثبت نشد") from None
+
+    @router.get("/admin/shop/reviews")
+    async def shop_reviews(request: Request, response: Response):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return {"items": await asyncio.to_thread(reviews, config.users_db_path.resolve())}
+        except sqlite3.Error:
+            raise HTTPException(503, "صف آماده نیست") from None
+
+    @router.post("/admin/shop/reviews/{notice_id}/{attempt}/{decision}")
+    async def review_notice(notice_id: int, attempt: int, decision: str, request: Request, response: Response):
+        _require_same_origin(request)
+        actor, owner = await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not owner or not await asyncio.to_thread(_fresh_admin_session, config.users_db_path.resolve(), token, actor):
+            raise HTTPException(403, "فقط مدیر اصلی با نشست تازه مجاز است")
+        if not (0 < notice_id < 2**63 and 0 < attempt < 2**63):
+            raise HTTPException(422, "شناسه نامعتبر")
+        try:
+            state = await asyncio.to_thread(resolve, config.users_db_path.resolve(), notice_id,
+                                            attempt, decision, actor, int(time.time()))
+            return {"state": state}
+        except TrialError:
+            raise HTTPException(409, "وضعیت اعلان را دوباره بررسی کنید") from None
         except sqlite3.Error:
             raise HTTPException(503, "عملیات ثبت نشد") from None
 

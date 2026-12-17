@@ -26,7 +26,7 @@ def store(tmp_path):
         lambda: aiosqlite.connect(path), MIGRATIONS[:1], history_table="shop_schema_migrations"
     )
     assert asyncio.run(runner.apply_pending()) == (1,)
-    assert asyncio.run(migrate(settings))[0] == (2, 3, 4)
+    assert asyncio.run(migrate(settings))[0] == (2, 3, 4, 5)
     assert asyncio.run(migrate(settings))[0] == ()
     data = initial()
     with sqlite3.connect(path) as db:

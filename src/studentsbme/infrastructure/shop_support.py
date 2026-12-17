@@ -81,7 +81,9 @@ def outbox_for_order(path, code):
         return [
             dict(row)
             for row in db.execute(
-                "SELECT outbox_id,event_id,state,attempts,available,lease_until FROM shop_trial_outbox WHERE code=? ORDER BY outbox_id DESC LIMIT 100",
+                """SELECT o.outbox_id,o.event_id,o.state,o.attempts,o.available,o.lease_until,r.recorded
+                   FROM shop_trial_outbox o LEFT JOIN shop_trial_receipts r USING(outbox_id)
+                   WHERE o.code=? ORDER BY o.state='review' DESC,o.outbox_id DESC LIMIT 100""",
                 (code,),
             )
         ]
@@ -135,8 +137,9 @@ def finish(path, outbox_id, token, result, now):
             if result == "temporary" and row[0] < 3
             else "review"
         )
-        available = now + min(60 * 2 ** (row[0] - 1), 300) if state == "pending" else now
+        available = now + min(60 * 2 ** min(row[0] - 1, 3), 300) if state == "pending" else now
         db.execute(
             "UPDATE shop_trial_outbox SET state=?,available=?,lease_token=NULL,lease_until=NULL WHERE outbox_id=?",
             (state, available, outbox_id),
         )
+        return state
