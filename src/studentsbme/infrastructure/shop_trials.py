@@ -92,21 +92,70 @@ def order(path, actor, code, now, action="read", rate=None):
                 raise TrialError("نرخ، زمان یا شرایط تغییر کرده است. پیش‌فاکتور تازه بگیرید.")
             plan = active(catalog, version, f"shop:{version}:{row['plan']}")
             used = db.execute(
-                """SELECT count(*) FROM shop_trials WHERE plan=? AND accepted IS NOT NULL
-                            AND cancelled IS NULL AND expires>?""",
-                (plan.id, now),
+                "SELECT count(*) FROM shop_trials WHERE plan=? AND accepted IS NOT NULL AND cancelled IS NULL",
+                (plan.id,),
             ).fetchone()[0]
             if used >= plan.capacity:
                 raise TrialError("ظرفیت تکمیل است.")
             db.execute("UPDATE shop_trials SET accepted=? WHERE code=?", (now, code))
+            db.execute(
+                "INSERT INTO shop_trial_events(code,idempotency_key,actor,action,created,payload) VALUES(?,?,?,?,?,?)",
+                (
+                    code,
+                    "customer-accept",
+                    actor,
+                    "order_created",
+                    now,
+                    json.dumps({"mode": "simulation"}),
+                ),
+            )
             accepted = now
-        if action == "cancel" and not cancelled and now < row["expires"]:
+        if action == "cancel" and not cancelled and accepted:
+            from studentsbme.shop.orders import next_actions
+
+            actions = [
+                dict(x)
+                for x in db.execute(
+                    "SELECT action FROM shop_trial_events WHERE code=? ORDER BY event_id", (code,)
+                )
+            ]
+            if "cancel" not in next_actions(actions):
+                raise TrialError("لغو در این وضعیت باید توسط مدیر بررسی شود.")
+        if action == "cancel" and not cancelled and (accepted or now < row["expires"]):
             db.execute("UPDATE shop_trials SET cancelled=? WHERE code=?", (now, code))
+            if accepted:
+                db.execute(
+                    "INSERT OR IGNORE INTO shop_trial_events(code,idempotency_key,actor,action,created,payload) VALUES(?,?,?,?,?,?)",
+                    (
+                        code,
+                        "customer-cancel",
+                        actor,
+                        "order_cancelled",
+                        now,
+                        json.dumps(
+                            {"mode": "simulation", "note": "لغو توسط خریدار"}, ensure_ascii=False
+                        ),
+                    ),
+                )
             cancelled = now
         if not accepted and not cancelled:
             raise TrialError("این پیش‌فاکتور هنوز سفارش نشده است.")
-        status = "لغوشده" if cancelled else "منقضی" if now >= row["expires"] else "ثبت آزمایشی"
-        return dict(data, status=status, expires=row["expires"], accepted=accepted)
+        events = (
+            [
+                dict(x)
+                for x in db.execute(
+                    "SELECT action FROM shop_trial_events WHERE code=? ORDER BY event_id", (code,)
+                )
+            ]
+            if accepted
+            else []
+        )
+        from studentsbme.shop.orders import status as order_status
+
+        current = (
+            order_status(events) if accepted else ("منقضی" if now >= row["expires"] else "لغوشده")
+        )
+        return dict(data, status=current, expires=row["expires"], accepted=accepted)
 
 
 def history(db, actor, page):

@@ -26,7 +26,7 @@ def store(tmp_path):
         lambda: aiosqlite.connect(path), MIGRATIONS[:1], history_table="shop_schema_migrations"
     )
     assert asyncio.run(runner.apply_pending()) == (1,)
-    assert asyncio.run(migrate(settings))[0] == (2,)
+    assert asyncio.run(migrate(settings))[0] == (2, 3)
     assert asyncio.run(migrate(settings))[0] == ()
     data = initial()
     with sqlite3.connect(path) as db:
@@ -101,7 +101,8 @@ def test_reprice_expiry_and_snapshot(store):
     with pytest.raises(TrialError):
         show(store, 42, "open:2:GP01", RATE, 1003)
     saved = order(store, 42, code, expiry)
-    assert saved["status"] == "منقضی" and saved["terms"] == data["terms"]
+    assert saved["status"] == "ثبت آزمایشی" and saved["terms"] == data["terms"]
+    assert order(store, 42, code, expiry + 1)["status"] == "ثبت آزمایشی"
     assert saved["plan"]["enabled"] and saved["rate"] == 296855
 
 

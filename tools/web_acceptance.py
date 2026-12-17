@@ -133,3 +133,128 @@ def acceptance(page: Page, output: Path, mode: str = "dev") -> None:
     failures = [(p, k, v) for p, r in results.items() for k, v in r.items() if k != "lab" and v]
     print(f"acceptance: pages={len(results)} axe_failures={len(failures)} mode={mode}")
     assert not failures, failures
+
+def admin_acceptance(page: Page, output: Path) -> None:
+    from urllib.parse import urlparse
+
+    from playwright.sync_api import expect
+
+    libs = json.loads(
+        subprocess.check_output(
+            ["node", "scripts/browser-libs.mjs"],
+            cwd=Path(__file__).resolve().parents[1] / "web",
+        )
+    )
+    code = "TEST-0123456789abcdef"
+    events = [
+        {
+            "event_id": 1,
+            "actor": 42,
+            "action": "order_created",
+            "created": 1786900000,
+            "payload": {"mode": "simulation"},
+            "idempotency_key": "customer-accept",
+        }
+    ]
+
+    def item():
+        actions = (
+            ["record_test_payment", "cancel"]
+            if len(events) == 1
+            else ["verify_test_payment", "reject_test_payment", "cancel"]
+        )
+        status = "ثبت آزمایشی" if len(events) == 1 else "پرداخت ساختگی ثبت‌شده"
+        return {
+            "code": code,
+            "buyer_id": 42,
+            "plan": "GP01",
+            "created": 1786900000,
+            "quote_expires": 1786900600,
+            "accepted": 1786900010,
+            "snapshot": {
+                "title": "GPT Plus · آزمون",
+                "toman": 1246791,
+                "rial": 12467910,
+                "price": "4.20",
+                "rate": 296855,
+                "observed": 1786900000,
+                "source": "sandbox",
+            },
+            "status": status,
+            "available_actions": actions,
+            "events": list(events),
+        }
+
+    def respond(route):
+        path = urlparse(route.request.url).path.removeprefix("/api/v1/")
+        method = route.request.method
+        if path == "auth/me":
+            return route.fulfill(
+                json={"user_id": 42, "first_name": "مدیر", "expires_at": 4102444800}
+            )
+        if path == "admin/access":
+            return route.fulfill(json={"owner": True})
+        if path == "admin/shop/orders/report":
+            return route.fulfill(
+                json={
+                    "orders": 1,
+                    "open": 1,
+                    "delivered": 0,
+                    "refunds": 0,
+                    "test_paid_toman": 0,
+                    "test_refunded_toman": 0,
+                    "currency": "تومان شبیه‌سازی‌شده",
+                    "warning": "گزارش فقط آزمایشی است.",
+                }
+            )
+        if path == "admin/shop/orders" and method == "GET":
+            return route.fulfill(
+                json={"items": [item()], "total": 1, "page": 0, "page_size": 25, "has_more": False}
+            )
+        if path == f"admin/shop/orders/{code}" and method == "GET":
+            return route.fulfill(json=item())
+        if path == f"admin/shop/orders/{code}/actions" and method == "POST":
+            body = route.request.post_data_json
+            events.append(
+                {
+                    "event_id": len(events) + 1,
+                    "actor": 42,
+                    "action": "test_payment_recorded",
+                    "created": 1786900020,
+                    "payload": {
+                        "method_label": "کارت شبیه‌سازی‌شده",
+                        "reference": "TEST-RECEIPT-1234",
+                        "amount_toman": 1246791,
+                        "currency": "IRR_SIMULATED",
+                        "note": body["note"],
+                        "mode": "simulation",
+                    },
+                    "idempotency_key": body["idempotency_key"],
+                }
+            )
+            return route.fulfill(json=item())
+        return route.fulfill(status=404, json={"detail": "mock endpoint missing"})
+
+    page.route("**/api/v1/**", respond)
+    page.add_init_script("window.confirm=()=>true;")
+    page.set_viewport_size({"width": 360, "height": 844})
+    page.goto(WEB, wait_until="domcontentloaded")
+    account = page.get_by_role("button", name="حساب کاربری: مدیر")
+    expect(account).to_be_visible(timeout=15000)
+    account.click()
+    page.get_by_role("link", name="پنل مدیریت").click()
+    expect(page.get_by_role("heading", name="پنل مدیریت")).to_be_visible()
+    page.get_by_role("link", name="میز سفارش‌ها").click()
+    expect(page.get_by_role("heading", name="میز سفارش‌ها")).to_be_visible()
+    page.get_by_role("button", name=code).click()
+    expect(page.get_by_text("ثبت آزمایشی", exact=True).first).to_be_visible()
+    page.get_by_label("روش پرداخت ساختگی").select_option("test_card")
+    page.get_by_label("یادداشت عملیات آزمایشی").fill("رسید ساختگی برای مرورگر")
+    page.get_by_role("button", name="ثبت پرداخت ساختگی").click()
+    expect(page.get_by_text("پرداخت ساختگی ثبت‌شده", exact=True).first).to_be_visible()
+    expect(page.get_by_text("کارت شبیه‌سازی‌شده · TEST-RECEIPT-1234")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    failures = audit(page, libs["axe"])
+    assert not failures, failures
+    page.screenshot(path=str(output / "admin-orders-360.png"), full_page=True)
+    print("shop admin browser: order search, mock payment review, audit and 360px layout passed")

@@ -46,6 +46,7 @@ export default function Shop(){
   return <section className="container shop">
     <Link href="/admin">بازگشت به پنل مدیریت</Link>
     <h1>مدیریت فروشگاه</h1>
+    <Link href="/admin/shop/orders">میز سفارش‌ها و گزارش</Link>
     {state ? <Editor key={state.revision} state={state} saved={setState}/> :
       <p role="status">{error||"بررسی دسترسی…"}</p>}
   </section>;

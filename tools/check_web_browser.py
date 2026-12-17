@@ -15,7 +15,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import Page, expect, sync_playwright
 
-from web_acceptance import acceptance
+from web_acceptance import acceptance, admin_acceptance
 
 ROOT = Path(__file__).resolve().parents[1]
 API = "http://127.0.0.1:8000"
@@ -346,6 +346,14 @@ def capture(output: Path) -> None:
                     audit_page.on("pageerror", lambda exc: audit_errors.append(type(exc).__name__))
                     acceptance(audit_page, output)
                     assert not audit_errors, audit_errors
+                    admin_page = browser.new_page(
+                        viewport={"width": 390, "height": 844}, locale="fa-IR", reduced_motion="reduce",
+                    )
+                    admin_errors = []
+                    admin_page.on("pageerror", lambda exc: admin_errors.append(type(exc).__name__))
+                    admin_acceptance(admin_page, output)
+                    assert not admin_errors, admin_errors
+                    admin_page.close()
                     audit_page.close()
             finally:
                 browser.close()

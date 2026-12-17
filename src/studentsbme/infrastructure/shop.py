@@ -31,6 +31,34 @@ MIGRATIONS = (
             "CREATE INDEX shop_slots ON shop_trials(plan,expires) WHERE accepted IS NOT NULL AND cancelled IS NULL",
         ),
     ),
+    Migration(
+        version=3,
+        name="shop_trial_audit",
+        statements=(
+            """CREATE TABLE shop_trial_events(
+                event_id INTEGER PRIMARY KEY,
+                code TEXT NOT NULL REFERENCES shop_trials(code),
+                idempotency_key TEXT NOT NULL,
+                actor INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                created INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                UNIQUE(code,idempotency_key)
+            )""",
+            "CREATE INDEX shop_event_order ON shop_trial_events(code,event_id)",
+            "CREATE INDEX shop_event_actor ON shop_trial_events(actor,created DESC)",
+            """INSERT INTO shop_trial_events(code,idempotency_key,actor,action,created,payload)
+               SELECT code,'migration-v3',actor,'order_created',accepted, '{\"mode\":\"simulation\",\"source\":\"migration\"}'
+               FROM shop_trials WHERE accepted IS NOT NULL""",
+            """INSERT INTO shop_trial_events(code,idempotency_key,actor,action,created,payload)
+               SELECT code,'migration-v3-cancel',actor,'order_cancelled',cancelled, '{\"mode\":\"simulation\",\"source\":\"migration\"}'
+               FROM shop_trials WHERE accepted IS NOT NULL AND cancelled IS NOT NULL""",
+            """CREATE TRIGGER shop_trial_events_no_update BEFORE UPDATE ON shop_trial_events
+               BEGIN SELECT RAISE(ABORT,'shop audit events are immutable'); END""",
+            """CREATE TRIGGER shop_trial_events_no_delete BEFORE DELETE ON shop_trial_events
+               BEGIN SELECT RAISE(ABORT,'shop audit events are immutable'); END""",
+        ),
+    ),
 )
 
 

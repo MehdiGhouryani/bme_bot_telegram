@@ -14,10 +14,18 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 import sqlite3
 import time
+import re
 
 import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from studentsbme.infrastructure.shop import drafts
+from studentsbme.infrastructure.shop_orders import (
+    apply_action as apply_shop_action,
+    list_orders as list_shop_orders,
+    order_detail as get_shop_order,
+    report as shop_report,
+)
+from studentsbme.infrastructure.shop_trials import TrialError
 from studentsbme.shop import Catalog, Model
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
@@ -58,6 +66,17 @@ class ShopEdit(Model):
     restore: int | None = Field(default=None,ge=1)
 
 
+class ShopOrderCommand(Model):
+    action: Literal["record_test_payment", "verify_test_payment", "reject_test_payment",
+                    "mark_test_delivered", "open_warranty", "resolve_warranty",
+                    "request_test_refund", "approve_test_refund", "cancel"]
+    idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_-]{12,64}$")
+    method: Literal["test_card", "test_crypto"] | None = None
+    reference: str = Field(default="", max_length=80)
+    note: str = Field(default="", max_length=300)
+    amount_toman: int | None = Field(default=None, ge=0, le=10**12)
+
+
 class LinkCompleteRequest(BaseModel):
     request_id: str = Field(min_length=40, max_length=48, pattern=r"^[A-Za-z0-9_-]{40,48}$")
 
@@ -80,6 +99,17 @@ def _writable_connection_factory(database_path: Path):
         return aiosqlite.connect(str(path), timeout=10)
 
     return connect
+
+
+def _fresh_admin_session(path, token, actor):
+    if not token:
+        return False
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with sqlite3.connect(path.as_uri() + "?mode=rw", uri=True) as db:
+        return db.execute("""SELECT 1 FROM web_sessions s JOIN users u USING(user_id)
+            WHERE s.session_hash=? AND s.user_id=? AND s.revoked_at IS NULL
+            AND s.expires_at>unixepoch() AND s.created_at>=unixepoch()-900 AND u.is_banned=0""",
+            (digest, actor)).fetchone() is not None
 
 
 def _require_same_origin(request: Request) -> None:
@@ -493,6 +523,66 @@ def create_app(
         except sqlite3.Error:
             raise HTTPException(503, "فروشگاه آماده نیست") from None
         return dict(state, owner=owner)
+
+    @router.get("/admin/shop/orders/report")
+    async def shop_order_report(request: Request, response: Response):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(shop_report, config.users_db_path.resolve())
+        except sqlite3.Error:
+            raise HTTPException(503, "گزارش آماده نیست") from None
+
+    @router.get("/admin/shop/orders")
+    async def shop_orders(request: Request, response: Response,
+                          q: str = Query(default="", max_length=80),
+                          state: str = Query(default="all"),
+                          page: int = Query(default=0, ge=0, le=100000)):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await asyncio.to_thread(list_shop_orders, config.users_db_path.resolve(), q, state, page)
+        except ValueError:
+            raise HTTPException(422, "فیلتر نامعتبر است") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "فروشگاه آماده نیست") from None
+
+    @router.get("/admin/shop/orders/{code}")
+    async def shop_order_by_code(code: str, request: Request, response: Response):
+        await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        if not re.fullmatch(r"TEST-[A-Za-z0-9_-]{8,24}", code):
+            raise HTTPException(404, "سفارش پیدا نشد")
+        try:
+            return await asyncio.to_thread(get_shop_order, config.users_db_path.resolve(), code)
+        except TrialError:
+            raise HTTPException(404, "سفارش پیدا نشد") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "فروشگاه آماده نیست") from None
+
+    @router.post("/admin/shop/orders/{code}/actions")
+    async def shop_order_action(code: str, command: ShopOrderCommand,
+                                request: Request, response: Response):
+        _require_same_origin(request)
+        actor, owner = await admin_identity(request)
+        response.headers["Cache-Control"] = "no-store"
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی می‌تواند سفارش آزمایشی را تغییر دهد")
+        if not re.fullmatch(r"TEST-[A-Za-z0-9_-]{8,24}", code):
+            raise HTTPException(404, "سفارش پیدا نشد")
+        token=request.cookies.get(SESSION_COOKIE_NAME)
+        if not await asyncio.to_thread(_fresh_admin_session, config.users_db_path.resolve(), token, actor):
+            raise HTTPException(403, "برای این عملیات دوباره وارد شوید")
+        try:
+            return await asyncio.to_thread(apply_shop_action, config.users_db_path.resolve(), code,
+                actor, command.action, command.idempotency_key, command.method, command.reference,
+                command.note, command.amount_toman)
+        except TrialError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ValueError:
+            raise HTTPException(422, "اطلاعات عملیات آزمایشی نامعتبر است") from None
+        except sqlite3.Error:
+            raise HTTPException(503, "عملیات ثبت نشد. وضعیت سفارش را دوباره بخوانید") from None
 
     @router.post("/admin/backups/equipment")
     async def create_manual_equipment_backup(request: Request):
