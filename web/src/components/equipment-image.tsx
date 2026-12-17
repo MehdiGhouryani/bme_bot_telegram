@@ -20,7 +20,7 @@ export function EquipmentImage({ src, label }: { src: string | null; label: stri
   }
   return (
     <>
-    <button type="button" className="detail-image" aria-label={"نمایش تمام‌صفحه " + label}
+    <button type="button" className="detail-image" aria-label={"⛶ بزرگ‌نمایی تصویر " + label + " در نمای تمام‌صفحه"}
       onClick={() => { setZoom(1); dialog.current?.showModal(); feedback(); }}>
       <Image src={src} alt={`تصویر ${label}`} loading="eager" width={720} height={520} unoptimized onError={() => setFailed(true)} />
       <span className="expand-image" aria-hidden="true">⛶ بزرگ‌نمایی</span>

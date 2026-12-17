@@ -90,12 +90,10 @@ export function DeviceCard({item, suffix}: {item:EquipmentSummary; suffix:string
   const id = encodeURIComponent(item.id);
   return <div className="device-tile">
     <Link href={"/equipment/" + id + suffix} prefetch={false} className="equipment-card">
-      <span className="device-photo" aria-hidden="true">
+      <span className="device-photo" aria-hidden="true" data-device-icon={visual ? item.id : "fallback"}>
         {!failed && <Image src={"/api/v1/equipment/" + id + "/image"} alt="" width={240} height={180}
           loading="lazy" unoptimized onError={() => setFailed(true)} />}
-        <span className={failed ? "device-fallback" : "device-mark"} data-device-icon={visual ? item.id : "fallback"}>
-          <DeviceArt id={item.id} size={failed ? 62 : 22}/>
-        </span>
+        <DeviceArt id={item.id} size={62}/>
       </span>
       <div className="equipment-card-copy">
         <h3>{nameOf(item)}</h3>

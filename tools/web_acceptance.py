@@ -76,6 +76,7 @@ def check_session(page: Page, source: str) -> list:
             page.get_by_role("button", name="کپی پاسخ").click()
             expect(page.get_by_text("کپی شد", exact=True)).to_be_visible()
             assert page.evaluate("window.copiedText") == "پاسخ نمونه"
+            expect(page).to_have_title("دستیار هوشمند مهندسی پزشکی | StudentsBME")
             issues = audit(page, source)
             page.get_by_role("button", name="گفتگوی جدید").click()
             expect(field).to_be_focused()

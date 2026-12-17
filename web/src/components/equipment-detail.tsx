@@ -48,7 +48,7 @@ export function EquipmentDetailView({ equipment, backHref }: { equipment: Equipm
           <span className="eyebrow">{equipment.category_path.join(" / ")}</span>
           <h1>{equipment.label}</h1>
           <p><bdi dir="ltr">{equipmentVisuals[equipment.device_id]?.english ?? equipment.device_id}</bdi></p>
-          <Link className="button button-primary" href={`/assistant?equipment_id=${encodeURIComponent(equipment.device_id)}`}>پرسش درباره این دستگاه <span aria-hidden="true">←</span></Link>
+          <a className="button button-primary" href={`/assistant?equipment_id=${encodeURIComponent(equipment.device_id)}`}>پرسش درباره این دستگاه <span aria-hidden="true">←</span></a>
         </div>
         <EquipmentImage key={equipment.device_id} src={equipment.image_url} label={equipment.label} />
       </div>

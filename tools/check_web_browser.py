@@ -140,7 +140,7 @@ def check_assistant(page: Page) -> None:
         page.unroute(pattern)
 
 
-def check_catalog(page: Page) -> None:
+def check_catalog(page: Page, output: Path, engine: str) -> None:
     page.goto(WEB + "/equipment", wait_until="domcontentloaded")
     expect(page.locator(".header-account a")).to_be_visible(timeout=15000)
     cards = page.locator(".equipment-card")
@@ -201,6 +201,7 @@ def check_catalog(page: Page) -> None:
     expect(viewer).not_to_be_visible()
     expect(page.locator(".more-devices .equipment-card").first).to_be_visible()
     expect(page.locator('.more-devices a[href^="/equipment/ct_scan"]')).to_have_count(0)
+    page.screenshot(path=str(output / f"{engine}-390-reading.png"), full_page=True)
     bookmark = page.locator(".library-bar .keep-device")
     expect(bookmark).to_have_attribute("aria-pressed", "false")
     bookmark.click()
@@ -338,7 +339,7 @@ def capture(output: Path) -> None:
                                         page.reload(wait_until="domcontentloaded")
                                         check_theme(page, "/equipment", theme)
                                 check_mobile_nav(page)
-                                check_catalog(page)
+                                check_catalog(page, output, engine)
                                 check_assistant(page)
                         if engine == "chromium" and width == 390:
                             page.emulate_media(reduced_motion="no-preference")
