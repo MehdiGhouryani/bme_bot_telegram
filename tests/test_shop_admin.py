@@ -265,7 +265,7 @@ def test_admin_web_routes_require_fresh_main_admin(tmp_path):
         assert client.post(f"/api/v1/admin/shop/tickets/{ticket_id}/close").status_code == 403
         assert client.post(url + "/1/1/retry").status_code == 403
         with sqlite3.connect(settings.users_db_path) as db:
-            db.execute("UPDATE web_sessions SET created_at=unixepoch()")
+            db.execute("UPDATE web_sessions SET created_at=last_seen_at")
         assert (
             client.post(f"/api/v1/admin/shop/orders/{code}/actions", json=payload).status_code
             == 200

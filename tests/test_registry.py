@@ -162,7 +162,7 @@ def test_api_secret_transport_and_redaction(settings, caplog, monkeypatch):
             db.execute("UPDATE web_sessions SET created_at=unixepoch()-901")
         assert client.post(secure, json=discard).status_code == 403
         with sqlite3.connect(settings.users_db_path) as db:
-            db.execute("UPDATE web_sessions SET created_at=unixepoch()")
+            db.execute("UPDATE web_sessions SET created_at=last_seen_at")
         assert not client.post(secure, json=discard).json()["providers"][0]["candidate"]
 
 
