@@ -47,6 +47,7 @@ export default function Administration(){
       <p>{access.owner?"مدیر اصلی":"مدیر"} · حساب تأییدشده تلگرام</p>
       {overview&&<section aria-label="خلاصه مدیریت"><h2>هفت روز گذشته</h2><p>کل کاربران {overview.users} · مسدود {overview.banned}</p><ul>{overview.usage.map(item=><li key={item.feature}>{item.feature} · {item.count}</li>)}</ul></section>}
       <nav aria-label="ابزارهای مدیریت" style={{display:"grid",gap:16,marginBlock:24}}>
+        <Link className="button button-outline" href="/admin/equipment">مدیریت تجهیزات</Link>
         <Link className="button button-outline" href="/admin/limits">محدودیت‌ها</Link>
         <Link className="button button-outline" href="/admin/users">کاربران و مصرف</Link>
         <Link className="button button-primary" href="/admin/shop">مدیریت فروشگاه</Link>

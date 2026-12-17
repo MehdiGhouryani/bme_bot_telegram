@@ -25,46 +25,16 @@ import logging
 from . import equipment_connection, equipment_operation_ledger
 from .. import equipment_tree
 
+from studentsbme.infrastructure import equipment_text
+from studentsbme.infrastructure.equipment_text import (
+    ConcurrentEquipmentEditError,
+    DuplicateEquipmentRowsError as DuplicateEquipmentRowsError,
+    _fetch_unique_row,
+    _normalize_text,
+)
+
 logger = logging.getLogger(__name__)
 ALLOWED_ACTIONS = equipment_tree.get_allowed_actions()
-
-
-class DuplicateEquipmentRowsError(RuntimeError):
-    """Raised when a device key resolves to more than one database row."""
-
-
-class ConcurrentEquipmentEditError(RuntimeError):
-    """The equipment content changed after an admin opened its edit preview."""
-
-
-async def _fetch_unique_row(cursor, *, device: str):
-    row = await cursor.fetchone()
-    if row is not None and await cursor.fetchone() is not None:
-        logger.error("duplicate equipment rows detected device=%s", device)
-        raise DuplicateEquipmentRowsError(
-            f"multiple information rows exist for equipment device {device!r}"
-        )
-    return row
-
-
-def _normalize_text(value, *, device: str, action: str) -> str | None:
-    """SQLite ستون‌های پویا ممکن است برخلاف affinity متن، BLOB/عدد برگردانند.
-
-    متن UTF-8 را با جایگزینی بایت خراب decode می‌کنیم و مقادیر scalar را
-    به رشته تبدیل می‌کنیم تا نوع داده‌ی غیرمنتظره، کل دکمه را از کار نیندازد.
-    هرگز خود محتوا را در log ثبت نمی‌کنیم.
-    """
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return value
-    logger.warning(
-        "normalizing non-text equipment field device=%s action=%s type=%s",
-        device, action, type(value).__name__,
-    )
-    if isinstance(value, (bytes, bytearray, memoryview)):
-        return bytes(value).decode("utf-8", errors="replace")
-    return str(value)
 
 
 async def get_definition_with_photo(device: str):
@@ -116,98 +86,36 @@ async def get_action_text(device: str, action: str):
 
 
 async def update_action_text(
-    device: str, action: str, new_text: str, *,
-    operation_id: str | None = None, admin_id: int | None = None,
-    expected_text: str | None = None, check_expected_text: bool = False,
+    device: str,
+    action: str,
+    new_text: str,
+    *,
+    operation_id: str | None = None,
+    admin_id: int | None = None,
+    expected_text: str | None = None,
+    check_expected_text: bool = False,
 ) -> bool:
-    """متن یک ستون/اکشن مشخص را برای یک دستگاه جایگزین می‌کند (دکمه‌ی
-    ویرایش ادمین) — همیشه جایگزینی کامل، نه الحاق.
-
-    برخلاف get_definition_with_photo، اینجا هم (مثل get_action_text) `action`
-    مستقیماً نام ستون است، نه یک مقدار پارامتری — همان کلاس آسیب‌پذیری SQL
-    injection بالا این‌جا هم صدق می‌کند و باید همان allow-list قبل از ساخت
-    کوئری چک شود؛ عمداً یک ValueError raise می‌کند (نه یک بازگشت بی‌صدا مثل
-    get_action_text) چون فراخواننده (یک ادمین که آگاهانه در حال ویرایش است)
-    باید از رد شدن مطلع شود، نه این‌که فکر کند ذخیره موفق بوده.
-
-    اگر device وجود نداشته باشد، ردیفش ساخته می‌شود (نه فقط UPDATE خالص):
-    قبلاً اگر ردیف device اصلاً وجود نداشت، UPDATE بی‌سروصدا ۰ ردیف را
-    تغییر می‌داد — ادمین پیام «✅ ذخیره شد» را می‌دید ولی هیچ‌چیز واقعاً
-    ذخیره نشده بود. این حالت با UI فعلی (دکمه‌ی ✏️ حالا حتی برای فیلد
-    خالی/بدون‌ردیف هم رندر می‌شود، equipment_callbacks.handle_device_action
-    را ببینید) عملاً قابل‌دسترس شده، پس دیگر یک حالت نظری/غیرقابل‌وقوع نیست.
-
-    عمداً SELECT-then-branch است، نه `INSERT ... ON CONFLICT ... DO UPDATE`:
-    نسخه‌ی قبلی از ON CONFLICT استفاده می‌کرد که فرض می‌کرد ستون name یک
-    PRIMARY KEY/UNIQUE واقعی دارد؛ رو دیتابیس production واقعی این فرض غلط
-    از آب درآمد (جدول واقعی چنین قیدی روی name نداشت) و هر ویرایش با
-    `sqlite3.OperationalError: ON CONFLICT clause does not match any
-    PRIMARY KEY or UNIQUE constraint` کرش می‌کرد — یک لاگ production واقعی
-    این را تایید کرد. این نسخه هیچ فرضی درباره‌ی قید دیتابیس نمی‌کند، پس
-    مستقل از schema واقعی کار می‌کند."""
-    if action not in ALLOWED_ACTIONS:
-        raise ValueError(f"'{action}' یک اکشن مجاز نیست.")
-    if not isinstance(new_text, str):
-        raise TypeError("new_text must be a string")
-    if check_expected_text and expected_text is not None and not isinstance(expected_text, str):
-        raise TypeError("expected_text must be a string or None")
-
-    async with equipment_connection.get_connection() as conn:
-        # Serialize the existence check + write. The production schema is not
-        # guaranteed to have UNIQUE(name), so an ordinary SELECT-then-INSERT
-        # allows two concurrent admins to create duplicate device rows.
-        await conn.execute("BEGIN IMMEDIATE")
-        try:
-            if operation_id is not None:
-                if admin_id is None:
-                    raise ValueError("admin_id is required when operation_id is provided")
-                is_new_operation = await equipment_operation_ledger.register_operation(
-                    conn,
-                    operation_id=operation_id,
-                    operation_type="update_equipment_text",
-                    target=f"{device}:{action}",
-                    payload={"device": device, "action": action, "new_text": new_text},
-                    admin_id=admin_id,
-                    audit_action="edit_equipment_field",
-                    audit_target=f"{device}:{action}",
-                )
-                if not is_new_operation:
-                    await conn.commit()
-                    return False
-
-            async with conn.execute(
-                f"SELECT {action} FROM information WHERE name = ? LIMIT 2", (device,)
-            ) as cursor:
-                row = await _fetch_unique_row(cursor, device=device)
-
-            current_text = (
-                _normalize_text(row[0], device=device, action=action) if row is not None else None
-            )
-            if check_expected_text and current_text != expected_text:
-                raise ConcurrentEquipmentEditError(
-                    f"{device}:{action} changed after the edit was opened"
-                )
-
-            if row is not None:
-                await conn.execute(
-                    f"UPDATE information SET {action} = ? WHERE name = ?", (new_text, device)
-                )
-            else:
-                await conn.execute(
-                    f"INSERT INTO information (name, {action}) VALUES (?, ?)", (device, new_text)
-                )
-            await conn.commit()
-            return True
-        except Exception:
-            await conn.rollback()
-            raise
-
+    return await equipment_text.update_action_text(
+        device,
+        action,
+        new_text,
+        connection_factory=equipment_connection.get_connection,
+        allowed_actions=ALLOWED_ACTIONS,
+        operation_id=operation_id,
+        admin_id=admin_id,
+        expected_text=expected_text,
+        check_expected_text=check_expected_text,
+    )
 
 
 async def update_definition_photo(
-    device: str, photo_data: bytes | bytearray | memoryview, *,
-    operation_id: str | None = None, admin_id: int | None = None,
-    expected_photo_sha256: str | None = None, check_expected_photo: bool = False,
+    device: str,
+    photo_data: bytes | bytearray | memoryview,
+    *,
+    operation_id: str | None = None,
+    admin_id: int | None = None,
+    expected_photo_sha256: str | None = None,
+    check_expected_photo: bool = False,
 ) -> bool:
     """Replace only the device introduction image with validated JPEG/PNG bytes.
 

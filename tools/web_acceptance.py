@@ -149,6 +149,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
     ticket_open = [True]
     needs_review = [True]
     registry = {"revision": 0, "providers": [], "models": []}
+    equipment_text = ["متن قدیمی"]
     events = [
         {
             "event_id": 1,
@@ -197,6 +198,15 @@ def admin_acceptance(page: Page, output: Path) -> None:
             )
         if path == "admin/access":
             return route.fulfill(json={"owner": True})
+        if path == "equipment":
+            return route.fulfill(json={"items":[{"id":"xray","label":"دستگاه نمونه"}],"total":1,"page":1})
+        if path == "equipment/xray":
+            return route.fulfill(json={"device_id":"xray","label":"دستگاه نمونه","fields":{"structure":equipment_text[0]}})
+        if path == "admin/equipment/text" and method == "POST":
+            payload = route.request.post_data_json
+            assert payload["expected"] == equipment_text[0]
+            equipment_text[0] = payload["text"]
+            return route.fulfill(json={"applied": True,"audit":"pending"})
         if path == "admin/registry":
             if method == "POST":
                 data = route.request.post_data_json
@@ -324,3 +334,15 @@ def admin_acceptance(page: Page, output: Path) -> None:
     failures = audit(page, libs["axe"])
     assert not failures, failures
     print("registry: draft provider and model, HTTP restriction, axe and mobile passed")
+
+    page.goto(WEB+"/admin")
+    page.get_by_role("link", name="مدیریت تجهیزات").click()
+    page.get_by_role("button", name="دستگاه نمونه").click()
+    page.get_by_role("textbox", name="متن").fill("متن تازه")
+    page.get_by_role("button", name="ثبت تغییر").click()
+    expect(page.get_by_text("تغییر ثبت شد. ثبت گزارش توسط ربات تکمیل می‌شود.")).to_be_visible()
+    assert equipment_text[0] == "متن تازه"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    failures = audit(page, libs["axe"])
+    assert not failures, failures
+    print("equipment: edit and mobile accessibility passed")
