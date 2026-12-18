@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
 OPENER = build_opener(ProxyHandler({}))
+
+
 def service_url(role):
     if role == "web":
         return f"http://127.0.0.1:{os.getenv('WEB_PORT', '3000')}/"
