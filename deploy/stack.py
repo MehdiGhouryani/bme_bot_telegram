@@ -24,11 +24,30 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+def service_ports():
+    def read_port(name, default):
+        raw = os.getenv(name, str(default)).strip()
+        try:
+            value = int(raw)
+        except ValueError:
+            raise RuntimeError(f"{name} must be an integer port") from None
+        check(1 <= value <= 65535, f"{name} must be between 1 and 65535")
+        return value
+
+    web_port = read_port("WEB_PORT", 3000)
+    api_port = read_port("WEB_API_PORT", 8000)
+    check(web_port != api_port, "WEB_PORT and WEB_API_PORT must differ")
+    return web_port, api_port
+
+
 def configure():
     load_dotenv(ROOT / ".env")
     from bme_web.settings import WebSettings
 
     cfg = WebSettings.from_env(project_root=ROOT, environ=os.environ)
+    web_port, api_port = service_ports()
+    os.environ["WEB_PORT"] = str(web_port)
+    os.environ["WEB_API_PORT"] = str(api_port)
     check(cfg.telegram_bot_token and cfg.telegram_bot_username, "set Token and WEB_TELEGRAM_BOT_USERNAME")
     check(not os.getenv("SHOP_TESTERS"), "use a separate test environment for SHOP_TESTERS")
     check(cfg.cookie_secure, "WEB_COOKIE_SECURE must be true behind HTTPS")
@@ -126,11 +145,13 @@ def supervise():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     try:
+        web_port, api_port = service_ports()
         launch("api", [sys.executable, "-m", "uvicorn", "bme_web.app:app",
-                       "--host", "127.0.0.1", "--port", "8000", "--no-access-log",
-                       "--forwarded-allow-ips", "127.0.0.1"], 8000, "/api/v1/health/ready")
-        launch("web", ["node", str(NODE), "start", "-H", "127.0.0.1", "-p", "3000"],
-               3000, cwd=ROOT / "web", env=web_env())
+                       "--host", "127.0.0.1", "--port", str(api_port), "--no-access-log",
+                       "--forwarded-allow-ips", "127.0.0.1"],
+               api_port, "/api/v1/health/ready")
+        launch("web", ["node", str(NODE), "start", "-H", "127.0.0.1", "-p", str(web_port)],
+               web_port, cwd=ROOT / "web", env=web_env())
         launch("bot", [sys.executable, "-m", "bme_bot.app"])
         while True:
             healthy()
@@ -151,8 +172,10 @@ def supervise():
 
 
 def web_env():
+    web_port, api_port = service_ports()
     return {"PATH": os.environ["PATH"], "HOME": str(Path.home()),
-            "API_ORIGIN": "http://127.0.0.1:8000", "NEXT_TELEMETRY_DISABLED": "1"}
+            "WEB_PORT": str(web_port), "WEB_API_PORT": str(api_port),
+            "API_ORIGIN": f"http://127.0.0.1:{api_port}", "NEXT_TELEMETRY_DISABLED": "1"}
 
 
 def main(mode):
@@ -160,7 +183,7 @@ def main(mode):
     cfg = configure()
     with os.fdopen(9, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for port in (3000, 8000):
+        for port in service_ports():
             with socket.socket() as sock:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 sock.bind(("127.0.0.1", port))
