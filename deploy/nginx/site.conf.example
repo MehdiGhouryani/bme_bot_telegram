@@ -1,3 +1,5 @@
+# Example uses WEB_PORT=3100 and WEB_API_PORT=8100 in .env.
+# Match these upstream ports to the values configured for deploy/run.sh.
 # Replace bme.example.org and include http-limits.conf inside http {} once.
 server {
     listen 80;
@@ -20,6 +22,6 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:3100;
     }
 }
