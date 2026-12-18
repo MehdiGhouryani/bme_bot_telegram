@@ -34,7 +34,7 @@ async def test_web_auth_migration_applies_once_and_creates_expected_tables(tmp_p
     db_path = tmp_path / "users.db"
     runner = make_runner(db_path)
 
-    assert await runner.apply_pending() == (1, 2, 3)
+    assert await runner.apply_pending() == (1, 2, 3, 4)
     assert await runner.apply_pending() == ()
 
     connection = sqlite3.connect(db_path)
@@ -57,7 +57,7 @@ async def test_web_auth_migration_applies_once_and_creates_expected_tables(tmp_p
 
     assert {"web_schema_migrations", "web_auth_requests", "web_sessions"} <= tables
     assert migrations == [(1, "web_auth_links_and_sessions"), (2, "telegram_mini_app_identity"),
-                          (3, "account_equipment_bookmarks")]
+                          (3, "account_equipment_bookmarks"), (4, "durable_web_broadcasts")]
     assert {
         "request_id_hash", "token_hash", "created_at", "expires_at",
         "consumed_at", "linked_user_id", "completed_at",
@@ -163,7 +163,7 @@ async def test_deploy_command_migrates_only_users_database(tmp_path):
         docs_enabled=False,
     )
 
-    assert await run_migrations(settings) == (1, 2, 3)
+    assert await run_migrations(settings) == (1, 2, 3, 4)
     assert settings.users_db_path.exists()
     assert not settings.equipment_db_path.exists()
 

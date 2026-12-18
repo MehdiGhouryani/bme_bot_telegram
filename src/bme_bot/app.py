@@ -447,6 +447,12 @@ async def _post_init(application: Application):
             first=300,
             name="equipment_admin_audit_outbox",
         )
+        if os.environ.get("BME_WEB_BROADCAST") == "1" and config.MAIN_ADMIN_CHAT_ID:
+            from .utils import broadcast_worker
+            application.job_queue.run_repeating(
+                broadcast_worker.tick, interval=5, first=10, name="web_broadcast",
+                job_kwargs={"max_instances": 1, "coalesce": True},
+            )
         if os.environ.get("BME_PULSE_PATH"):
             application.job_queue.run_repeating(
                 _watchdog_pulse, interval=10, first=1, name="polling_watchdog",

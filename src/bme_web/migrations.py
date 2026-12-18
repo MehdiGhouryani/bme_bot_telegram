@@ -76,6 +76,29 @@ WEB_AUTH_MIGRATIONS = (
             )""",
         ),
     ),
+    Migration(
+        version=4,
+        name="durable_web_broadcasts",
+        statements=(
+            """CREATE TABLE web_broadcasts (
+                id TEXT PRIMARY KEY, actor INTEGER NOT NULL, caption TEXT NOT NULL, photo BLOB,
+                digest TEXT NOT NULL, audience TEXT NOT NULL, total INTEGER NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('draft','running','paused','cancelled','done')),
+                created INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+                next_at INTEGER NOT NULL DEFAULT 0
+            )""",
+            """CREATE UNIQUE INDEX web_one_active_broadcast ON web_broadcasts((1))
+               WHERE state IN ('running','paused')""",
+            """CREATE TABLE web_deliveries (
+                job TEXT NOT NULL, recipient INTEGER NOT NULL,
+                state TEXT NOT NULL DEFAULT 'pending', started INTEGER,
+                attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(job,recipient)
+            )""",
+            "CREATE INDEX web_delivery_queue ON web_deliveries(job,state,recipient)",
+            "CREATE INDEX web_delivery_stale ON web_deliveries(started) WHERE state='sending'",
+            "CREATE INDEX web_draft_expiry ON web_broadcasts(created) WHERE state='draft'",
+        ),
+    ),
 )
 
 

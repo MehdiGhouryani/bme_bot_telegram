@@ -46,6 +46,7 @@ from studentsbme.catalog.equipment_tree import get_allowed_actions, get_device_c
 from studentsbme.content.json_loader import load_json_file
 from .catalog import WebCatalogRepository
 from . import bookmarks
+from . import admin_broadcasts
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
 from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
 from studentsbme.infrastructure.litellm_web_provider import LiteLLMWebProvider
@@ -870,6 +871,7 @@ def create_app(
     admin_overview.register(router, config.users_db_path.resolve(), admin_identity)
     admin_management.register(router, config.users_db_path.resolve(), admin_identity, _require_same_origin, SESSION_COOKIE_NAME, {str(x) for x in config.admin_ids} | {str(config.main_admin_id)})
     admin_equipment.register(router, config, admin_identity, _require_same_origin, _fresh_admin_session, SESSION_COOKIE_NAME)
+    admin_broadcasts.register(router, config, admin_identity, _require_same_origin, SESSION_COOKIE_NAME)
     bookmarks.register(router, config, SESSION_COOKIE_NAME, _require_same_origin, _require_auth_enabled)
     application.include_router(router)
     return application

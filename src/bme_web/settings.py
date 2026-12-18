@@ -76,6 +76,7 @@ class WebSettings:
     main_admin_id: str | None = None
     daily_backup_dir: Path | None = None
     ai_concurrency: int = 8
+    broadcast_enabled: bool = False
     telegram_bot_token: str | None = field(default=None, repr=False)
 
     @classmethod
@@ -152,6 +153,7 @@ class WebSettings:
             project_root=root,
             daily_backup_dir=_resolve_path(source.get("BACKUP_DIR"), default=Path("backups"), root=root) / "daily",
             ai_concurrency=max(1, min(128, int(source.get("WEB_AI_CONCURRENCY") or 8))),
+            broadcast_enabled=source.get("BME_WEB_BROADCAST") == "1",
             data_dir=data_dir,
             equipment_db_path=equipment_db_path,
             users_db_path=users_db_path,

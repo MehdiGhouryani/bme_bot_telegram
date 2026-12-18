@@ -154,6 +154,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
     registry = {"revision": 0, "providers": [], "models": []}
     greeting = dict(text="سلام", default_text="سلام", enabled=True, editable=True, revision="v1")
     equipment_text = ["متن قدیمی"]
+    broadcast_jobs = []
     maintenance = dict(enabled=False, version=0, sections=[
         dict(key="calibration", label="کالیبراسیون", custom=False, revision=0, version=1, items=[])
     ])
@@ -207,6 +208,22 @@ def admin_acceptance(page: Page, output: Path) -> None:
             return route.fulfill(
                 json={"user_id": 42, "first_name": "مدیر", "expires_at": 4102444800}
             )
+        if path == "admin/broadcasts":
+            if method == "GET":
+                return route.fulfill(json=dict(enabled=True, jobs=broadcast_jobs))
+            payload = route.request.post_data_json
+            if payload["action"] == "preview":
+                broadcast_jobs.append(dict(id=payload["job"], revision=0, total=2,
+                                           state="draft", created=1786900000, counts={}))
+                return route.fulfill(json=dict(job=payload["job"], total=2,
+                                               caption=payload["caption"], image=None))
+            job = broadcast_jobs[0]
+            assert payload["job"] == job["id"] and payload["revision"] == job["revision"]
+            assert payload["count"] == 2
+            job["state"] = {"pause":"paused", "resume":"running", "confirm":"running",
+                            "cancel":"cancelled"}[payload["action"]]
+            job["revision"] += 1
+            return route.fulfill(json={"ok": True})
         if path == "admin/operations":
             return route.fulfill(json=dict(
                 sample=50, errors=0, p95=123, free_mib=3072, cpu=34, memory=55, bot=True,
@@ -427,3 +444,15 @@ def admin_acceptance(page: Page, output: Path) -> None:
     failures = audit(page, libs["axe"])
     assert not failures, failures
     print("equipment: edit and mobile accessibility passed")
+    page.goto(WEB + "/admin")
+    page.get_by_role("link", name="ارسال همگانی").click()
+    page.get_by_label("متن یا توضیح تصویر").fill("پیام نمونه")
+    page.get_by_role("button", name="ساخت پیش‌نمایش").click()
+    expect(page.get_by_role("heading", name="پیش‌نمایش برای ۲ مخاطب")).to_be_visible()
+    assert broadcast_jobs[0]["state"] == "draft"
+    for button in ("تأیید و شروع ارسال", "توقف موقت", "ادامه ارسال", "لغو"):
+        page.get_by_role("button", name=button, exact=True).click()
+    expect(page.get_by_role("heading", name="لغوشده · ۲ مخاطب")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not audit(page, libs["axe"])
+    print("broadcast preview and simulated queue control passed")

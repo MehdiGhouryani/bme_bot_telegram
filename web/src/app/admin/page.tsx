@@ -84,6 +84,7 @@ export default function Administration(){
         {access.owner&&<Link className="button button-outline" href="/admin/administrators">مدیریت ادمین‌ها</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/settings">تنظیمات خوشامدگویی</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/diagnostics">گزارش مصرف و خطا</Link>}
+        {access.owner&&<Link className="button button-outline" href="/admin/broadcasts">ارسال همگانی</Link>}
         {access.owner&&<Link className="button button-outline" href="/admin/history">تاریخچه اقدامات مدیریت</Link>}
         {access.owner&&<a className="button button-outline" href="/admin/registry">مدیریت مدل‌های هوش مصنوعی</a>}
         <button className="button button-outline" disabled={busy} onClick={backup}>پشتیبان‌گیری از تجهیزات</button>
