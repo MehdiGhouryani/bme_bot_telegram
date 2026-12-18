@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from time import monotonic
 from uuid import uuid4
 
-from . import control, transport, vault, media
+from . import control, transport, vault, media, metrics
 from .schema import ROUTES, capability as route_capability
 
 
@@ -48,6 +48,7 @@ def _snapshot(db):
             EXISTS(SELECT 1 FROM ai_credentials WHERE provider_id=p.id AND slot='active' AND quarantined=1)
         FROM ai_providers p ORDER BY p.display_name""")
     ]
+    totals = metrics.summaries(db)
     models = [
         dict(
             id=mid,
@@ -61,6 +62,7 @@ def _snapshot(db):
             result=result,
             latency=latency,
             verified=bool(valid),
+            stats=totals.get((mid, route)),
         )
         for mid, pid, name, route, priority, timeout, cap, enabled, result, latency, valid in db.execute(
             """

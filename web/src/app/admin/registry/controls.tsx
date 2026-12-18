@@ -3,6 +3,7 @@ import type {FormEvent} from "react";
 export type Provider = {id:string; name:string; kind:string; candidate:boolean; active:boolean; quarantined:boolean};
 export type Model = {
   id:string; provider:string; route:string; model:string; priority:number; timeout:number; cap:number;
+  stats?:{calls:number;success_pct:number;mean_ms:number;inputs:number;outputs:number;measured:number;priced:number;usd:number|null}|null;
   enabled:boolean; result?:string; latency?:number; verified?:boolean;
 };
 type Save=(fields:Record<string,unknown>)=>Promise<void>;
@@ -42,6 +43,12 @@ export function ModelControls({model:m,provider:p,secure,save}:{model:Model;prov
   return <div className="registry-item">
     <strong><bdi>{m.model}</bdi> · {routes[m.route]}</strong>
     <span>{m.enabled?(p.quarantined?"تعلیق دسترسی":"فعال"):"غیرفعال"} · اولویت {m.priority} · {m.timeout} ثانیه {m.route==="audio"&&p.kind==="openai"?"":"· "+m.cap+" توکن"}</span>
+    {m.stats&&<div>
+      <p>۷ روز اخیر · {m.stats.calls} تلاش ثبت‌شده · موفقیت {m.stats.success_pct}٪ · میانگین {m.stats.mean_ms} میلی‌ثانیه</p>
+      <p>توکن ورودی {m.stats.inputs} و خروجی {m.stats.outputs} در {m.stats.measured} پاسخ دارای آمار</p>
+      <p>{m.stats.usd===null?"برآورد هزینه در دسترس نیست":
+        "هزینه تخمینی "+m.stats.priced+" پاسخ دارای تعرفه · "+m.stats.usd+" دلار"}</p>
+    </div>}
     {!supported&&<span>این سرویس از تبدیل صوت پشتیبانی نمی‌کند.</span>}
     {supported&&secure&&<>
       {m.result&&<span role="status">{results[m.result]||"خطای سرویس"} {m.latency!=null&&"· "+m.latency+" میلی‌ثانیه"}

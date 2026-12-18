@@ -109,6 +109,8 @@ def test_https_control_and_adapters(settings, monkeypatch, kind, caplog):
     assert asyncio.run(ai_service.ready("general"))
     assert asyncio.run(ai_service.ask("bot", "system", max_tokens=21))[0] == "answer"
     assert asyncio.run(web.ask("web", "system"))[0] == "answer"
+    stats = store.read(path)["models"][0]["stats"]
+    assert stats["calls"] == 2 and stats["success_pct"] == 100 and stats["usd"] is None
     assert (
         calls == ["Return O followed by K without spaces.", "bot", "web"] and key not in caplog.text
     )
@@ -303,7 +305,24 @@ def test_upgrade_v1_with_drafts(tmp_path):
         db.execute("INSERT INTO ai_route_models VALUES('general','m',1)")
     assert runtime.snapshot(p, "ask") == ((), True)
     cfg = SimpleNamespace(users_db_path=p, equipment_db_path=tmp_path / "devices.db")
-    assert maintain(cfg, "migrate") == {"applied": (2,), "backup": True}
+    assert maintain(cfg, "migrate") == {"applied": (2, 3), "backup": True}
     assert maintain(cfg, "migrate")["applied"] == ()
     assert not store.read(p)["models"][0]["enabled"]
     assert runtime.snapshot(p, "ask") == ((), True)
+
+
+def test_usage_pricing_is_optional_and_counts_only_measured_responses(settings, monkeypatch):
+    from studentsbme.registry import metrics
+
+    target, _ = setup(settings)
+    path = settings.users_db_path
+    model = transport.Target("ref", target["model_id"], "openai", "example", 5, 80, "")
+    response = transport.Reply("ok", usage={"prompt_tokens": 100, "completion_tokens": 50})
+    monkeypatch.setenv("BME_MODEL_RATES_USD", '{"openai/example":[2,4]}')
+    metrics.record(path, model, "general", response, 300)
+    metrics.record(path, model, "general", transport.Reply("limited"), 100)
+    monkeypatch.setenv("BME_MODEL_RATES_USD", "invalid")
+    metrics.record(path, model, "general", response, 200)
+    stats = store.read(path)["models"][0]["stats"]
+    assert stats == dict(calls=3, success_pct=66.7, mean_ms=200, inputs=200, outputs=100,
+                         measured=2, priced=1, usd=0.0004)

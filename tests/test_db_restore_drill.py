@@ -223,3 +223,16 @@ async def test_actual_application_schemas_survive_backup_and_restore_drill(tmp_p
     assert equipment_result["quick_check"] == "ok"
     assert users_result["row_counts"]["users"] == 0
     assert equipment_result["row_counts"]["information"] == expected_information_rows
+
+
+def test_backup_rejects_recorded_migrations_with_missing_queue(tmp_path):
+    source = tmp_path / "users.db"
+    _create_schema_db(source, USERS_REQUIRED_SCHEMA, admin_index=True)
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE web_schema_migrations(version INTEGER PRIMARY KEY)")
+        db.executemany("INSERT INTO web_schema_migrations VALUES(?)", [(1,), (2,), (3,), (4,)])
+    result = verify_database_backup(str(_archive(source, tmp_path / "archive.gz")), "users")
+    assert not result["ok"]
+    assert "missing_table:web_deliveries" in result["errors"]
+    assert "missing_table:web_bookmarks" in result["errors"]
+    assert "web_deliveries" not in USERS_REQUIRED_SCHEMA

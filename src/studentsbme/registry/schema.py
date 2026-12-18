@@ -65,3 +65,18 @@ MIGRATIONS += (
 
 def capability(route):
     return route if route in ("vision", "audio") else "chat"
+
+
+MIGRATIONS += (
+    Migration(
+        3,
+        "route_telemetry",
+        (
+            """CREATE TABLE ai_route_daily(
+               day TEXT NOT NULL, model TEXT NOT NULL, route TEXT NOT NULL,
+               calls INTEGER NOT NULL, successes INTEGER NOT NULL, elapsed_ms INTEGER NOT NULL,
+               input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, measured INTEGER NOT NULL,
+               priced INTEGER NOT NULL, micro_usd INTEGER NOT NULL, PRIMARY KEY(day,model,route))""",
+        ),
+    ),
+)

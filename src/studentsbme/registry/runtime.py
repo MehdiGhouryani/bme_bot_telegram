@@ -1,6 +1,7 @@
 """One consistent route read per request across bot and web processes."""
 
 import asyncio
+from time import monotonic
 from pathlib import Path
 import sqlite3
 
@@ -9,7 +10,7 @@ from studentsbme.application.ai_assistant import (
     AIResponseIncomplete,
     AIServiceUnavailable,
 )
-from . import store, transport, vault, control, schema
+from . import store, transport, vault, control, schema, metrics
 
 
 def snapshot(path, label, *, preflight=False):
@@ -80,7 +81,12 @@ async def dispatch(path, label, send):
     for target in targets:
         if target.credential in blocked:
             continue
+        started = monotonic()
         reply = await send(target)
+        if reply.status != "unsupported":
+            await asyncio.to_thread(metrics.record, path, target,
+                                    label if label in schema.ROUTES else "general",
+                                    reply, round((monotonic()-started)*1000))
         if reply.status in ("auth", "limited", "connect"):
             if reply.status == "auth":
                 blocked.add(target.credential)

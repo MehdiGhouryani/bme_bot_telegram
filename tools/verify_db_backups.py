@@ -16,7 +16,6 @@ import gzip
 import json
 import os
 import sqlite3
-import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import quote
@@ -108,6 +107,38 @@ def _inspect_sqlite(database_path: Path, required_schema: dict[str, set[str]]) -
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
+        # Standalone bot installs have no web migrations. If a migration is
+        # recorded, its tables must actually be recoverable from the archive.
+        required_schema = dict(required_schema)
+        if "users" in required_schema:
+            migrations = {
+                "web_schema_migrations": {
+                    1: {"web_sessions": {"session_hash", "user_id", "expires_at", "revoked_at"},
+                        "web_auth_requests": {"request_id_hash", "token_hash"}},
+                    2: {"web_telegram_profiles": {"user_id"}, "web_telegram_proofs": {"proof_hash"}},
+                    3: {"web_bookmarks": {"user_id", "device"}},
+                    4: {"web_broadcasts": {"id", "state", "actor", "revision", "audience"},
+                        "web_deliveries": {"job", "recipient", "state", "started", "attempts"}},
+                    5: {"web_maintenance_uploads": {"id", "actor", "status", "payload", "file_id"}},
+                },
+                "ai_registry_migrations": {
+                    1: {"ai_credentials": {"id", "ciphertext", "nonce", "key_version"},
+                        "ai_models": {"id", "provider_id"}, "ai_providers": {"id"},
+                        "ai_routes": {"route_key"}, "ai_route_models": {"model_id", "route_key"}},
+                    2: {"ai_cooldowns": {"credential", "model", "until_ts"},
+                        "ai_provider_test_runs": {"result", "model"}},
+                    3: {"ai_route_daily": {"model", "route", "day", "calls", "successes"}},
+                },
+            }
+            for history, versions in migrations.items():
+                if history not in table_names:
+                    continue
+                applied = [v for v, in conn.execute(f'SELECT version FROM "{history}" ORDER BY version')]
+                if applied != list(range(1, len(applied)+1)) or len(applied)>len(versions):
+                    errors.append(f"unsupported_history:{history}")
+                    continue
+                for version in applied:
+                    required_schema.update(versions[version])
         row_counts: dict[str, int] = {}
         for table, required_columns in required_schema.items():
             if table not in table_names:
