@@ -18,8 +18,8 @@ from playwright.sync_api import Page, expect, sync_playwright
 from web_acceptance import acceptance, admin_acceptance
 
 ROOT = Path(__file__).resolve().parents[1]
-API = "http://127.0.0.1:8000"
-WEB = "http://127.0.0.1:3000"
+API = f"http://127.0.0.1:{os.getenv('WEB_API_PORT', '8000')}"
+WEB = f"http://127.0.0.1:{os.getenv('WEB_PORT', '3000')}"
 PAGES = ("/", "/equipment", "/assistant", "/sign-in")
 
 
