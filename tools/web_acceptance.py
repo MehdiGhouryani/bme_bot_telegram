@@ -447,10 +447,16 @@ def admin_acceptance(page: Page, output: Path) -> None:
     page.get_by_role("button", name="نمایش تعمیرات").click()
     page.get_by_role("textbox", name="متن جدید یا توضیح رسانه", exact=True).fill("نمونه آزمایشی تعمیرات")
     page.get_by_role("button", name="افزودن متن", exact=True).click()
-    expect(page.get_by_text("نمونه آزمایشی تعمیرات", exact=True)).to_be_visible()
-    page.get_by_label("عکس JPEG یا PNG").set_input_files(dict(
+    # The textarea also contains the submitted text before the refresh ends.
+    # Wait for the committed item and the new revision's enabled file picker.
+    editor = page.get_by_role("region", name="تعمیرات و نگهداری")
+    expect(editor.locator("ol li p")).to_have_text("نمونه آزمایشی تعمیرات")
+    media_input = editor.get_by_label("عکس JPEG یا PNG")
+    expect(media_input).to_be_enabled()
+    media_input.set_input_files(dict(
         name="test.png", mimeType="image/png", buffer=base64.b64decode(photo_url.split(",")[1])))
-    page.get_by_role("button", name="ارسال خصوصی به حساب خودم").click()
+    expect(editor.get_by_alt_text("پیش‌نمایش رسانه تعمیرات")).to_be_visible()
+    editor.get_by_role("button", name="ارسال خصوصی به حساب خودم").click()
     page.get_by_role("button", name="ثبت رسانه و توضیح در تعمیرات").click()
     expect(page.get_by_role("button", name="ویرایش متن یا توضیح")).to_have_count(2)
     page.screenshot(path=str(output / "admin-equipment-360.png"), full_page=True)
