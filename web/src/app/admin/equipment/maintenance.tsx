@@ -1,12 +1,13 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
+import {MaintenanceMedia} from "./maintenance-media";
 import {apiRequest} from "@/lib/api";
 
 type Item={id:number;kind:string;text:string};
 type Section={key:string;label:string;custom:boolean;revision:number;version:number;items:Item[]};
-type Overview={enabled:boolean;version:number;sections:Section[]};
-type Action="enable"|"disable"|"create"|"rename"|"remove"|"add"|"edit"|"delete"|"clear"|"up"|"down";
+type Overview={uploads:boolean;enabled:boolean;version:number;sections:Section[]};
+type Action="media"|"enable"|"disable"|"create"|"rename"|"remove"|"add"|"edit"|"delete"|"clear"|"up"|"down";
 const endpoint="/admin/equipment/maintenance";
 
 export function MaintenanceEditor({device,busy,onBusy}:{
@@ -31,7 +32,7 @@ export function MaintenanceEditor({device,busy,onBusy}:{
     if(alive.current){setData(next);setDraft("");setEdit(undefined)}
   }
 
-  async function run(action?:Action,item?:number){
+  async function run(action?:Action,item?:number,upload?:string){
     if(lock.current||busy)return;
     const title=section?.label??"";
     let text=draft;
@@ -54,8 +55,8 @@ export function MaintenanceEditor({device,busy,onBusy}:{
         const expected=["enable","disable"].includes(action)?data.version:
           ["rename","remove"].includes(action)?section.version:section.revision;
         await apiRequest(endpoint,{method:"POST",signal:AbortSignal.timeout(20000),body:JSON.stringify({
-          device,action,expected,key:section.key,item,
-          text:["create","rename","edit","add"].includes(action)?text:"",
+          device,action,expected,key:section.key,item,upload,
+          text:["create","rename","edit","add","media"].includes(action)?text:"",
           operation_id:crypto.randomUUID().replaceAll("-","")
         })});
       }
@@ -69,6 +70,7 @@ export function MaintenanceEditor({device,busy,onBusy}:{
       if(alive.current)onBusy(false);
     }
   }
+  const kind=section?.items.find(i=>i.id===edit)?.kind;
   return <section aria-label="تعمیرات و نگهداری">
     <h3>تعمیرات و نگهداری</h3>
     <button disabled={busy} onClick={()=>void run()}>{data?"دریافت دوباره تعمیرات":"نمایش تعمیرات"}</button>
@@ -92,11 +94,14 @@ export function MaintenanceEditor({device,busy,onBusy}:{
         <button onClick={()=>void run("delete",row.id)}>حذف مورد</button>
       </li>)}</ol>
       {section.items.length>0&&<button onClick={()=>void run("clear")}>پاک کردن همه موارد این بخش</button>}
-      <label>{edit?"ویرایش متن یا توضیح":"متن جدید"}<textarea rows={5} maxLength={4096}
+      <label>{edit?"ویرایش متن یا توضیح":"متن جدید یا توضیح رسانه"}<textarea rows={5} maxLength={4096}
         value={draft} onChange={e=>setDraft(e.target.value)}/></label>
       <button disabled={!draft.trim()} onClick={()=>void run(edit?"edit":"add",edit)}>{edit?"ذخیره ویرایش":"افزودن متن"}</button>
       {edit&&<button onClick={()=>{setDraft("");setEdit(undefined)}}>لغو ویرایش</button>}
-      <p>برای ارسال یا جایگزینی عکس و ویدیو از مدیریت ربات استفاده کنید.</p>
+      {data.uploads&&kind!=="text"?<MaintenanceMedia
+        key={[section.key,section.revision,edit].join("-")} device={device} kind={kind}
+        save={id=>run("media",edit,id)}/>:
+        <p>برای ثبت رسانه، از مدیریت ربات یا بخش افزودن رسانه استفاده کنید.</p>}
     </fieldset>}
   </section>;
 }

@@ -99,6 +99,20 @@ WEB_AUTH_MIGRATIONS = (
             "CREATE INDEX web_draft_expiry ON web_broadcasts(created) WHERE state='draft'",
         ),
     ),
+    Migration(
+        version=5,
+        name="maintenance_media_staging",
+        statements=(
+            """CREATE TABLE web_maintenance_uploads (
+                id TEXT PRIMARY KEY, actor INTEGER NOT NULL, device TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('photo','video')),
+                payload BLOB, fingerprint TEXT NOT NULL, created INTEGER NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('pending','sending','ready','unknown','expired')),
+                file_id TEXT
+            )""",
+            "CREATE INDEX maintenance_upload_owner ON web_maintenance_uploads(actor,status,created)",
+        ),
+    ),
 )
 
 

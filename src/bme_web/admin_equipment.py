@@ -59,7 +59,7 @@ def register(router, config, identity, origin, fresh, cookie):
             raise HTTPException(404, "تجهیز پیدا نشد")
         return actor
 
-    admin_maintenance.register(router, authorize, connection)
+    admin_maintenance.register(router, authorize, connection, config)
 
     @router.post("/admin/equipment/text")
     async def update(command: Edit, request: Request, response: Response):

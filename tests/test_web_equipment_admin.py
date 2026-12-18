@@ -301,3 +301,56 @@ def test_maintenance_shared_conflicts_and_media_privacy(tmp_path, monkeypatch):
         with sqlite3.connect(settings.users_db_path) as db:
             db.execute("UPDATE web_sessions SET created_at=unixepoch()-901")
         assert change("disable", 1).status_code == 403
+
+
+def test_maintenance_photo_staging_and_private_delivery(tmp_path, monkeypatch):
+    import base64
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from bme_bot.db import maintenance_repository
+    from bme_bot.utils import maintenance_uploads as worker
+    from test_web_broadcasts import PHOTO
+
+    settings = replace(make_auth_settings(tmp_path), main_admin_id="42", maintenance_uploads=True)
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(settings.equipment_db_path))
+    monkeypatch.setattr(config, "USERS_DB_PATH", str(settings.users_db_path))
+    monkeypatch.setattr(config, "MAIN_ADMIN_CHAT_ID", "42")
+    asyncio.run(app_connection.setup_users_database())
+    asyncio.run(maintenance_repository.setup_tables())
+    url = "/api/v1/admin/equipment/maintenance"
+    media = url + "/media?device=xray&key=" + "a"*32
+    context = SimpleNamespace(bot=AsyncMock())
+    context.bot.send_photo.return_value = SimpleNamespace(photo=[SimpleNamespace(file_id="private-handle")])
+    with TestClient(create_app(settings)) as client:
+        login_web_client(client, settings)
+        client.headers.update({"Origin": "http://testserver"})
+        headers = {"Content-Type": "image/png"}
+        assert client.post(media, content=b"bad", headers=headers).status_code == 422
+        for _ in range(2):
+            assert client.post(media, content=base64.b64decode(PHOTO), headers=headers).json() == {"status": "pending"}
+        assert not context.bot.send_photo.called
+        asyncio.run(worker.tick(context))
+        asyncio.run(worker.tick(context))
+        context.bot.send_photo.assert_awaited_once()
+        assert context.bot.send_photo.await_args.kwargs["chat_id"] == 42
+        assert client.get(media).json() == {"status": "ready", "kind": "photo"}
+        data = dict(device="xray", key="common_failures", expected=0, upload="a"*32,
+                    operation_id="e"*32, text="نمونه", action="media")
+        assert client.post(url, json=data).json()["applied"]
+        assert not client.post(url, json=data).json()["applied"]
+        assert "private-handle" not in client.get(url+"?device=xray").text
+        rows = asyncio.run(maintenance_repository.get_items("xray", "common_failures"))
+        assert rows == [("photo", "نمونه", "private-handle")]
+
+
+def test_maintenance_video_checks(tmp_path):
+    import subprocess
+    import pytest
+    from bme_web.maintenance_uploads import validate
+
+    video = tmp_path / "small.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=64x64:d=1",
+                    "-c:v", "libx264", "-movflags", "+faststart", str(video)], check=True)
+    assert validate(video.read_bytes(), "video/mp4")[0] == "video"
+    with pytest.raises(ValueError):
+        validate(b"not a movie", "video/mp4")

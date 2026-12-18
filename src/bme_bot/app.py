@@ -447,6 +447,12 @@ async def _post_init(application: Application):
             first=300,
             name="equipment_admin_audit_outbox",
         )
+        if os.environ.get("BME_MAINTENANCE_UPLOADS") == "1" and config.MAIN_ADMIN_CHAT_ID:
+            from .utils import maintenance_uploads
+            application.job_queue.run_repeating(
+                maintenance_uploads.tick, interval=5, first=8, name="maintenance_upload",
+                job_kwargs={"max_instances": 1, "coalesce": True},
+            )
         if os.environ.get("BME_WEB_BROADCAST") == "1" and config.MAIN_ADMIN_CHAT_ID:
             from .utils import broadcast_worker
             application.job_queue.run_repeating(

@@ -155,7 +155,7 @@ def admin_acceptance(page: Page, output: Path) -> None:
     greeting = dict(text="سلام", default_text="سلام", enabled=True, editable=True, revision="v1")
     equipment_text = ["متن قدیمی"]
     broadcast_jobs = []
-    maintenance = dict(enabled=False, version=0, sections=[
+    maintenance = dict(enabled=False, version=0, uploads=True, sections=[
         dict(key="calibration", label="کالیبراسیون", custom=False, revision=0, version=1, items=[])
     ])
     photo_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP8z4AdMOEQH6QSAM1BAQ/oQeJvAAAAAElFTkSuQmCC"
@@ -246,12 +246,21 @@ def admin_acceptance(page: Page, output: Path) -> None:
             return route.fulfill(json={"owner": True})
         if path == "equipment/categories":
             return route.fulfill(json={"items": [{"id":"imaging_devices","label":"تصویربرداری"}]})
+        if path == "admin/equipment/maintenance/media":
+            return route.fulfill(json=dict(status="pending" if method=="POST" else "ready", kind="photo"))
         if path == "admin/equipment/maintenance":
             if method == "GET":
                 return route.fulfill(json=maintenance)
             data = route.request.post_data_json
-            assert data["action"] == "add" and data["key"] == "calibration" and data["expected"] == 0
-            maintenance["sections"][0].update(revision=1, items=[dict(id=1, kind="text", text=data["text"])])
+            section = maintenance["sections"][0]
+            assert data["key"] == "calibration" and data["expected"] == section["revision"]
+            if data["action"] == "media":
+                assert len(data["upload"]) == 32
+                section["items"].append(dict(id=2, kind="photo", text=data["text"]))
+            else:
+                assert data["action"] == "add"
+                section["items"].append(dict(id=1, kind="text", text=data["text"]))
+            section["revision"] += 1
             return route.fulfill(json={"applied": True, "audit": "pending"})
         if path == "admin/equipment/photo":
             if method == "GET":
@@ -436,9 +445,14 @@ def admin_acceptance(page: Page, output: Path) -> None:
     expect(page.get_by_alt_text("تصویر فعلی")).to_be_visible()
     assert photo["revision"] == "e"*64
     page.get_by_role("button", name="نمایش تعمیرات").click()
-    page.get_by_role("textbox", name="متن جدید", exact=True).fill("نمونه آزمایشی تعمیرات")
+    page.get_by_role("textbox", name="متن جدید یا توضیح رسانه", exact=True).fill("نمونه آزمایشی تعمیرات")
     page.get_by_role("button", name="افزودن متن", exact=True).click()
     expect(page.get_by_text("نمونه آزمایشی تعمیرات", exact=True)).to_be_visible()
+    page.get_by_label("عکس JPEG یا PNG").set_input_files(dict(
+        name="test.png", mimeType="image/png", buffer=base64.b64decode(photo_url.split(",")[1])))
+    page.get_by_role("button", name="ارسال خصوصی به حساب خودم").click()
+    page.get_by_role("button", name="ثبت رسانه و توضیح در تعمیرات").click()
+    expect(page.get_by_role("button", name="ویرایش متن یا توضیح")).to_have_count(2)
     page.screenshot(path=str(output / "admin-equipment-360.png"), full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     failures = audit(page, libs["axe"])
