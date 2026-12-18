@@ -25,9 +25,8 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   async rewrites() {
-    // Production should route /api/v1 through the same-origin reverse proxy.
-    // This rewrite is only a local-development convenience.
-    if (process.env.NODE_ENV !== "development") return [];
+    // Keep browser API calls same-origin; this also supports a direct Tunnel
+    // to the private Next.js listener without exposing the API port.
     return [
       {
         source: "/api/v1/:path*",
