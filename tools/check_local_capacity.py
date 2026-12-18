@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import math
+import os
 import time
 
 import httpx
@@ -10,7 +11,7 @@ import httpx
 async def sample(level, rounds):
     durations = []
     failures = 0
-    async with httpx.AsyncClient(base_url="http://127.0.0.1:8000/api/v1/",
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{os.getenv('WEB_API_PORT', '8000')}/api/v1/",
                                  timeout=10, trust_env=False) as client:
         async def worker():
             nonlocal failures
