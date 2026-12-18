@@ -17,7 +17,7 @@
 
 از ریشه پروژه با کاربر سرویس و Python 3.13، Node 22+، npm و FFmpeg و flock اجرا کنید. قبل از نصب یا ارتقا همه نویسنده‌ها و سرویس قبلی ربات را متوقف کنید. روی داده آزمایشی شروع کنید. فقط یک نمونه polling با هر توکن اجرا شود.
 
-در .env خصوصی با دسترسی 600، مقادیر Token، ADMIN_CHAT_ID و WEB_TELEGRAM_BOT_USERNAME را تنظیم کنید. برای دکمه تلگرام WEB_APP_URL را برابر آدرس HTTPS اصلی سایت بگذارید. WEB_COOKIE_SECURE=true و SHOP_TESTERS خالی بماند. مسیرهای USERS_DB_PATH و EQUIPMENT_DB_PATH را مطلق و مطابق فایل‌های واقعی سرویس فعلی بگذارید. مسیرهای WEB_*_DB_PATH را حذف کنید یا دقیقاً برابر بگذارید. اگر متغیرها فقط در سرویس قبلی بوده‌اند، قبل از اجرا آن‌ها را منتقل کنید.
+در .env خصوصی با دسترسی 600، مقادیر Token، ADMIN_CHAT_ID و WEB_TELEGRAM_BOT_USERNAME را تنظیم کنید. پورت‌های محلی با WEB_PORT (پیش‌فرض 3000) و WEB_API_PORT (پیش‌فرض 8000) قابل تغییرند؛ روی VPS مشترک قبل از نصب پورت‌های آزاد انتخاب کنید، مثلاً 3100 و 8100. برای دکمه تلگرام WEB_APP_URL را برابر آدرس HTTPS اصلی سایت بگذارید. WEB_COOKIE_SECURE=true و SHOP_TESTERS خالی بماند. مسیرهای USERS_DB_PATH و EQUIPMENT_DB_PATH را مطلق و مطابق فایل‌های واقعی سرویس فعلی بگذارید. مسیرهای WEB_*_DB_PATH را حذف کنید یا دقیقاً برابر بگذارید. اگر متغیرها فقط در سرویس قبلی بوده‌اند، قبل از اجرا آن‌ها را منتقل کنید.
 
 - برای ارتقا ابتدا طبق بخش بعدی از هر دو فایل بکاپ بگیرید و کد را به‌روز کنید. سپس با سرویس‌های خاموش `bash deploy/run.sh setup` را اجرا کنید. این فرمان وابستگی‌ها و وب را می‌سازد، پیش از تغییر schema کپی‌های خصوصی .pre-stack-*.bak کنار فایل‌ها می‌گیرد و سپس جداول ربات، ورود وب و رجیستری را آماده می‌کند. فضای آزاد و نگهداری بکاپ‌ها را بررسی کنید.
 - فقط برای نصب خالی، یک کپی جدید از medical_device.db خارج از Git تهیه کنید و مسیر آن را تنظیم کنید. برای فایل کاربران مسیر جدید در پوشه موجود بدهید. به جای setup از `bash deploy/run.sh fresh` استفاده کنید. هرگز برای رفع خطای مسیر داده فعلی از fresh استفاده نکنید.
@@ -30,7 +30,7 @@
 bash deploy/run.sh
 ```
 
-API روی 127.0.0.1:8000 و Next روی 127.0.0.1:3000 اجرا می‌شوند. خرابی هر فرایند باعث توقف گروه می‌شود. Ctrl+C گروه را می‌بندد. برای اجرای دائمی، [نمونه systemd](deploy/studentsbme.service.example) را با مسیر پروژه، کاربر و PATH مناسب Node در /etc/systemd/system/studentsbme.service نصب کنید. بعد از systemctl daemon-reload به جای اجرای دستی از `sudo systemctl enable --now studentsbme` و برای دفعات بعد از `sudo systemctl restart studentsbme` استفاده کنید.
+API روی 127.0.0.1 با WEB_API_PORT و Next روی 127.0.0.1 با WEB_PORT اجرا می‌شوند. خرابی هر فرایند باعث توقف گروه می‌شود. Ctrl+C گروه را می‌بندد. برای اجرای دائمی، [نمونه systemd](deploy/studentsbme.service.example) را با مسیر پروژه، کاربر و PATH مناسب Node در /etc/systemd/system/studentsbme.service نصب کنید. بعد از systemctl daemon-reload به جای اجرای دستی از `sudo systemctl enable --now studentsbme` و برای دفعات بعد از `sudo systemctl restart studentsbme` استفاده کنید.
 
 ### اجرای مستقل با systemd روی Linux
 
@@ -42,7 +42,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now studentsbme.target studentsbme-daily.timer
 sudo systemctl start studentsbme-daily.service
 systemctl status studentsbme@{web,api,bot}.service studentsbme-daily.service
-curl --fail http://127.0.0.1:8000/api/v1/health/ready
+curl --fail "http://127.0.0.1:${WEB_API_PORT:-8000}/api/v1/health/ready"
 ```
 
 - برای توقف گروه از `sudo systemctl stop studentsbme.target`، برای راه‌اندازی از `sudo systemctl start studentsbme.target` و برای بازیابی مستقل مثلاً از `sudo systemctl restart studentsbme@api` استفاده کنید. قبل از setup، مهاجرت یا بازگشت، تایمر را هم متوقف و تکمیل بکاپ در حال اجرا را بررسی کنید. برای برگشت به روش قبلی ابتدا target و timer را disable --now کنید.
@@ -66,7 +66,7 @@ journalctl -u studentsbme-monitor.service -n 20
 
 ### اتصال دامنه
 
-برای تولید، دامنه و گواهی TLS فعال لازم است. در Nginx، [محدودیت‌ها](deploy/nginx/http-limits.conf.example) را یک بار در /etc/nginx/conf.d/studentsbme-limits.conf و [مسیرها](deploy/nginx/api-locations.conf.example) را در /etc/nginx/snippets/studentsbme-api.conf قرار دهید. [نمونه سایت](deploy/nginx/site.conf.example) را با دامنه و مسیر واقعی گواهی در /etc/nginx/conf.d/studentsbme.conf نصب یا با سایت فعلی ادغام کنید. قبل از reload با nginx -t بررسی کنید. اگر AI_CHAIN_TIMEOUT_SECONDS تغییر کرده، proxy_read_timeout مسیر AI باید از آن بیشتر باشد.
+برای تولید، دامنه و گواهی TLS فعال لازم است. در Nginx، پورت‌های upstream در نمونه‌ها (3100 برای وب و 8100 برای API) را با WEB_PORT و WEB_API_PORT فایل .env یکسان کنید. [محدودیت‌ها](deploy/nginx/http-limits.conf.example) را یک بار در /etc/nginx/conf.d/studentsbme-limits.conf و [مسیرها](deploy/nginx/api-locations.conf.example) را در /etc/nginx/snippets/studentsbme-api.conf قرار دهید. [نمونه سایت](deploy/nginx/site.conf.example) را با دامنه و مسیر واقعی گواهی در /etc/nginx/conf.d/studentsbme.conf نصب یا با سایت فعلی ادغام کنید. قبل از reload با nginx -t بررسی کنید. اگر AI_CHAIN_TIMEOUT_SECONDS تغییر کرده، proxy_read_timeout مسیر AI باید از آن بیشتر باشد.
 
 فقط از دامنه HTTPS وارد شوید. مسیر /api/v1/health/ready، ورود از /web در خصوصی و ورود از مرورگر با لینک ربات را بررسی کنید. برای آزمون همگامی، با یک شناسه در هر دو رابط سهمیه و تغییر محدودیت را بعد از درخواست تازه مقایسه کنید. کلیدهای API را فقط در محیط سرور نگه دارید. این راه‌اندازی فروش آزمایشی را فعال نمی‌کند.
 
