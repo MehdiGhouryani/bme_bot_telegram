@@ -4,12 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { equipmentVisuals } from "@/lib/equipment-visuals";
+import {currentAccount, libraryEvent as event, libraryStatus, savedItems, syncBookmarks} from "@/lib/library-account";
 import type { EquipmentSummary } from "@/lib/api";
 
 type Device = Pick<EquipmentSummary, "id" | "label">;
 type Shelf = "saved" | "recent";
-const event = "bme:library";
-const key = (s: Shelf) => "bme.library.v1." + s;
+
+const key = (s: Shelf) => "bme.library.v1." + s + (currentAccount() ? "."+currentAccount() : "");
+const useAccount=()=>useSyncExternalStore(subscribe,currentAccount,()=>undefined);
+const useStatus=()=>useSyncExternalStore(subscribe,libraryStatus,()=>"pending");
 
 export function feedback() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -23,6 +26,8 @@ export function nameOf({id, label}: Device) {
 }
 
 function read(s: Shelf) {
+  if(currentAccount()===undefined)return "[]";
+  if(s==="saved" && currentAccount())return savedItems();
   try { return localStorage.getItem(key(s)) || "[]"; } catch { return "[]"; }
 }
 
@@ -35,6 +40,7 @@ function parse(raw: string): Device[] {
 }
 
 function write(s: Shelf, devices: Device[]) {
+  if(currentAccount()===undefined || (s==="saved" && currentAccount()))return false;
   try {
     localStorage.setItem(key(s), JSON.stringify(devices));
     window.dispatchEvent(new Event(event));
@@ -64,13 +70,20 @@ export function DeviceArt({id, size = 32}: {id:string; size?:number}) {
 }
 
 function Bookmark({device}: {device:Device}) {
+  const account=useAccount();
+  const status=useStatus();
   const saved = useShelf("saved");
   const active = saved.some(d => d.id === device.id);
   const [failed, setFailed] = useState(false);
   return <>
     <button className="keep-device" type="button" aria-label={"ذخیره " + nameOf(device)} aria-pressed={active}
-      onClick={() => {
+      disabled={account===undefined || status==="pending"}
+      onClick={async () => {
         const {id, label} = device;
+        if(account){
+          setFailed(!await syncBookmarks(status==="failed"?undefined:{device:id,saved:!active}));
+          return;
+        }
         const list = parse(read("saved")).filter(d => d.id !== id);
         if (!active) list.unshift({id, label});
         setFailed(!write("saved", list));
@@ -80,7 +93,7 @@ function Bookmark({device}: {device:Device}) {
         <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
       </svg>
     </button>
-    {failed && <small role="alert">ذخیره در مرورگر ممکن نشد.</small>}
+    {failed && <small role="alert">ذخیره تأیید نشد. فهرست را دوباره بررسی کن.</small>}
   </>;
 }
 
@@ -108,13 +121,16 @@ export function DeviceCard({item, suffix}: {item:EquipmentSummary; suffix:string
 export function LibraryBar({device, backHref = "/equipment"}: {device?: Device; backHref?:string}) {
   const [shelf, setShelf] = useState<Shelf>("saved");
   const items = useShelf(shelf);
+  const account=useAccount();
+  const status=useStatus();
   const dialog = useRef<HTMLDialogElement>(null);
   const id = device?.id, label = device?.label;
   useEffect(() => {
-    if (id && label) write("recent", [{id, label}, ...parse(read("recent")).filter(d => d.id !== id)].slice(0,12));
-  }, [id, label]);
+    if (account!==undefined && id && label) write("recent", [{id, label}, ...parse(read("recent")).filter(d => d.id !== id)].slice(0,12));
+  }, [id, label, account]);
 
   function open(s: Shelf) {
+    if(s==="saved" && account)void syncBookmarks();
     setShelf(s);
     dialog.current?.showModal();
     feedback();
@@ -131,7 +147,9 @@ export function LibraryBar({device, backHref = "/equipment"}: {device?: Device; 
       <div className="sheet-head"><h2 id="shelf-name">{shelf === "saved" ? "علاقه‌مندی‌ها" : "بازدیدهای اخیر"}</h2>
         <button className="button button-outline" onClick={() => dialog.current?.close()}>بستن</button>
       </div>
-      <p>این فهرست فقط در همین مرورگر ذخیره می‌شود.</p>
+      <p>{account && shelf==="saved"?"نشانک‌ها با حساب تلگرام تو همگام می‌شوند.":"این فهرست فقط در همین مرورگر ذخیره می‌شود."}</p>
+      {account && shelf==="saved" && status==="failed" &&
+        <button type="button" onClick={()=>void syncBookmarks()}>همگام‌سازی ناموفق بود، تلاش دوباره</button>}
       {!items.length && <p>{shelf === "saved" ? "برای ذخیره، نشانک روی کارت دستگاه را بزن." : "هنوز دستگاهی مشاهده نکرده‌ای."}</p>}
       {items.map(d => <div key={d.id} className="shelf-item">
         <Link prefetch={false} onClick={() => dialog.current?.close()} href={"/equipment/" + encodeURIComponent(d.id) + backHref.slice("/equipment".length)}>

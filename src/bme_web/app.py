@@ -42,9 +42,10 @@ from studentsbme.application.ai_assistant import (
 )
 from studentsbme.application.admin_policy import is_admin_user, is_main_admin_user
 from studentsbme.application.equipment_catalog import EquipmentCatalogService
-from studentsbme.catalog.equipment_tree import get_allowed_actions, load_equipment_tree
+from studentsbme.catalog.equipment_tree import get_allowed_actions, get_device_catalog_entries, load_equipment_tree
 from studentsbme.content.json_loader import load_json_file
 from .catalog import WebCatalogRepository
+from . import bookmarks
 from studentsbme.infrastructure.sqlite_web_auth_repository import SQLiteWebAuthRepository
 from studentsbme.infrastructure.sqlite_ai_usage_repository import SQLiteAIUsageRepository
 from studentsbme.infrastructure.litellm_web_provider import LiteLLMWebProvider
@@ -184,6 +185,9 @@ def create_app(
             get_allowed_actions(tree),
         )
         application.state.settings = config
+        application.state.device_labels = {
+            item["id"]: item["label"] for item in get_device_catalog_entries(tree)
+        }
         application.state.equipment_catalog = EquipmentCatalogService(tree, repository)
         application.state.faq_content = faq
         application.state.education_components = components
@@ -866,6 +870,7 @@ def create_app(
     admin_overview.register(router, config.users_db_path.resolve(), admin_identity)
     admin_management.register(router, config.users_db_path.resolve(), admin_identity, _require_same_origin, SESSION_COOKIE_NAME, {str(x) for x in config.admin_ids} | {str(config.main_admin_id)})
     admin_equipment.register(router, config, admin_identity, _require_same_origin, _fresh_admin_session, SESSION_COOKIE_NAME)
+    bookmarks.register(router, config, SESSION_COOKIE_NAME, _require_same_origin, _require_auth_enabled)
     application.include_router(router)
     return application
 

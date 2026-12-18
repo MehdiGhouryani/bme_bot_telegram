@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/vazirmatn";
 import "./globals.css";
+import { ConnectionStatus } from "@/components/connection-status";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <div className="app-shell">
           <a className="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
           <SiteHeader />
+          <ConnectionStatus />
           <main id="main-content" className="main-content" tabIndex={-1}>{children}</main>
           <SiteFooter />
         </div>

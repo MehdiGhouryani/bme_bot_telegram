@@ -174,7 +174,7 @@ def check_catalog(page: Page, output: Path, engine: str) -> None:
     expect(page.get_by_text("موردی پیدا نشد", exact=True)).to_be_visible()
 
     pending = []
-    page.route("**/api/v1/equipment?*", pending.append, times=1)
+    page.route("**/api/v1/equipment?*", lambda route: pending.append(route), times=1)
     search.fill("ct scann")
     with page.expect_request("**/api/v1/equipment?*"):
         search.press("Enter")
@@ -186,10 +186,17 @@ def check_catalog(page: Page, output: Path, engine: str) -> None:
     expect(ct).to_be_visible()
     listing = page.url
 
-    page.route("**/api/v1/equipment/ct_scan/image", lambda r: r.fulfill(status=503), times=1)
     ct.click()
     expect(page.locator(".detail-title h1")).to_be_visible(timeout=20000)
+    # The card and detail share one image URL. Finish the card navigation before
+    # injecting the failure into a new document, outside the SPA image cache.
+    page.wait_for_function("document.querySelector('.detail-image img')?.naturalWidth > 0")
+    image_route = "**/api/v1/equipment/ct_scan/image"
+    page.route(image_route, lambda r: r.fulfill(status=503))
+    with page.expect_response(lambda r: r.url.endswith("/ct_scan/image") and r.status == 503):
+        page.reload(wait_until="domcontentloaded")
     expect(page.locator(".detail-image-empty")).to_contain_text("بارگذاری تصویر ممکن نشد")
+    page.unroute(image_route)
     page.locator(".detail-image-empty button").click()
     page.wait_for_function("document.querySelector('.detail-image img')?.naturalWidth > 0")
     page.locator("button.detail-image").click()

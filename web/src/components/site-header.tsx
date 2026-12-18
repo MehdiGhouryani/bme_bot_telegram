@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { equipmentRoute } from "@/lib/equipment-route";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {setLibraryAccount} from "@/lib/library-account";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { apiRequest, type AuthSession } from "@/lib/api";
 import { getWebSession, suppressMiniAppLogin } from "@/lib/telegram-session";
@@ -45,14 +46,22 @@ export function SiteHeader() {
     return () => controller.abort();
   }, [session]);
 
+  const requestNumber = useRef(0);
   const refreshSession = useCallback(async () => {
+    const version=++requestNumber.current;
+    setLibraryAccount(undefined);
     setCanManage(false);
     try {
-      setSession(await getWebSession());
+      const next=await getWebSession();
+      if(version!==requestNumber.current)return;
+      setSession(next);
+      setLibraryAccount(next.user_id);
     } catch {
+      if(version!==requestNumber.current)return;
       setSession(null);
+      setLibraryAccount(null);
     } finally {
-      setCheckingSession(false);
+      if(version===requestNumber.current)setCheckingSession(false);
     }
   }, []);
 
@@ -61,11 +70,18 @@ export function SiteHeader() {
     const onAuthChange = () => void refreshSession();
     window.addEventListener("studentsbme:auth-changed", onAuthChange);
     const clearSession = () => {
+      requestNumber.current++;
+      setCheckingSession(false);
+      setLibraryAccount(null);
       setSession(null);
       setAccountOpen(false);
     };
     window.addEventListener("studentsbme:session-expired", clearSession);
+    window.addEventListener("online", onAuthChange);
+    window.addEventListener("focus", onAuthChange);
     return () => {
+      window.removeEventListener("online", onAuthChange);
+      window.removeEventListener("focus", onAuthChange);
       window.removeEventListener("studentsbme:auth-changed", onAuthChange);
       window.removeEventListener("studentsbme:session-expired", clearSession);
     };

@@ -24,7 +24,11 @@ export async function getWebSession(): Promise<AuthSession> {
       method: "POST", body: JSON.stringify({ init_data: signedLaunch }),
       signal: AbortSignal.timeout(15000),
     });
-    await launchAttempt;
+    const attempt=launchAttempt;
+    try { await attempt; } catch(error) {
+      if(launchAttempt===attempt)launchAttempt=undefined;
+      throw error;
+    }
   }
   return apiRequest<AuthSession>("/auth/me", { signal: AbortSignal.timeout(15000) });
 }

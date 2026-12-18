@@ -65,6 +65,17 @@ WEB_AUTH_MIGRATIONS = (
             "CREATE INDEX idx_web_telegram_proofs_expiry ON web_telegram_proofs(expires_at)",
         ),
     ),
+    Migration(
+        version=3,
+        name="account_equipment_bookmarks",
+        statements=(
+            """CREATE TABLE web_bookmarks (
+                user_id INTEGER NOT NULL,
+                device TEXT NOT NULL CHECK(length(device) BETWEEN 1 AND 128),
+                UNIQUE(user_id, device)
+            )""",
+        ),
+    ),
 )
 
 

@@ -790,3 +790,31 @@ def test_overload_does_not_reserve_quota(tmp_path):
         assert not provider.calls
         client.app.state.ai_slots = asyncio.BoundedSemaphore(1)
         assert client.post("/api/v1/ai/ask", json=payload, headers=headers).status_code == 200
+
+
+def test_bookmarks_are_private_idempotent_and_shared_across_sessions(tmp_path):
+    settings = make_auth_settings(tmp_path)
+    url = "/api/v1/bookmarks"
+    headers = {"Origin": "http://testserver"}
+    data = {"account": 42, "device": "xray", "saved": True}
+    with TestClient(create_app(settings)) as client:
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        assert client.post(url, json=data).status_code == 403
+        assert client.post(url, headers=headers, json=dict(data, account=44)).status_code == 409
+        assert client.post(url, headers=headers, json=dict(data, device="missing")).status_code == 404
+        for _ in range(2):
+            result = client.post(url, headers=headers, json=data)
+            assert result.status_code == 200 and len(result.json()["items"]) == 1
+    with TestClient(create_app(settings)) as other:
+        login_web_client(other, settings)
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("INSERT INTO web_bookmarks VALUES(77,'ct_scan')")
+        result = other.get(url)
+        assert "no-store" in result.headers["cache-control"]
+        assert [item["id"] for item in result.json()["items"]] == ["xray"]
+        data["saved"] = False
+        assert other.post(url, headers=headers, json=data).json()["items"] == []
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("UPDATE users SET is_banned=1 WHERE user_id=42")
+        assert other.get(url).status_code == 401
