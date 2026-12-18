@@ -1,12 +1,13 @@
 """Public page accessibility, lab metrics and simulated Telegram sign-in."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 
 from playwright.sync_api import Page, expect
 
-WEB = "http://127.0.0.1:3000"
+WEB = f"http://127.0.0.1:{os.getenv('WEB_PORT', '3000')}"
 ROUTES = ("/", "/equipment", "/equipment/xray", "/assistant", "/sign-in")
 
 
