@@ -728,7 +728,7 @@ async def test_add_failure_rolls_back_item_and_audit(temp_equipment_db, monkeypa
 
     kwargs = {"operation_id": "retry-after-failure", "admin_id": 42}
     with monkeypatch.context() as patch:
-        patch.setattr(mr, "_bump_item_revision", fail_revision)
+        patch.setattr(mr._repo, "_bump_item_revision", fail_revision)
         with pytest.raises(RuntimeError, match="injected revision failure"):
             await mr.add_item("xray", "common_failures", "text", "new", None, **kwargs)
 

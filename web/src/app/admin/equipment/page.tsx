@@ -1,4 +1,5 @@
 "use client";
+import {MaintenanceEditor} from "./maintenance";
 import {PhotoEditor} from "./photo-editor";
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
@@ -32,5 +33,6 @@ export default function Equipment(){
   }}><option value="">همه تجهیزات</option>{categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>}<button disabled={busy}>جست‌وجو</button></form>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{!list&&!error&&<p>در حال دریافت…</p>}{list&&<><p>{list.total} تجهیز</p><ul>{list.items.map(item=><li key={item.id}><button disabled={busy} onClick={()=>void open(item.id)}>{item.label}</button></li>)}</ul><nav aria-label="صفحه‌بندی تجهیزات"><button disabled={busy||page<=1} onClick={()=>{setDetail(undefined);setMessage('');setList(undefined);setPage(x=>x-1)}}>قبلی</button> <span>صفحه {page}</span> <button disabled={busy||page*20>=list.total} onClick={()=>{setDetail(undefined);setMessage('');setList(undefined);setPage(x=>x+1)}}>بعدی</button></nav></>}
  {detail&&<article><h2>{detail.label}</h2><label>بخش<select value={field} disabled={busy} onChange={e=>{setField(e.target.value);setText(detail.fields[e.target.value]||"")}}>{Object.keys(detail.fields).map(key=><option key={key} value={key}>{labels[key]||key}</option>)}</select></label><label>متن<textarea rows={12} value={text} maxLength={16000} readOnly={!owner||busy} onChange={e=>setText(e.target.value)}/></label><h3>پیش‌نمایش متن</h3><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{text||"متنی ثبت نشده است."}</p>{owner&&<button disabled={busy||!field||text===(detail.fields[field]||"")} onClick={()=>void save()}>ثبت تغییر</button>}<button disabled={busy} onClick={()=>void open(detail.device_id)}>بارگذاری دوباره</button>
  {owner&&<PhotoEditor key={detail.device_id} device={detail.device_id} busy={busy} onBusy={setBusy}/>}
+ {owner&&<MaintenanceEditor key={"maintenance-"+detail.device_id} device={detail.device_id} busy={busy} onBusy={setBusy}/>}
  </article>}</section>;
 }

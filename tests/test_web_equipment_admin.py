@@ -247,3 +247,57 @@ def test_photo_rejects_secondary_admin(tmp_path):
         url = "/api/v1/admin/equipment/photo?device=xray&expected=none"
         assert client.get(url).status_code == 403
         assert client.post(url, headers={"Origin": "http://testserver"}).status_code == 403
+
+
+def test_maintenance_shared_conflicts_and_media_privacy(tmp_path, monkeypatch):
+    from bme_bot.db import maintenance_repository as maintenance
+    from uuid import uuid4
+
+    settings = replace(make_auth_settings(tmp_path), main_admin_id="42")
+    monkeypatch.setattr(config, "EQUIPMENT_DB_PATH", str(settings.equipment_db_path))
+    asyncio.run(maintenance.setup_tables())
+    url = "/api/v1/admin/equipment/maintenance"
+    with TestClient(create_app(settings)) as client:
+        def read():
+            response = client.get(url, params={"device": "xray"})
+            assert response.status_code == 200, response.text
+            assert "private-media" not in response.text
+            return response.json()
+
+        def change(action, expected=0, **extra):
+            data = dict(device="xray", operation_id=uuid4().hex, action=action, expected=expected)
+            data.update(extra)
+            return client.post(url, json=data)
+
+        assert client.get(url + "?device=xray").status_code == 401
+        login_web_client(client, settings)
+        assert change("enable").status_code == 403
+        client.headers.update({"Origin": "http://testserver"})
+        assert len(read()["sections"]) == 4
+        with sqlite3.connect(settings.equipment_db_path) as db:
+            assert db.execute("SELECT count(*) FROM device_maintenance_sections").fetchone()[0] == 0
+        assert change("enable").status_code == 200
+        assert asyncio.run(maintenance.is_enabled("xray"))
+        assert change("disable").status_code == 409
+        assert change("create", text="بررسی دوره‌ای").status_code == 200
+        section = read()["sections"][-1]
+        key = section["key"]
+        assert change("rename", 1, key=key, text="آزمون").status_code == 200
+        token = uuid4().hex
+        for applied in (True, False):
+            result = change("add", key=key, text="اول", operation_id=token)
+            assert result.json()["applied"] is applied
+        assert change("add", key=key, text="دوم", operation_id=token).status_code == 409
+        item = read()["sections"][-1]["items"][0]["id"]
+        asyncio.run(maintenance.add_item("xray", key, "photo", "کپشن", "private-media"))
+        assert change("edit", 1, key=key, item=item, text="قدیمی").status_code == 409
+        assert change("edit", 2, key=key, item=item, text="جدید").status_code == 200
+        assert change("down", 3, key=key, item=item).status_code == 200
+        assert read()["sections"][-1]["items"][1]["text"] == "جدید"
+        assert change("delete", 4, key=key, item=item).status_code == 200
+        assert change("clear", 5, key=key).status_code == 200
+        assert change("remove", 2, key=key).status_code == 200
+        assert len(read()["sections"]) == 4
+        with sqlite3.connect(settings.users_db_path) as db:
+            db.execute("UPDATE web_sessions SET created_at=unixepoch()-901")
+        assert change("disable", 1).status_code == 403

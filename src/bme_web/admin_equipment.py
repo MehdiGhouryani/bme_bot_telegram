@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 
 import aiosqlite
+from . import admin_maintenance
 from fastapi import HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from studentsbme.catalog.equipment_tree import get_allowed_actions, load_equipment_tree
@@ -57,6 +58,8 @@ def register(router, config, identity, origin, fresh, cookie):
         if detail is None:
             raise HTTPException(404, "تجهیز پیدا نشد")
         return actor
+
+    admin_maintenance.register(router, authorize, connection)
 
     @router.post("/admin/equipment/text")
     async def update(command: Edit, request: Request, response: Response):
