@@ -1,0 +1,7 @@
+[Unit]
+Description=StudentsBME services
+Wants=studentsbme@api.service studentsbme@web.service studentsbme@bot.service
+Conflicts=studentsbme.service
+
+[Install]
+WantedBy=multi-user.target

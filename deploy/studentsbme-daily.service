@@ -1,0 +1,13 @@
+[Unit]
+Description=StudentsBME private snapshots and restore drill
+
+[Service]
+User=studentsbme
+WorkingDirectory=/opt/studentsbme
+Type=oneshot
+Environment=PYTHONPATH=src:.
+ExecStart=/usr/bin/flock -sn .stack.lock .venv/bin/python deploy/daily.py
+TimeoutStartSec=30min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

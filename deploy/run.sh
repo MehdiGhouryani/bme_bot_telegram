@@ -3,11 +3,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-start}
 case "$mode" in
-  start|check|setup|fresh|up) ;;
-  *) echo "usage: bash deploy/run.sh [setup|fresh|up|check|start]" >&2; exit 2 ;;
+  start|check|setup|fresh|up|api|bot|web) ;;
+  *) echo "usage: bash deploy/run.sh [setup|fresh|up|api|bot|web|check|start]" >&2; exit 2 ;;
 esac
 umask 077
 exec 9>>.stack.lock
+case "$mode" in
+  api|bot|web)
+    flock -sn 9 || { echo "stack=locked"; exit 1; }
+    exec 8>>".stack.$mode.lock"
+    flock -n 8 || { echo "service=locked"; exit 1; }
+    export PYTHONPATH="$PWD/src"
+    exec .venv/bin/python deploy/instance.py "$mode"
+    ;;
+esac
 flock -n 9 || { echo "stack=locked"; exit 1; }
 export PYTHONPATH="$PWD/src"
 if [[ "$mode" == setup || "$mode" == fresh || "$mode" == up ]]; then

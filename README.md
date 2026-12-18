@@ -32,6 +32,25 @@ bash deploy/run.sh
 
 API روی 127.0.0.1:8000 و Next روی 127.0.0.1:3000 اجرا می‌شوند. خرابی هر فرایند باعث توقف گروه می‌شود. Ctrl+C گروه را می‌بندد. برای اجرای دائمی، [نمونه systemd](deploy/studentsbme.service.example) را با مسیر پروژه، کاربر و PATH مناسب Node در /etc/systemd/system/studentsbme.service نصب کنید. بعد از systemctl daemon-reload به جای اجرای دستی از `sudo systemctl enable --now studentsbme` و برای دفعات بعد از `sudo systemctl restart studentsbme` استفاده کنید.
 
+### اجرای مستقل با systemd روی Linux
+
+برای محدود کردن اثر خرابی هر فرایند، بعد از setup و check و قبل از راه‌اندازی، مسیر /opt/studentsbme و کاربر studentsbme و PATH مربوط به Node را در واحدها تطبیق دهید. سرویس قبلی و هر نمونه دستی polling را ابتدا متوقف و اجرای خودکار قبلی را غیرفعال کنید. دو روش اجرا را ترکیب نکنید.
+
+```bash
+sudo install -m 644 deploy/studentsbme@.service deploy/studentsbme.target deploy/studentsbme-daily.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now studentsbme.target studentsbme-daily.timer
+sudo systemctl start studentsbme-daily.service
+systemctl status studentsbme@{web,api,bot}.service studentsbme-daily.service
+curl --fail http://127.0.0.1:8000/api/v1/health/ready
+```
+
+- برای توقف گروه از `sudo systemctl stop studentsbme.target`، برای راه‌اندازی از `sudo systemctl start studentsbme.target` و برای بازیابی مستقل مثلاً از `sudo systemctl restart studentsbme@api` استفاده کنید. قبل از setup، مهاجرت یا بازگشت، تایمر را هم متوقف و تکمیل بکاپ در حال اجرا را بررسی کنید. برای برگشت به روش قبلی ابتدا target و timer را disable --now کنید.
+- بررسی داخلی بعد از ۴۵ ثانیه شروع می‌شود. سه شکست پیاپی در بررسی زنده بودن فرایند باعث خروج همان واحد می‌شود. ربات هر ده ثانیه فعال بودن polling محلی را ثبت می‌کند. این سیگنال تحویل موفق تلگرام را ثابت نمی‌کند. پس از رسیدن به سقف شش راه‌اندازی در پنج دقیقه علت را در journal بررسی و بعد از رفع مشکل از reset-failed و start استفاده کنید.
+- آماده بودن دیتابیس‌ها را از health/ready پایش کنید. خرابی داده نباید چرخه ری‌استارت بسازد. خواندن وضعیت حداکثر یک ثانیه کش می‌شود. پنل مدیر اصلی آمار حداکثر ۱۰۰۰ درخواست اخیر فرایند جاری، فضای دیسک، وضعیت ربات و نتیجه بازیابی را نشان می‌دهد.
+- تایمر مستقل ساعت ۰۲:۱۵ به وقت سرور از هر دیتابیس در BACKUP_DIR/daily تا ۱۴ نسخه محلی نگه می‌دارد و هر دو را در مسیر موقت بازیابی و اعتبارسنجی می‌کند. فضای آزاد و مجوزها را کنترل کنید. این دو نسخه به ترتیب ساخته می‌شوند و تصویر اتمی مشترک نیستند. نسخه رمزگذاری‌شده خارج از سرور را جداگانه نگه دارید. تایمر ارسال تلگرامی ندارد.
+- حد هم‌زمانی درخواست AI وب برای هر فرایند با WEB_AI_CONCURRENCY تنظیم می‌شود (پیش‌فرض ۸). درخواست مازاد قبل از رزرو سهمیه با 503 و Retry-After رد می‌شود. روی نمونه آزمایشی محلی با داده غیرواقعی برای اندازه‌گیری خواندن فهرست تجهیزات از `.venv/bin/python tools/check_local_capacity.py --staging` استفاده کنید.
+
 ### اتصال دامنه
 
 برای تولید، دامنه و گواهی TLS فعال لازم است. در Nginx، [محدودیت‌ها](deploy/nginx/http-limits.conf.example) را یک بار در /etc/nginx/conf.d/studentsbme-limits.conf و [مسیرها](deploy/nginx/api-locations.conf.example) را در /etc/nginx/snippets/studentsbme-api.conf قرار دهید. [نمونه سایت](deploy/nginx/site.conf.example) را با دامنه و مسیر واقعی گواهی در /etc/nginx/conf.d/studentsbme.conf نصب یا با سایت فعلی ادغام کنید. قبل از reload با nginx -t بررسی کنید. اگر AI_CHAIN_TIMEOUT_SECONDS تغییر کرده، proxy_read_timeout مسیر AI باید از آن بیشتر باشد.

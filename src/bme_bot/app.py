@@ -361,6 +361,14 @@ async def _flush_admin_audit_outbox_job(context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
 
+async def _watchdog_pulse(context):
+    updater = context.application.updater
+    if updater and updater.running and context.application.running:
+        from pathlib import Path
+
+        await asyncio.to_thread(Path(os.environ["BME_PULSE_PATH"]).touch)
+
+
 async def _post_init(application: Application):
     if os.getenv("BME_STACK") == "1":
         expected = os.environ["WEB_TELEGRAM_BOT_USERNAME"].lower()
@@ -439,6 +447,10 @@ async def _post_init(application: Application):
             first=300,
             name="equipment_admin_audit_outbox",
         )
+        if os.environ.get("BME_PULSE_PATH"):
+            application.job_queue.run_repeating(
+                _watchdog_pulse, interval=10, first=1, name="polling_watchdog",
+            )
         # Read-only database/backup/outbox monitoring; first run shortly after startup.
         application.job_queue.run_repeating(
             system_health.run_system_health_check,

@@ -5,6 +5,7 @@ import {useEffect, useState} from "react";
 import {apiRequest} from "@/lib/api";
 import {getWebSession} from "@/lib/telegram-session";
 
+import {Operations} from "./operations";
 import styles from "./dashboard.module.css";
 
 const names:Record<string,string>={ai:"دستیار هوشمند",ocr:"استخراج متن",stt:"تبدیل گفتار",quiz:"آزمون",jozve:"جزوه"};
@@ -73,6 +74,7 @@ export default function Administration(){
               <strong>{number(item.count)}</strong>
             </div>)}</>:!message&&<p role="status">دریافت آمار…</p>}
       </section>
+      {access.owner&&<Operations/>}
       <nav aria-label="ابزارهای مدیریت" className={styles.tools}>
         <Link className="button button-outline" href="/admin/equipment">مدیریت تجهیزات</Link>
         <Link className="button button-outline" href="/admin/limits">محدودیت‌ها</Link>

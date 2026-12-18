@@ -1,0 +1,20 @@
+[Unit]
+Description=StudentsBME %i
+After=network-online.target
+Wants=network-online.target
+PartOf=studentsbme.target
+Conflicts=studentsbme.service
+StartLimitIntervalSec=300
+StartLimitBurst=6
+
+[Service]
+User=studentsbme
+WorkingDirectory=/opt/studentsbme
+ExecStart=/bin/bash deploy/run.sh %i
+Restart=always
+RestartSec=10
+TimeoutStopSec=45
+KillMode=mixed
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

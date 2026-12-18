@@ -228,3 +228,44 @@ def test_web_request_logging_never_includes_query_string_or_request_id_secrets(
     assert secret not in caplog.text
     assert "request_id=" in caplog.text
     assert "/api/v1/auth/telegram/link/status" in caplog.text
+
+
+def test_readiness_tracks_catalog_loss_and_recovery(web_settings):
+    path = web_settings.equipment_db_path
+    with TestClient(create_app(web_settings)) as client:
+        moved = path.rename(path.with_suffix(".offline"))
+        response = client.get("/api/v1/health/ready")
+        assert response.status_code == 503 and str(path) not in response.text
+        assert not path.exists()
+        assert client.get("/api/v1/health/live").status_code == 200
+        moved.rename(path)
+        client.app.state.probe_until = 0
+        assert client.get("/api/v1/health/ready").status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_concurrent_catalog_reads_share_only_inflight_ids(monkeypatch):
+    import asyncio
+    from bme_web.catalog import WebCatalogRepository, SQLiteEquipmentRepository
+
+    calls = []
+    gate = asyncio.Event()
+
+    async def read(self, ids, *, search=None):
+        calls.append(search)
+        await gate.wait()
+        return set(ids)
+
+    monkeypatch.setattr(SQLiteEquipmentRepository, "find_existing_device_ids", read)
+    repo = WebCatalogRepository(lambda: None, ["definition"])
+    batch = [asyncio.create_task(repo.find_existing_device_ids(["xray"])) for _ in range(3)]
+    await asyncio.sleep(0)
+    batch[0].cancel()
+    gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await batch[0]
+    (await batch[1]).clear()
+    assert await batch[2] == {"xray"}
+    assert calls == [None]
+    assert await repo.find_existing_device_ids(["xray"]) == {"xray"}
+    assert calls == [None, None]

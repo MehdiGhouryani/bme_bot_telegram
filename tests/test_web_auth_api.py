@@ -773,3 +773,20 @@ def test_shop_callback_and_format():
     for bad in ("[b]متن", "{plan_title.__class__}", "😀"*2049):
         with pytest.raises(ValueError):
             Catalog(**dict(raw,summary=bad))
+
+
+def test_overload_does_not_reserve_quota(tmp_path):
+    import asyncio
+
+    settings = make_auth_settings(tmp_path)
+    provider = FakeAIProvider()
+    with TestClient(create_app(settings, ai_provider=provider)) as client:
+        login_web_client(client, settings)
+        payload = {"messages": [{"role": "user", "content": "ECG چیست؟"}]}
+        headers = {"Origin": "http://testserver"}
+        client.app.state.ai_slots = asyncio.BoundedSemaphore(0)
+        response = client.post("/api/v1/ai/ask", json=payload, headers=headers)
+        assert response.status_code == 503 and response.headers["retry-after"] == "5"
+        assert not provider.calls
+        client.app.state.ai_slots = asyncio.BoundedSemaphore(1)
+        assert client.post("/api/v1/ai/ask", json=payload, headers=headers).status_code == 200

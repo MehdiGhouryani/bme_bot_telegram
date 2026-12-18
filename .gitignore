@@ -129,3 +129,5 @@ quiz_archive.jsonl
 *.sqlite3-shm
 
 /.stack.lock
+/.stack.*.lock
+/.stack-pulse

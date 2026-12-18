@@ -5,6 +5,7 @@ import sqlite3
 
 from fastapi import HTTPException, Query, Request, Response
 from studentsbme.infrastructure import admin_overview
+from .operations import snapshot
 
 
 def register(router, path, identity):
@@ -17,6 +18,14 @@ def register(router, path, identity):
             raise HTTPException(
                 503, "اطلاعات مدیریت آماده نیست", headers={"Cache-Control": "no-store"}
             ) from None
+
+    @router.get("/admin/operations")
+    async def operations(request: Request, response: Response):
+        _, owner = await identity(request)
+        if not owner:
+            raise HTTPException(403, "فقط مدیر اصلی مجاز است")
+        response.headers["Cache-Control"] = "no-store"
+        return await asyncio.to_thread(snapshot, request.app.state.settings)
 
     @router.get("/admin/overview")
     async def overview(request: Request, response: Response, days: int = Query(7, ge=1, le=90)):

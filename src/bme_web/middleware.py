@@ -8,6 +8,8 @@ import re
 import time
 import uuid
 
+from .operations import record
+
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
@@ -81,6 +83,7 @@ class RequestContextMiddleware:
             raise
         finally:
             duration_ms = (time.perf_counter() - started_at) * 1000
+            record(status_code, duration_ms)
             logger.info(
                 "web request completed request_id=%s method=%s path=%s "
                 "status=%s duration_ms=%.2f",

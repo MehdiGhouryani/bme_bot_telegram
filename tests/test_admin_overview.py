@@ -357,3 +357,30 @@ def test_greeting_shared_with_bot(tmp_path, monkeypatch):
         with sqlite3.connect(settings.users_db_path) as db:
             rows = db.execute("SELECT target FROM admin_actions WHERE action='set_welcome_text'").fetchall()
             assert len(rows) == 2 and all("سلام" not in r[0] for r in rows)
+
+
+def test_owner_operations_and_user_database_loss(tmp_path):
+    import json
+    import time
+
+    settings = replace(prepare(tmp_path), daily_backup_dir=tmp_path)
+    (tmp_path / "restore.json").write_text(json.dumps({
+        "users": True, "equipment": False, "checked": int(time.time()), "private": "hidden"
+    }))
+    url = "/api/v1/admin/operations"
+    with TestClient(create_app(settings)) as client:
+        assert client.get(url).status_code == 401
+        login_web_client(client, settings)
+        response = client.get(url)
+        assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+        assert "hidden" not in response.text
+        assert response.json()["restore"]["users"] is True
+        assert response.json()["restore"]["equipment"] is False
+        path = settings.users_db_path
+        offline = path.rename(path.with_suffix(".offline"))
+        assert client.get("/api/v1/health/ready").status_code == 503
+        assert not path.exists()
+        offline.rename(path)
+    with TestClient(create_app(replace(settings, main_admin_id="99", admin_ids=("42",)))) as client:
+        login_web_client(client, settings)
+        assert client.get(url).status_code == 403
