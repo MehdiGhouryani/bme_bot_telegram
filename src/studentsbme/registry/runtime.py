@@ -86,6 +86,10 @@ async def dispatch(path, label, send):
                 blocked.add(target.credential)
             await asyncio.to_thread(failure, path, target, reply.status)
             continue
+        if reply.status in ("timeout", "upstream"):
+            # An upstream may have processed the request. Cool future traffic
+            # without replaying the current, potentially billable, operation.
+            await asyncio.to_thread(failure, path, target, reply.status)
         if reply.status == "unsupported":
             continue
         return reply, f"{target.kind}/{target.model}"

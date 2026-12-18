@@ -51,6 +51,19 @@ curl --fail http://127.0.0.1:8000/api/v1/health/ready
 - تایمر مستقل ساعت ۰۲:۱۵ به وقت سرور از هر دیتابیس در BACKUP_DIR/daily تا ۱۴ نسخه محلی نگه می‌دارد و هر دو را در مسیر موقت بازیابی و اعتبارسنجی می‌کند. فضای آزاد و مجوزها را کنترل کنید. این دو نسخه به ترتیب ساخته می‌شوند و تصویر اتمی مشترک نیستند. نسخه رمزگذاری‌شده خارج از سرور را جداگانه نگه دارید. تایمر ارسال تلگرامی ندارد.
 - حد هم‌زمانی درخواست AI وب برای هر فرایند با WEB_AI_CONCURRENCY تنظیم می‌شود (پیش‌فرض ۸). درخواست مازاد قبل از رزرو سهمیه با 503 و Retry-After رد می‌شود. روی نمونه آزمایشی محلی با داده غیرواقعی برای اندازه‌گیری خواندن فهرست تجهیزات از `.venv/bin/python tools/check_local_capacity.py --staging` استفاده کنید.
 
+### هشدار و نسخه خارج از سرور
+
+بعد از فعال‌سازی واحدهای مستقل، WEB_APP_URL را روی دامنه واقعی HTTPS تنظیم کنید. پایشگر به صورت مستقل از ربات هر ۳۰ ثانیه صفحه اصلی، API، تاریخ انقضای TLS، سیگنال ربات، فضای آزاد و گزارش بازیابی را بررسی می‌کند. ابتدا با `.venv/bin/python deploy/monitor.py` نتیجه را در محیط آزمایشی بررسی کنید. با تنظیم BME_ALERT_EMAIL و وجود سرویس SMTP محلی روی پورت ۲۵، تغییر وضعیت و رفع اختلال ایمیل می‌شود. بدون این تنظیم فقط در journal ثبت می‌شود. خرابی کل VPS به پایش جداگانه روی یک میزبان دیگر نیاز دارد.
+
+```bash
+sudo install -m 644 deploy/studentsbme-monitor.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now studentsbme-monitor.timer
+journalctl -u studentsbme-monitor.service -n 20
+```
+
+انتقال بکاپ به‌صورت پیش‌فرض خاموش است. برای فعال‌سازی، ابزار restic و مخزن رمزگذاری‌شده مجزا و از قبل آماده لازم است. فقط در فایل خصوصی /etc/studentsbme/daily.env برای سرویس روزانه متغیرهای BME_OFFSITE=1 و RESTIC_REPOSITORY و RESTIC_PASSWORD_FILE را تنظیم کنید. سرویس باید اجازه خواندن فایل رمز را داشته باشد. پس از موفقیت هر دو آزمون بازیابی، فقط دو آرشیو همان اجرا به مخزن ارسال می‌شوند. نگهداری نسخه‌های راه دور و بازیابی از مقصد را جداگانه آزمایش کنید. کلیدهای بازیابی را در جای امن جدا از آرشیو نگه دارید.
+
 ### اتصال دامنه
 
 برای تولید، دامنه و گواهی TLS فعال لازم است. در Nginx، [محدودیت‌ها](deploy/nginx/http-limits.conf.example) را یک بار در /etc/nginx/conf.d/studentsbme-limits.conf و [مسیرها](deploy/nginx/api-locations.conf.example) را در /etc/nginx/snippets/studentsbme-api.conf قرار دهید. [نمونه سایت](deploy/nginx/site.conf.example) را با دامنه و مسیر واقعی گواهی در /etc/nginx/conf.d/studentsbme.conf نصب یا با سایت فعلی ادغام کنید. قبل از reload با nginx -t بررسی کنید. اگر AI_CHAIN_TIMEOUT_SECONDS تغییر کرده، proxy_read_timeout مسیر AI باید از آن بیشتر باشد.

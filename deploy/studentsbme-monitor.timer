@@ -1,0 +1,10 @@
+[Unit]
+Description=Check StudentsBME independently every 30 seconds
+
+[Timer]
+OnActiveSec=60
+OnUnitActiveSec=30
+AccuracySec=2
+
+[Install]
+WantedBy=timers.target

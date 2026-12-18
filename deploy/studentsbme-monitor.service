@@ -1,0 +1,13 @@
+[Unit]
+Description=StudentsBME HTTPS, polling, disk and restore monitoring
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=studentsbme
+WorkingDirectory=/opt/studentsbme
+ExecStart=/usr/bin/env .venv/bin/python deploy/monitor.py
+TimeoutStartSec=40
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

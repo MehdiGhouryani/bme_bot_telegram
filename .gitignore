@@ -131,3 +131,4 @@ quiz_archive.jsonl
 /.stack.lock
 /.stack.*.lock
 /.stack-pulse
+/.stack-monitor*

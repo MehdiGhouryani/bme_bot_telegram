@@ -5,6 +5,7 @@ import {apiRequest} from "@/lib/api";
 import styles from "./dashboard.module.css";
 
 type Snapshot = {
+  cpu:number|null; memory:number|null; users_wal_kib:number|null; equipment_wal_kib:number|null;
   sample:number; errors:number; p95:number|null; free_mib:number|null;
   bot:boolean|null; restore:{age:number; users:boolean; equipment:boolean}|null;
 };
@@ -34,6 +35,8 @@ export function Operations(){
     <h2>سلامت سامانه</h2>
     {!data?<p role="status">{failed?"دریافت وضعیت ممکن نشد. تلاش دوباره تا ۳۰ ثانیه دیگر":"در حال بررسی…"}</p>:<>
       <p>ربات · {data.bot===null?"سیگنال در دسترس نیست":data.bot?"فعال":"سیگنال قدیمی است"}</p>
+      <p>مصرف پردازنده · {fa(data.cpu)}٪　 حافظه · {fa(data.memory)}٪</p>
+      <p>حجم WAL به کیلوبایت · کاربران {fa(data.users_wal_kib)} و تجهیزات {fa(data.equipment_wal_kib)}</p>
       <p>کمترین فضای آزاد دیسک داده‌ها · {fa(data.free_mib)} مگابایت</p>
       <p>در {fa(data.sample)} درخواست اخیر این پردازش، {fa(data.errors)} خطای سرور ثبت شده است. زمان پاسخ صدک ۹۵ برابر {fa(data.p95)} میلی‌ثانیه است.</p>
       <h3>آزمون بازیابی روزانه</h3>

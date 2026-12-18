@@ -50,8 +50,13 @@ async def sync_checks(repo):
     assert "123" not in await repo.get_dynamic_admin_ids()
     await feature_limits_repository.set_daily_limit("ai", 1)
     assert await repo.daily_quota(123) == (1, 1)
-    ok, _, reservation = await repo.reserve_ai_usage(123)
-    assert ok
+    results = await asyncio.gather(*(
+        adapter.reserve_ai_usage(123)
+        for adapter in [repo, ai_usage_repository] * 10
+    ))
+    winners = [ticket for ok, _, ticket in results if ok]
+    assert len(winners) == 1
+    reservation = winners[0]
     assert await repo.complete_ai_reservation(reservation)
     assert not (await ai_usage_repository.check_ai_limit(123))[0]
     assert await repo.daily_quota(123) == (1, 0)

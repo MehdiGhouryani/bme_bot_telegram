@@ -95,6 +95,8 @@ async def request(target, timeout, url, decode, **kwargs):
             return Reply("auth")
         if response.status_code == 429:
             return Reply("limited")
+        if 500 <= response.status_code < 600:
+            return Reply("upstream")
         if response.status_code != 200:
             return Reply("rejected")
         return decode(response.json())

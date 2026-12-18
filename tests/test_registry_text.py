@@ -121,7 +121,7 @@ def test_https_control_and_adapters(settings, monkeypatch, kind, caplog):
 
 @pytest.mark.parametrize(
     "status,expected",
-    [(401, "auth"), (403, "auth"), (429, "limited"), (302, "rejected"), (200, "invalid")],
+    [(401, "auth"), (403, "auth"), (429, "limited"), (503, "upstream"), (302, "rejected"), (200, "invalid")],
 )
 def test_probe_rejects_bad_responses(settings, monkeypatch, status, expected):
     target, key = setup(settings)
@@ -193,7 +193,7 @@ for line in sys.stdin:
 
 
 @pytest.mark.parametrize(
-    "status", ["auth", "limited", "timeout", "unknown", "truncated", "blocked"]
+    "status", ["auth", "limited", "timeout", "upstream", "unknown", "truncated", "blocked"]
 )
 def test_safe_fallback_and_quarantine(settings, monkeypatch, status):
     target, _ = setup(settings)
@@ -220,6 +220,9 @@ def test_safe_fallback_and_quarantine(settings, monkeypatch, status):
         ):
             asyncio.run(call)
         legacy.assert_not_awaited()
+        if status in ("timeout", "upstream"):
+            assert not runtime.snapshot(path, "general")[0]
+            assert not store.read(path)["providers"][0]["quarantined"]
 
 
 def test_multi_model_swap_priority_and_revoke(settings, monkeypatch):

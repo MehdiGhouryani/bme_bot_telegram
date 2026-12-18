@@ -280,6 +280,9 @@ def capture(output: Path) -> None:
                         viewport={"width": width, "height": 900 if width >= 768 else 844},
                         locale="fa-IR", reduced_motion="reduce", device_scale_factor=2,
                     )
+                    page.route("**/api/v1/bookmarks", lambda route: route.fulfill(
+                        json={"account": 42, "items": [{"id": "xray", "label": "رادیوگرافی"}]},
+                    ))
                     errors = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))
                     try:
@@ -382,6 +385,9 @@ def capture(output: Path) -> None:
                             expect(page.locator(".header-location")).to_have_text("کتابخانه")
                             expect(page.locator("#main-nav")).to_be_hidden()
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                            expect(page.locator(".device-tile .keep-device").first).to_have_attribute(
+                                "aria-pressed", "true"
+                            )
                             page.unroute("**/api/v1/auth/me")
                         assert not errors, f"{engine} {width}: browser errors: {errors}"
                     finally:

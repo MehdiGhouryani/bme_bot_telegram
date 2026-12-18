@@ -37,6 +37,8 @@ def check_session(page: Page, source: str) -> list:
     def respond(route):
         nonlocal signed_in
         path = route.request.url.split("/api/v1/")[1].split("?")[0]
+        if path == "bookmarks":
+            return route.fulfill(json={"account": 42, "items": []})
         if path == "auth/me":
             return route.fulfill(status=200 if signed_in else 401, json=identity if signed_in else {})
         if path == "auth/telegram/link/start":
@@ -196,10 +198,18 @@ def admin_acceptance(page: Page, output: Path) -> None:
     def respond(route):
         path = urlparse(route.request.url).path.removeprefix("/api/v1/")
         method = route.request.method
+        if path == "bookmarks":
+            return route.fulfill(json={"account": 42, "items": []})
         if path == "auth/me":
             return route.fulfill(
                 json={"user_id": 42, "first_name": "مدیر", "expires_at": 4102444800}
             )
+        if path == "admin/operations":
+            return route.fulfill(json=dict(
+                sample=50, errors=0, p95=123, free_mib=3072, cpu=34, memory=55, bot=True,
+                users_wal_kib=5, equipment_wal_kib=9,
+                restore=dict(age=300, users=True, equipment=True),
+            ))
         if path == "admin/overview":
             from urllib.parse import parse_qs
 
