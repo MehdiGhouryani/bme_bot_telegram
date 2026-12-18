@@ -1,4 +1,5 @@
 """Watch the single systemd child. A failed probe must persist before restart."""
+import os
 import signal
 import subprocess
 import time
@@ -6,13 +7,18 @@ from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
 OPENER = build_opener(ProxyHandler({}))
-URLS = {"web": "http://127.0.0.1:3000/", "api": "http://127.0.0.1:8000/api/v1/health/live"}
+def service_url(role):
+    if role == "web":
+        return f"http://127.0.0.1:{os.getenv('WEB_PORT', '3000')}/"
+    if role == "api":
+        return f"http://127.0.0.1:{os.getenv('WEB_API_PORT', '8000')}/api/v1/health/live"
+    raise ValueError("unknown service")
 
 
 def responsive(role, pulse):
     if role == "bot":
         return pulse.is_file() and 0 <= time.time() - pulse.stat().st_mtime <= 30
-    with OPENER.open(URLS[role], timeout=3) as response:
+    with OPENER.open(service_url(role), timeout=3) as response:
         return response.status == 200
 
 
